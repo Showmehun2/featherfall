@@ -73,6 +73,10 @@ async function start() {
     window.ff.apply = s => { window.__state = s; apply(s); };
   });
   await until('the first state', state);
+  // Playwright takes downloads over when it connects; give them back to the program.
+  const cdp = await browser.newBrowserCDPSession();
+  await cdp.send('Browser.setDownloadBehavior', { behavior: 'default' });
+  await cdp.detach();
 }
 
 const state = () => ui.evaluate(() => window.__state);
@@ -113,8 +117,9 @@ async function oneTab() {
 }
 
 // Real key presses, which go through the browser's own key handling.
-const keys = text => powershell(`$w=New-Object -ComObject WScript.Shell
-$null=$w.AppActivate(${app.pid}); Start-Sleep -Milliseconds 500; $w.SendKeys('${text}')`);
+const keys = text => powershell(`Add-Type -AssemblyName System.Windows.Forms
+$null=(New-Object -ComObject WScript.Shell).AppActivate(${app.pid}); Start-Sleep -Milliseconds 500
+[System.Windows.Forms.SendKeys]::SendWait('${text}')`);
 
 const downloadsDir = path.join(process.env.USERPROFILE || os.homedir(), 'Downloads');
 
@@ -127,6 +132,7 @@ async function check(name, fn) {
   } catch (e) {
     results.push([name, false]);
     note(`FAIL ${name}: ${e.message.split('\n')[0]}`);
+    if (e.stderr) note(`  ${String(e.stderr).trim().split('\n').slice(0, 3).join(' ')}`);
     try { screen(`fail-${results.length}`); } catch {}
   }
 }
