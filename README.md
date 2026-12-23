@@ -1,31 +1,31 @@
 # <img src="assets/featherfall.svg" width="40" alt=""> Featherfall
 
 A light, private web browser for Windows with a calm home screen: your sites are planets, the
-search bar is a cloud. Pages are shown by Chromium, built into the program with
-[CEF](https://github.com/chromiumembedded/cef). The browser is written in Rust, its own screens
-in HTML and CSS.
+search bar is a cloud. Pages are shown by Microsoft's
+[WebView2](https://learn.microsoft.com/en-us/microsoft-edge/webview2/), the Chromium-based engine
+of Edge. The browser is written in Rust, its own screens in HTML and CSS.
 
-Featherfall is young. Parts are still being built and much of it has had little testing.
+Featherfall is young. Parts are still being built, and it has not yet been run on Windows.
 
 ## Get it
 
-**Download:** open the **Actions** tab of this repository, pick the newest successful Windows
-build and download its file under **Artifacts** (you need to be signed in to GitHub). Unpack
-the whole folder somewhere and start `featherfall.exe`. Keep the files next to each other: the
-program needs them. It is not signed, so Windows may warn you before the first start.
-
-**Build it yourself** (Windows, a recent [Rust](https://rustup.rs)):
+There is no ready-made download yet. **Build it yourself** (Windows, a recent
+[Rust](https://rustup.rs) and the Visual Studio C++ build tools):
 
 ```
 cargo build --release
 ```
 
-The first build downloads Chromium (CEF), a few hundred megabytes, and may need further tools
-for CEF (CMake, Ninja and the Visual Studio C++ build tools).
+It needs the WebView2 Runtime, which Windows 11 includes and most Windows 10 PCs already have.
+If yours does not,
+[get it from Microsoft](https://developer.microsoft.com/en-us/microsoft-edge/webview2/).
 
 ## What it does
 
-- A home sky with up to nine shortcut planets. Add your own, or remove one.
+- A home sky with up to nine shortcut planets. Add your own, or remove one. Planets are to show
+  each website's own icon; this is not connected yet, so for now you see a letter.
+- H.264 video and AAC sound play, as in Edge.
+- The engine is Microsoft's WebView2 Runtime, which Microsoft keeps updated.
 - Tabs, private tabs, back and forward. Tabs you do not look at go to sleep.
 - An ad and tracker blocker using Brave's [adblock-rust](https://github.com/brave/adblock-rust),
   and hiding of many cookie pop-ups.
@@ -38,16 +38,13 @@ for CEF (CMake, Ninja and the Visual Studio C++ build tools).
 
 ## What it cannot do
 
-- **Some video and sound will not play.** The free builds of CEF leave out H.264 and AAC. Many
-  sites (much of TikTok, Instagram and Twitch) use them. YouTube mostly works.
-- **No protected video** (Netflix and similar): there is no Widevine.
-- **It is not small.** It carries its own Chromium, so it takes a few hundred megabytes on disk,
-  and a heavy site needs about as much memory as in other Chromium browsers. Blocking and
-  sleeping tabs help; they do not change that.
-- **Extensions** are limited. There is no store, and many will not work, above all those that
-  need a button in the toolbar.
-- **Updates are by hand.** Chromium gets security fixes often and Featherfall does not update
-  itself: download a new build now and then, and do not rely on an old one.
+- **It is not tiny in memory.** A heavy site needs about as much memory as in other Chromium
+  browsers. Blocking and sleeping tabs help; they do not change that.
+- **Extensions** are limited. There is no store, only unpacked folders, and they get no toolbar
+  button or popup. See [docs/extensions.md](docs/extensions.md).
+- **Protected video** (Netflix and similar) is untested.
+- **Featherfall does not update itself.** The engine is updated by Microsoft; Featherfall's own
+  code, and any extension you added, you update by hand.
 - Windows only.
 
 ## Keys
@@ -70,13 +67,18 @@ and delete the folder to start over. Downloads go where Windows keeps your downl
 ## Privacy
 
 - No account, no sync, and Featherfall itself sends no usage reports.
+- The engine is Microsoft's. SmartScreen stays on and asks Microsoft about pages and downloads to
+  warn of dangerous ones. The WebView2 Runtime updates itself from Microsoft and may send
+  Microsoft diagnostic data according to your Windows settings. We do not claim that nothing
+  reaches Microsoft.
 - It fetches filter lists from `easylist.to` and `secure.fanboy.co.nz` every few days. Those
   servers see your internet address, like any site you visit.
 - What you type as a search goes to the search engine you chose.
-- Chromium inside has its own background services. Featherfall switches several off; we do not
-  claim that nothing at all reaches anyone else.
+- Saved cookies are encrypted on disk by the engine, tied to your Windows account. That does not
+  protect them from programs running as you. Settings, shortcuts and other data are not
+  encrypted by Featherfall.
 - Blocking stops many trackers, not all. Sites still see your internet address unless you use a
-  proxy, and can still recognise a browser in other ways. Featherfall does not make you
+  proxy, and can still recognise your browser by fingerprinting. Featherfall does not make you
   anonymous.
 - Private tabs are meant to keep nothing after they close. They do not hide you from websites or
   your network.

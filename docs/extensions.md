@@ -1,50 +1,41 @@
-# Chrome extensions (including Bitwarden) in CEF
+# Extensions (including Bitwarden) in WebView2
 
-Checked 2026-12-23. **Nothing here has been run in Featherfall yet.** Bitwarden in
-CEF is untested by us, and we found no first-hand report either way.
+Checked 2026-12-23. **Nothing here has been run in Featherfall yet.** Bitwarden is untested.
 
-## What is true
+## How to add one
 
-- Extensions need CEF's **Chrome style**. The old Alloy extension API
-  (`LoadExtension`) is gone, and Alloy style gets no new extension APIs
-  ([CEF #1947](https://github.com/chromiumembedded/cef/issues/1947),
-  [CEF #3859](https://github.com/chromiumembedded/cef/issues/3859)).
-- The `--load-extension=DIR1,DIR2` switch loads unpacked extensions. Google Chrome
-  ignores it since version 137, but the Chromium source blocks it only in
-  Google-branded builds
-  ([source](https://chromium.googlesource.com/chromium/src/+/refs/heads/main/chrome/browser/extensions/extension_service.cc),
-  [announcement](https://groups.google.com/a/chromium.org/g/chromium-extensions/c/1-g8EFx2BBY/m/S0ET5wPjCAAJ)).
-  CEF is not Google-branded, so it should work. Google could remove the switch later.
-- `chrome://extensions` with Developer mode > Load unpacked is the manual route.
+1. Get the extension **unpacked**: a folder with `manifest.json` directly inside it.
+2. Put that folder in `%LOCALAPPDATA%\Featherfall\extensions`, one folder per extension. Folder
+   names must not start with `_`.
+3. Turn on **Run extensions** in the settings (it is off to start with) and restart Featherfall.
 
-## Plan for Featherfall
+There is no store and no installing from a `.crx` file. Add only extensions you trust: an
+extension can read what you do on the pages it is allowed on.
 
-1. Keep one folder per extension in the profile, e.g. `extensions/bitwarden/`.
-2. At startup add `--load-extension=<folders, comma separated>`
-   (CEF's `on_before_command_line_processing`). Changes need a restart.
-3. Featherfall draws its own toolbar, so there is no Chrome extension button. Open
-   the extension's popup page (`chrome-extension://<id>/...`, path taken from its
-   `manifest.json`) in a tab or small window.
+## Limits
+
+From Microsoft's reference for
+[`ICoreWebView2Profile7`](https://learn.microsoft.com/en-us/microsoft-edge/webview2/reference/win32/icorewebview2profile7):
+
+- **No toolbar icon, badge or popup.** Extensions that have them "can be loaded and used but
+  will have missing UI entry points", because WebView2 has no browser toolbar.
+- Only unpacked extensions from a folder on your PC can be added.
+- An installed extension is remembered in the browser profile. Its files are not copied, and
+  changing them makes the engine remove it (adding it again at the next start reinstalls it).
+
+Also:
+
+- **No automatic updates.** A folder stays at the version you downloaded.
+- WebView2 leaves extensions off unless the program asks for them
+  ([Microsoft](https://learn.microsoft.com/en-us/microsoft-edge/webview2/concepts/browser-features));
+  Featherfall asks only when **Run extensions** is on.
+- Featherfall loads them through [wry](https://github.com/tauri-apps/wry), which does not report
+  a failed load. If one does nothing, check that `manifest.json` is where step 1 says.
 
 ## Bitwarden
 
-Get the Chrome build from [bitwarden/clients releases](https://github.com/bitwarden/clients/releases)
-or [build it](https://contributing.bitwarden.com/getting-started/clients/browser)
-(Manifest V3), unzip it, and load the folder.
-
-To test, in this order: popup opens; login works; vault is still there after a
-restart; autofill on a real login page; inline menu; keyboard shortcut; lock timeout.
-
-Expected risks (our inference, not tested):
-
-- **No automatic updates.** An unpacked extension stays at the version you
-  downloaded. For a password manager this matters: Featherfall must check for and
-  install new releases, or tell the user to.
-- Biometric unlock through the desktop app will probably not work (native
-  messaging is registered per browser).
-- The extension ID of an unpacked folder can depend on its path, so do not
-  hard-code it or move the folder.
-- Popup and toolbar behaviour in CEF has rough edges, e.g. a
-  [popup delay](https://github.com/chromiumembedded/cef/issues/4350).
-
-Until the test list passes, do not tell users Bitwarden is supported.
+Because there is no popup, do not count on it: the popup is where you normally sign in and reach
+your vault. Whether sign-in can be done by opening the extension's page in a tab, and whether
+filling works, is untested. Biometric unlock through the desktop app will probably not work (our
+inference). Until it has been tested, use the Bitwarden desktop app or web vault and copy what
+you need.
