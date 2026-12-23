@@ -748,7 +748,12 @@ fn start(events: &EventLoop<Told>) -> Result<App, Box<dyn std::error::Error>> {
     app.icons = Icons::load(app.folder.join("icons.json"));
     app.apply_rules();
     let mut open: Vec<String> = app.saved.tabs.clone();
-    open.extend(std::env::args().skip(1).filter(|a| !a.starts_with("--")));
+    open.extend(
+        std::env::args()
+            .skip(1)
+            .filter(|a| !a.starts_with("--"))
+            .map(|a| crate::files::argument(&a)),
+    );
     if open.is_empty() {
         app.new_tab("", false)?;
     }

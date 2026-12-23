@@ -1,0 +1,84 @@
+# Run by hand only: builds FeatherfallSetup.exe, then installs, starts and removes it.
+name: Windows installer
+
+on: workflow_dispatch
+
+permissions:
+  contents: read
+
+jobs:
+  installer:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Test
+        run: cargo test --release
+
+      - name: Build
+        run: cargo build --release
+        env:
+          # The program then needs no Visual C++ runtime installed.
+          RUSTFLAGS: -C target-feature=+crt-static
+
+      - name: Make the installer
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress | Out-Null }
+          $version = (Select-String '^version = "(.+)"' Cargo.toml).Matches[0].Groups[1].Value
+          & $iscc /Qp "/DVersion=$version" installer\featherfall.iss
+          if ($LASTEXITCODE) { throw "Inno Setup failed" }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: featherfall-setup
+          path: dist/FeatherfallSetup.exe
+
+      - name: Install, start, uninstall
+        shell: pwsh
+        run: |
+          $app = "$env:LOCALAPPDATA\Programs\Featherfall"
+          $client = 'HKCU:\Software\Clients\StartMenuInternet\Featherfall'
+          function Must($what, $ok) { if (-not $ok) { throw "not as expected: $what" }; "ok: $what" }
+
+          $p = Start-Process dist\FeatherfallSetup.exe -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -PassThru -Wait
+          Must "installed" ($p.ExitCode -eq 0 -and (Test-Path "$app\featherfall.exe"))
+          Must "Start menu shortcut" (Test-Path "$([Environment]::GetFolderPath('Programs'))\Featherfall.lnk")
+          Must "desktop shortcut" (Test-Path "$([Environment]::GetFolderPath('Desktop'))\Featherfall.lnk")
+          Must "listed as a browser" ((Get-ItemProperty 'HKCU:\Software\RegisteredApplications').Featherfall)
+          Must "https offered" ((Get-ItemProperty "$client\Capabilities\URLAssociations").https -eq 'FeatherfallURL')
+          $command = (Get-ItemProperty 'HKCU:\Software\Classes\FeatherfallURL\shell\open\command').'(default)'
+          Must "open command" ($command -eq "`"$app\featherfall.exe`" `"%1`"")
+          Must "default browser not touched" (-not (Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\Shell\Associations\UrlAssociations\http\UserChoice' -ErrorAction SilentlyContinue | Where-Object ProgId -like 'Featherfall*'))
+
+          # A page file with a space in its name, as a double click hands it over.
+          $page = "$env:TEMP\my page.html"
+          '<title>Opened from a file</title><h1 style="font-size:80px">Opened from a file</h1>' | Set-Content $page
+          $p = Start-Process "$app\featherfall.exe" -ArgumentList "`"$page`"" -PassThru
+          Start-Sleep 20
+          New-Item -ItemType Directory shots | Out-Null
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $img = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+          $g = [System.Drawing.Graphics]::FromImage($img)
+          $g.CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+          $img.Save("$PWD\shots\file.png")
+          Must "still running" (-not $p.HasExited)
+          $p.CloseMainWindow() | Out-Null
+          if (-not $p.WaitForExit(15000)) { $p.Kill() }
+          Start-Sleep 4
+
+          $p = Start-Process "$app\unins000.exe" -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -PassThru -Wait
+          Start-Sleep 5
+          Must "program removed" (-not (Test-Path "$app\featherfall.exe"))
+          Must "shortcuts removed" (-not (Test-Path "$([Environment]::GetFolderPath('Programs'))\Featherfall.lnk"))
+          Must "registration removed" (-not (Test-Path $client) -and -not (Test-Path 'HKCU:\Software\Classes\FeatherfallURL'))
+          Must "data kept" (Test-Path "$env:LOCALAPPDATA\Featherfall")
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: installer-shots
+          path: shots

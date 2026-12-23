@@ -135,7 +135,7 @@ pub fn to_url(typed: &str, engine: &str) -> String {
     if lower.starts_with("http://") || lower.starts_with("https://") {
         return typed.to_string();
     }
-    if lower.starts_with("chrome-extension://") {
+    if lower.starts_with("chrome-extension://") || lower.starts_with("file://") {
         return typed.to_string();
     }
     let host = typed.split(['/', '?', '#']).next().unwrap_or_default();
