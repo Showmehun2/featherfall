@@ -336,7 +336,8 @@ async function check(name, fn) {
     // Away from the window and back, with no click: the page has the keyboard again.
     powershell(`Add-Type -Namespace ff -Name away -MemberDefinition '[DllImport("user32.dll")] public static extern bool ShowWindow(System.IntPtr h,int c);'
 $h=(Get-Process -Id ${app.pid}).MainWindowHandle
-$null=[ff.away]::ShowWindow($h,6); Start-Sleep 1; $null=[ff.away]::ShowWindow($h,9)`);
+$null=[ff.away]::ShowWindow($h,6); Start-Sleep 1; $null=[ff.away]::ShowWindow($h,9)
+Start-Sleep 1; $null=(New-Object -ComObject WScript.Shell).AppActivate(${app.pid})`);
     await sleep(2000);
     for (const target of [p, ui]) {
       await target.evaluate(() => { window.typed = []; addEventListener('keydown', e => typed.push(e.key), true); });
@@ -344,6 +345,8 @@ $null=[ff.away]::ShowWindow($h,6); Start-Sleep 1; $null=[ff.away]::ShowWindow($h
     powershell(`Add-Type -Namespace ff -Name letter -MemberDefinition '[DllImport("user32.dll")] public static extern void keybd_event(byte k,byte s,int f,int e);'
 [ff.letter]::keybd_event(0x41,0,0,0); Start-Sleep -Milliseconds 100; [ff.letter]::keybd_event(0x41,0,2,0)`);
     await sleep(1000);
+    note(`  window in front after coming back: ${powershell(`Add-Type -Namespace ff -Name front -MemberDefinition '[DllImport("user32.dll")] public static extern System.IntPtr GetForegroundWindow();'
+$h=[ff.front]::GetForegroundWindow(); (Get-Process | Where-Object MainWindowHandle -eq $h).ProcessName`)}`);
     note(`  after coming back, a letter reached the page: [${await p.evaluate(() => typed.join(' '))}], the bars: [${await ui.evaluate(() => typed.join(' '))}]`);
     ctrl(0x54);
     await stateWhere('Ctrl+T after coming back', s => s.tabs.length === 3);
