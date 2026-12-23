@@ -18,7 +18,10 @@ pub const LARGEST: usize = 16 * 1024 * 1024;
 const MOST: usize = 10_000;
 const LONGEST_URL: usize = 4096;
 const LONGEST_NAME: usize = 300;
-const DEEPEST: usize = 32;
+/// Folder names are repeated for every bookmark in them: they are kept short, and few deep,
+/// so that a small file cannot take hundreds of megabytes.
+const LONGEST_FOLDER: usize = 80;
+const DEEPEST: usize = 16;
 /// Settings a file may neither carry nor change: they decide where traffic goes and what code
 /// runs, and only the person at the keyboard sets those.
 const OWN: [&str; 3] = ["proxy_on", "proxy", "extensions"];
@@ -69,7 +72,7 @@ pub fn bookmarks(html: &str) -> Result<Vec<Bookmark>, Refused> {
         );
         let text = || clean(&rest[..rest.find('<').unwrap_or(rest.len())]);
         match name.to_ascii_lowercase().as_str() {
-            "h3" => folder = Some(text()),
+            "h3" => folder = Some(text().chars().take(LONGEST_FOLDER).collect()),
             "dl" if lists.len() < DEEPEST => lists.push(folder.take()),
             "dl" => beyond += 1,
             "/dl" if beyond > 0 => beyond -= 1,
@@ -369,5 +372,26 @@ mod tests {
         assert_eq!(saved.settings, before.settings);
         assert_eq!(saved.shortcuts, before.shortcuts);
         assert!(saved.tabs.is_empty());
+    }
+
+    #[test]
+    fn folder_names_stay_small() {
+        let level = format!("<h3>{}</h3><dl>", "𝔘".repeat(5000));
+        let file = format!("{}<a href=https://d.example/>d</a>", level.repeat(100));
+        let folders = &bookmarks(&file).unwrap()[0].folders;
+        let bytes: usize = folders.iter().map(String::len).sum();
+        assert!(bytes <= DEEPEST * LONGEST_FOLDER * 4);
+        for odd in [
+            "<a ====>",
+            "<a href='é",
+            "<a/href=https://x>",
+            "&#x;&#xD800;&é;&",
+            "<é>",
+        ] {
+            let _ = bookmarks(odd);
+        }
+        let mut saved = Saved::default();
+        let nested = "[".repeat(100_000);
+        assert_eq!(import_settings(&nested, &mut saved), Err(Refused::NotOurs));
     }
 }

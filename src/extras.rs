@@ -143,11 +143,14 @@ impl Sites {
     }
 
     pub fn zoom(&self, site: &str) -> f64 {
-        self.kept.zoom.get(site).copied().unwrap_or(1.0)
+        let kept = self.kept.zoom.get(site).copied().unwrap_or(1.0);
+        // The file may have been edited: nothing a page could not be read at.
+        kept.clamp(ZOOMS[0], 5.0)
     }
 
     pub fn set_zoom(&mut self, site: &str, zoom: f64) {
-        if site.is_empty() || (self.zoom(site) - zoom).abs() < 0.001 {
+        // Not a number would be written as `null`, and the whole file then not read again.
+        if site.is_empty() || !zoom.is_finite() || (self.zoom(site) - zoom).abs() < 0.001 {
             return;
         }
         if (zoom - 1.0).abs() < 0.001 {
@@ -240,6 +243,25 @@ mod tests {
         let again = Sites::load(file.clone());
         assert!(again.is_off("open.example") && !again.is_off("secret.example"));
         assert_eq!(again.zoom("open.example"), 1.5);
+        let _ = std::fs::remove_file(file);
+    }
+
+    #[test]
+    fn odd_keys_tabs_and_zoom() {
+        for code in [0, 0xFF, 0x100 + u32::from(b'T'), u32::MAX] {
+            assert_eq!(key(code, true, false, false), None);
+        }
+        for command in ["tab", "tab0", "tab-1", "tab99999999999999999999", "é"] {
+            assert_eq!(tab_target(command, 0, 3), None);
+        }
+        assert_eq!(tab_target("next", 0, 0), None);
+        let file = std::env::temp_dir().join(format!("ff-zoom-{}.json", std::process::id()));
+        std::fs::write(&file, "{\"zoom\":{\"a\":-3,\"b\":1e300}}").unwrap();
+        let mut sites = Sites::load(file.clone());
+        assert_eq!((sites.zoom("a"), sites.zoom("b")), (0.25, 5.0));
+        sites.set_zoom("c", f64::NAN);
+        sites.set_zoom("c", f64::INFINITY);
+        assert_eq!(sites.zoom("c"), 1.0);
         let _ = std::fs::remove_file(file);
     }
 }

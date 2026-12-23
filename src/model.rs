@@ -266,19 +266,39 @@ impl Default for Saved {
 
 impl Saved {
     pub fn add_shortcut(&mut self, typed: &str) {
-        let mut site = typed.trim().to_ascii_lowercase();
+        let mut rest = typed.trim();
         for prefix in ["https://", "http://", "www."] {
-            site = site.strip_prefix(prefix).unwrap_or(&site).to_string();
+            if rest
+                .get(..prefix.len())
+                .is_some_and(|start| start.eq_ignore_ascii_case(prefix))
+            {
+                rest = &rest[prefix.len()..];
+            }
         }
-        let site = site.trim_end_matches('/');
-        if site.is_empty() || site.contains(char::is_whitespace) || site.len() > 80 {
+        let rest = rest.trim_end_matches('/');
+        if rest.contains(char::is_whitespace) || rest.len() > 80 {
             return;
         }
-        let site = if site.contains('.') {
-            site.to_string()
+        // Only the host ignores case; a path such as a video's does not.
+        let (host, path) = rest.split_at(rest.find(['/', '?', '#']).unwrap_or(rest.len()));
+        let host = host.to_ascii_lowercase();
+        let (name, port) = host
+            .split_once(':')
+            .map_or((host.as_str(), None), |(n, p)| (n, Some(p)));
+        // Not an address: another scheme, a name before an `@`, or nothing at all.
+        if name.is_empty()
+            || name.contains(['@', '\\'])
+            || port.is_some_and(|p| p.parse::<u16>().is_err())
+        {
+            return;
+        }
+        let ending = if name.contains('.') || name == "localhost" {
+            ""
         } else {
-            format!("{site}.com")
+            ".com"
         };
+        let port = port.map(|p| format!(":{p}")).unwrap_or_default();
+        let site = format!("{name}{ending}{port}{path}");
         if self.shortcuts.len() < SHORTCUTS && !self.shortcuts.contains(&site) {
             self.shortcuts.push(site);
         }
@@ -399,5 +419,67 @@ mod tests {
         assert!(s.proxy_on);
         s.set("proxy", "");
         assert!(!s.proxy_on);
+    }
+
+    #[test]
+    fn a_shortcut_is_an_address() {
+        let mut saved = Saved {
+            shortcuts: Vec::new(),
+            ..Saved::default()
+        };
+        for bad in [
+            "",
+            "   ",
+            "https://",
+            "www.",
+            "/path",
+            "?q",
+            "javascript:alert(1)",
+            "file:///C:/secret",
+            "data:text/html,x",
+            "me@evil.example",
+            "a b",
+            "\\\\server\\share",
+        ] {
+            saved.add_shortcut(bad);
+            assert!(saved.shortcuts.is_empty(), "{bad:?}: {:?}", saved.shortcuts);
+        }
+        saved.add_shortcut("HTTPS://WWW.YouTube.com/watch?v=AbC");
+        saved.add_shortcut("Reddit/r/Rust");
+        saved.add_shortcut("localhost:3000");
+        saved.add_shortcut("éàü.example/@Ñ");
+        assert_eq!(
+            saved.shortcuts,
+            [
+                "youtube.com/watch?v=AbC",
+                "reddit.com/r/Rust",
+                "localhost:3000",
+                "éàü.example/@Ñ"
+            ]
+        );
+    }
+
+    #[test]
+    fn hostile_text_does_not_panic() {
+        for text in [
+            "é",
+            "://",
+            "?",
+            "#",
+            "&=&=",
+            "http://?#",
+            "[",
+            "::::",
+            "\0",
+            "𝔘𝔫𝔦.𝔠𝔬𝔡𝔢",
+        ] {
+            let _ = (to_url(text, text), clean_link(text), proxy_argument(text));
+            let mut saved = Saved::default();
+            saved.add_shortcut(text);
+            saved.settings.set(text, text);
+        }
+        let huge = "a?utm_x=1&".repeat(100_000);
+        let _ = clean_link(&format!("https://{huge}"));
+        let _ = to_url(&huge, "bing");
     }
 }

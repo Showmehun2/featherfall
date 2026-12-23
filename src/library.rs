@@ -59,10 +59,15 @@ fn bare(url: &str) -> &str {
 
 impl Library {
     pub fn load(file: PathBuf) -> Self {
-        let mut out: Self = std::fs::read_to_string(&file)
-            .ok()
-            .and_then(|text| serde_json::from_str(&text).ok())
-            .unwrap_or_default();
+        let mut out = match std::fs::read(&file) {
+            Ok(bytes) => serde_json::from_slice::<Self>(&bytes).unwrap_or_else(|e| {
+                // Kept aside: the next write would otherwise lose every bookmark for good.
+                eprintln!("featherfall: {e}");
+                let _ = std::fs::rename(&file, file.with_extension("bad"));
+                Self::default()
+            }),
+            Err(_) => Self::default(),
+        };
         out.file = file;
         out
     }
@@ -258,5 +263,44 @@ mod tests {
         assert_eq!(again.history("", 9).len(), 1);
         assert!(again.is_bookmarked("https://a.example/"));
         let _ = std::fs::remove_dir_all(folder);
+    }
+
+    #[test]
+    fn a_damaged_file_is_kept_aside() {
+        let folder = std::env::temp_dir().join(format!("ff-damaged-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let file = folder.join("library.json");
+        for damaged in [&b"{\"bookmarks\":[{"[..], &[0xff, 0xfe, 0], &b"[1]x"[..]] {
+            std::fs::write(&file, damaged).unwrap();
+            let mut lib = Library::load(file.clone());
+            lib.visit("https://a.example/");
+            lib.flush();
+            assert_eq!(std::fs::read(folder.join("library.bad")).unwrap(), damaged);
+        }
+        let _ = std::fs::remove_dir_all(folder);
+    }
+
+    #[test]
+    fn odd_addresses_and_words() {
+        let mut lib = Library::default();
+        let long = format!("https://a.example/{}", "é".repeat(2000));
+        for bad in [
+            "",
+            "://",
+            "javascript://x",
+            "file:///C:/x",
+            "https://u:p@h/",
+            &long,
+        ] {
+            lib.visit(bad);
+            lib.toggle_bookmark(bad, "t");
+        }
+        assert!(lib.history("", 9).is_empty() && lib.bookmarks("", 9).is_empty());
+        lib.visit("https://İ.example/ß");
+        lib.retitle("https://İ.example/ß", &"𝔘".repeat(10_000));
+        assert_eq!(lib.history("", 9)[0].title.chars().count(), 200);
+        for typed in ["İ", "https://", "www.", "𝔘", "%", &"a ".repeat(10_000)] {
+            let _ = lib.suggest(typed, 6);
+        }
     }
 }

@@ -348,4 +348,12 @@ mod tests {
         assert!(list.get(1).is_some() && list.get(2).is_none());
         assert_eq!(shown_name("C:\\d\\a\u{202e}fdp.exe"), "afdp.exe");
     }
+
+    #[test]
+    fn odd_names_and_numbers() {
+        for path in ["", "/", "C:\\", "a\\..\\", "é/𝔘.zip"] {
+            assert!(!shown_name(path).contains(['/', '\\']), "{path}");
+        }
+        assert_eq!(shown_name("x/a\u{202e}txt.exe\r\n\0"), "atxt.exe");
+    }
 }
