@@ -184,6 +184,14 @@ fn switches(saved: &Saved) -> String {
         out.push_str("--proxy-server=");
         out.push_str(&proxy);
     }
+    // Only in the program built for the tests (tests/windows), never in the download.
+    #[cfg(feature = "test-hooks")]
+    if let Some(port) = std::env::var("FEATHERFALL_TEST_PORT")
+        .ok()
+        .and_then(|p| p.parse::<u16>().ok())
+    {
+        out.push_str(&format!(" --remote-debugging-port={port}"));
+    }
     out
 }
 
@@ -570,7 +578,7 @@ impl App {
             "tabs": tabs,
             "url": tab.url,
             "bookmarked": self.library.is_bookmarked(&tab.url),
-            "blocked": tab.blocked,
+            "blocked": if tab.url.is_empty() { 0 } else { tab.blocked },
             "memory": self.memory,
             "shortcuts": self.saved.shortcuts,
             "names": self.saved.names,
@@ -1274,7 +1282,13 @@ fn start(events: &EventLoop<Told>) -> Result<App, Box<dyn std::error::Error>> {
 
     // Resource 1 is the icon build.rs puts into the program.
     let icon = tao::window::Icon::from_resource(1, None).ok();
+    // A screen too small for the window gets it maximized, or its bottom bar is cut off.
+    let small = events.primary_monitor().is_some_and(|m| {
+        let screen = m.size().to_logical::<f64>(m.scale_factor());
+        screen.width < 1320.0 || screen.height < 940.0
+    });
     let window = WindowBuilder::new()
+        .with_maximized(small)
         .with_title("Featherfall")
         .with_inner_size(LogicalSize::new(1280.0, 860.0))
         .with_min_inner_size(LogicalSize::new(760.0, 520.0))

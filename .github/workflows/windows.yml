@@ -69,6 +69,33 @@ jobs:
           Visit settings @('--panel=settings') 10
           Visit wikipedia @('https://en.wikipedia.org/wiki/Feather') 30
           Visit youtube @('https://www.youtube.com/') 30
+          # Five tabs: all awake at first, then the four unseen ones asleep.
+          $five = 'Feather','Bird','Sky','Star','Moon' | ForEach-Object { "https://en.wikipedia.org/wiki/$_" }
+          $p = Start-Process dist/featherfall.exe -ArgumentList $five -PassThru
+          Start-Sleep 20
+          Memory 'five tabs, awake'
+          Start-Sleep 60
+          Memory 'five tabs, four asleep'
+          Shot five
+          $p.CloseMainWindow() | Out-Null
+          if (-not $p.WaitForExit(15000)) { $p.Kill() }
+
+      # A second program that tests may drive; the download above has no such door.
+      - name: Drive it
+        if: always()
+        shell: pwsh
+        run: |
+          cargo build --release --features test-hooks
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          npm install --prefix "$env:RUNNER_TEMP/pw" --no-save playwright-core@1.56.1
+          $env:NODE_PATH = "$env:RUNNER_TEMP/pw/node_modules"
+          node tests/windows/e2e.js target/release/featherfall.exe shots/e2e
+
+      # The download itself, with no debugger: do unseen tabs really stop?
+      - name: Sleeping tabs
+        if: always()
+        shell: pwsh
+        run: node tests/windows/sleep.js dist/featherfall.exe
 
       - uses: actions/upload-artifact@v4
         if: always()
