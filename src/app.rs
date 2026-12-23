@@ -72,6 +72,8 @@ pub enum Told {
     /// Whether a tab makes sound.
     Sound(usize, bool),
     /// A view's process ended; 0 is the browser's own page.
+    /// An address or file a second start left for us.
+    Handed(String),
     Failed(usize, Failed),
 }
 
@@ -1290,6 +1292,10 @@ impl App {
                     self.downloads.add(tab, private, progress, handle);
                 }
             }
+            Told::Handed(url) => {
+                self.new_tab(&url, false)?;
+                self.save();
+            }
             Told::Failed(id, what) => self.failed(id, what)?,
             Told::Focused(ui) => {
                 self.ui_focused = ui;
@@ -1305,9 +1311,10 @@ impl App {
         if self.tabs.is_empty() {
             return Ok(());
         }
+        // Opened as an event of its own, never from here: building a view runs a nested
+        // message loop, which panics the window's loop when the timer fired between events.
         for url in files::handed_over(&self.folder) {
-            self.new_tab(&url, false)?;
-            self.save();
+            let _ = self.proxy.send_event(Told::Handed(url));
         }
         let now = Instant::now();
         let mut revealed = false;
