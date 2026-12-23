@@ -323,6 +323,19 @@ impl App {
         Ok(())
     }
 
+    /// A page from the last run, as a sleeping tab: nothing is loaded until it is picked.
+    fn restore(&mut self, url: &str) {
+        if self.tabs.len() >= TABS || !is_web(url) {
+            return;
+        }
+        self.blank_tab(false);
+        if let Some(tab) = self.tabs.last_mut() {
+            tab.url = url.into();
+            tab.last = url.into();
+            tab.asleep = true;
+        }
+    }
+
     /// Opens an address or a search in the current tab, with the star first if asked.
     fn visit(&mut self, typed: &str, star: bool) -> wry::Result<()> {
         if typed.trim().is_empty() {
@@ -1487,10 +1500,18 @@ fn start(events: &EventLoop<Told>) -> Result<App, Box<dyn std::error::Error>> {
         app.fetch_icon(site.clone());
     }
     app.restore_pinned();
-    let mut open: Vec<String> = app.saved.tabs.clone();
-    open.extend(start_addresses());
+    let pins = app.tabs.len();
+    // Only the tab that is looked at loads now: start-up then does not grow with the tabs.
+    for url in app.saved.tabs.clone() {
+        app.restore(&url);
+    }
+    let open = start_addresses();
     if open.is_empty() {
-        app.new_tab("", false)?;
+        // A pinned tab waits to be picked; a reopened one is shown.
+        match app.tabs.get(pins..).and_then(<[Tab]>::last).map(|t| t.id) {
+            Some(last) => app.pick(last)?,
+            None => app.new_tab("", false)?,
+        }
     }
     for url in open {
         app.new_tab(&url, false)?;
