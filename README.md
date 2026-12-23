@@ -5,11 +5,15 @@ search bar is a cloud. Pages are shown by Microsoft's
 [WebView2](https://learn.microsoft.com/en-us/microsoft-edge/webview2/), the Chromium-based engine
 of Edge. The browser is written in Rust, its own screens in HTML and CSS.
 
-Featherfall is young. Parts are still being built, and it has not yet been run on Windows.
+Featherfall is young. Parts are still being built, and it has had little testing on a real PC.
 
 ## Get it
 
-There is no ready-made download yet. **Build it yourself** (Windows, a recent
+**Download:** open the **Actions** tab, pick the newest successful "Windows build" and take
+`featherfall-windows` under **Artifacts** (you need to be signed in to GitHub). It is not signed,
+so Windows may warn you before the first start.
+
+**Or build it yourself** (Windows, a recent
 [Rust](https://rustup.rs) and the Visual Studio C++ build tools):
 
 ```
@@ -22,8 +26,8 @@ If yours does not,
 
 ## What it does
 
-- A home sky with up to nine shortcut planets. Add your own, or remove one. Planets are to show
-  each website's own icon; this is not connected yet, so for now you see a letter.
+- A home sky with up to nine shortcut planets. Add your own, or remove one. Planets show each
+  website's own icon, asked from that site only.
 - H.264 video and AAC sound play, as in Edge.
 - The engine is Microsoft's WebView2 Runtime, which Microsoft keeps updated.
 - Tabs, private tabs, back and forward. Tabs you do not look at go to sleep.
