@@ -105,8 +105,13 @@ pub fn build(folder: &Path) -> Engine {
         let engine = compile(folder);
         let mut saved = stamp.to_vec();
         saved.extend(engine.serialize());
-        let _ = replace(&folder.join(CACHE), &saved);
-        engine
+        if replace(&folder.join(CACHE), &saved).is_err() {
+            return engine;
+        }
+        // A freshly built engine leaves the heap full of what building it needed. The saved
+        // one is compact, so it takes the built one's place.
+        drop((engine, saved));
+        load(folder, &stamp).unwrap_or_else(|| compile(folder))
     });
     // The stand-ins are not part of the saved file.
     engine.use_resources(STAND_INS.map(|(name, others, kind, content)| Resource {
