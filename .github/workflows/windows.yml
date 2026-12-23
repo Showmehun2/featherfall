@@ -53,7 +53,7 @@ jobs:
             $mb = [math]::Round(($mine | Measure-Object WorkingSetPrivate -Sum).Sum / 1MB)
             "$name : $mb MB in $(@($mine).Count) processes" | Tee-Object -Append shots/memory.txt
           }
-          function Try($name, [string[]]$with, $wait) {
+          function Visit($name, [string[]]$with, $wait) {
             $p = if ($with) { Start-Process dist/featherfall.exe -ArgumentList $with -PassThru }
                  else { Start-Process dist/featherfall.exe -PassThru }
             Start-Sleep $wait
@@ -64,11 +64,11 @@ jobs:
             if (-not $p.WaitForExit(15000)) { $p.Kill() }
             Start-Sleep 4
           }
-          Try home @() 20
-          Try menu @('--panel=menu') 10
-          Try settings @('--panel=settings') 10
-          Try wikipedia @('https://en.wikipedia.org/wiki/Feather') 30
-          Try youtube @('https://www.youtube.com/') 30
+          Visit home @() 20
+          Visit menu @('--panel=menu') 10
+          Visit settings @('--panel=settings') 10
+          Visit wikipedia @('https://en.wikipedia.org/wiki/Feather') 30
+          Visit youtube @('https://www.youtube.com/') 30
           # Five tabs: all awake at first, then the four unseen ones asleep.
           $five = 'Feather','Bird','Sky','Star','Moon' | ForEach-Object { "https://en.wikipedia.org/wiki/$_" }
           $p = Start-Process dist/featherfall.exe -ArgumentList $five -PassThru
