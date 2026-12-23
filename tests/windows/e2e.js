@@ -116,10 +116,13 @@ async function oneTab() {
   }
 }
 
-// Real key presses, which go through the browser's own key handling.
-const keys = text => powershell(`Add-Type -AssemblyName System.Windows.Forms
-$null=(New-Object -ComObject WScript.Shell).AppActivate(${app.pid}); Start-Sleep -Milliseconds 500
-[System.Windows.Forms.SendKeys]::SendWait('${text}')`);
+// Real key presses (Ctrl with one key, virtual key codes), held as long as a person's
+// finger would: they go through the browser's own key handling.
+const ctrl = code => powershell(`Add-Type -Namespace ff -Name keys -MemberDefinition '[DllImport("user32.dll")] public static extern void keybd_event(byte k,byte s,int f,int e);'
+$null=(New-Object -ComObject WScript.Shell).AppActivate(${app.pid}); Start-Sleep -Milliseconds 300
+[ff.keys]::keybd_event(0x11,0,0,0); Start-Sleep -Milliseconds 100
+[ff.keys]::keybd_event(${code},0,0,0); Start-Sleep -Milliseconds 300
+[ff.keys]::keybd_event(${code},0,2,0); [ff.keys]::keybd_event(0x11,0,2,0)`);
 
 // A real click in the middle of the screen, so that Windows gives that view the keyboard.
 const click = () => powershell(`Add-Type -AssemblyName System.Windows.Forms,System.Drawing
@@ -314,20 +317,23 @@ async function check(name, fn) {
     await stateWhere('a new tab', s => current(s).host === '');
     const p = await open(`${base}/plain?keys`, '?keys');
     await sleep(2000);
-    keys('');
     click();
     await sleep(500);
     screen('keys');
-    const before = await p.evaluate(() => devicePixelRatio);
-    keys('^{ADD}');
-    await until('Ctrl++ to zoom', async () => (await p.evaluate(() => devicePixelRatio)) > before);
-    keys('^0');
-    await until('Ctrl+0', async () => (await p.evaluate(() => devicePixelRatio)) === before);
-    keys('^t');
+    const ratio = () => p.evaluate(() => devicePixelRatio);
+    const before = await ratio();
+    ctrl(0x54);
     await stateWhere('Ctrl+T', s => s.tabs.length === 3);
     await sleep(1000);
-    keys('^w');
+    ctrl(0x57);
     await stateWhere('Ctrl+W', s => s.tabs.length === 2);
+    await sleep(1000);
+    click();
+    await sleep(500);
+    ctrl(0x6B);
+    await until('Ctrl++ to zoom', async () => (await ratio()) > before);
+    ctrl(0x30);
+    await until('Ctrl+0', async () => (await ratio()) === before);
   });
   await oneTab();
 
