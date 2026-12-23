@@ -51,6 +51,8 @@ pub struct Rules {
     pub do_not_track: bool,
     /// Sites where the blocker was turned off.
     pub off: HashSet<String>,
+    /// The same for private tabs, which may choose otherwise.
+    pub off_private: HashSet<String>,
     /// Downloads begun and not yet taken into the list, with their tab.
     pub started: RefCell<Vec<(usize, downloads::webview::Handle)>>,
     pub clean_links: bool,
@@ -85,8 +87,13 @@ impl Drop for Popup {
 
 impl Rules {
     /// Whether the blocker is off for the site of this page.
-    pub fn is_off(&self, page: &str) -> bool {
-        self.off.contains(crate::app::icon_key(page))
+    pub fn is_off(&self, page: &str, private: bool) -> bool {
+        let off = if private {
+            &self.off_private
+        } else {
+            &self.off
+        };
+        off.contains(crate::app::icon_key(page))
     }
 }
 
@@ -119,6 +126,7 @@ fn kind(context: COREWEBVIEW2_WEB_RESOURCE_CONTEXT) -> &'static str {
 pub fn guard(
     view: &WebView,
     id: usize,
+    private: bool,
     rules: Rc<RefCell<Rules>>,
     proxy: EventLoopProxy<Told>,
 ) -> windows_core::Result<()> {
@@ -194,7 +202,7 @@ pub fn guard(
                         && same(&going.borrow()));
                 if rules.block
                     && !own
-                    && !rules.is_off(&page)
+                    && !rules.is_off(&page, private)
                     && rules
                         .engine
                         .as_ref()
@@ -234,7 +242,7 @@ pub fn guard(
         let r = rules.clone();
         web.cast::<ICoreWebView2_2>()?.add_DOMContentLoaded(
             &DOMContentLoadedEventHandler::create(Box::new(move |sender, _| match sender {
-                Some(sender) => hide(&sender, &r),
+                Some(sender) => hide(&sender, private, &r),
                 None => Ok(()),
             })),
             &mut token,
@@ -330,11 +338,15 @@ pub fn guard(
 
 /// Hides what the lists name for this page: first the rules for the site, then the rules
 /// for any site, for the class names and ids the page really has.
-fn hide(web: &ICoreWebView2, rules: &Rc<RefCell<Rules>>) -> windows_core::Result<()> {
+fn hide(
+    web: &ICoreWebView2,
+    private: bool,
+    rules: &Rc<RefCell<Rules>>,
+) -> windows_core::Result<()> {
     let page = text(|s| unsafe { web.Source(s) });
     {
         let held = rules.borrow();
-        if held.is_off(&page) {
+        if held.is_off(&page, private) {
             return Ok(());
         }
         let (true, Some(engine)) = (held.cookie_popups, &held.engine) else {

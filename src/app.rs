@@ -255,7 +255,7 @@ impl App {
             builder = builder.with_environment(environment);
         }
         let view = builder.build_as_child(&self.window)?;
-        if let Err(e) = win::guard(&view, id, self.rules.clone(), self.proxy.clone()) {
+        if let Err(e) = win::guard(&view, id, private, self.rules.clone(), self.proxy.clone()) {
             eprintln!("featherfall: {e}");
         }
         if let Err(e) = win_extras::watch(&view, id, self.proxy.clone()) {
@@ -397,7 +397,7 @@ impl App {
                 let blocked = {
                     let rules = self.rules.borrow();
                     rules.block
-                        && !rules.is_off(&self.tabs[at].url)
+                        && !rules.is_off(&self.tabs[at].url, self.tabs[at].private)
                         && rules.engine.as_ref().is_some_and(|e| {
                             blocker::blocks(e, &popup.url, &self.tabs[at].url, "subdocument")
                         })
@@ -439,6 +439,10 @@ impl App {
         }
         let tab = self.tabs.remove(at);
         self.closed.keep(&tab.url, tab.private);
+        if tab.private && !self.tabs.iter().any(|t| t.private) {
+            self.sites.forget_private();
+            self.apply_rules();
+        }
         if let Some(view) = tab.view
             && self.downloads.busy(id)
         {
@@ -471,6 +475,14 @@ impl App {
             && !tab.private
         {
             win_extras::set_zoom(view, self.sites.zoom(icon_key(&tab.url)));
+        }
+    }
+
+    fn focus_current(&self) -> wry::Result<()> {
+        let tab = &self.tabs[self.current()];
+        match &tab.view {
+            Some(view) if !tab.url.is_empty() && tab.reveal.is_none() => view.focus(),
+            _ => self.ui.focus(),
         }
     }
 
@@ -539,7 +551,7 @@ impl App {
         let state = json!({
             "downloads": downloads,
             "icons": icons,
-            "siteOff": self.sites.is_off(icon_key(&tab.url)),
+            "siteOff": self.sites.is_off(icon_key(&tab.url), tab.private),
             "page": !tab.url.is_empty() && tab.reveal.is_none(),
             "tabs": tabs,
             "url": tab.url,
@@ -683,7 +695,8 @@ impl App {
         rules.cookie_popups = s.cookie_popups;
         rules.refuse_permissions = s.block_permissions;
         rules.do_not_track = s.do_not_track;
-        rules.off = self.sites.off().cloned().collect();
+        rules.off = self.sites.off(false);
+        rules.off_private = self.sites.off(true);
         rules.clean_links = s.clean_links;
     }
 
@@ -765,6 +778,15 @@ impl App {
                     win_extras::mute(view, tab.muted);
                 }
             }
+            "find" => {
+                let tab = &self.tabs[i];
+                if let Some(view) = &tab.view
+                    && !tab.url.is_empty()
+                {
+                    view.focus()?;
+                    win_extras::find(view);
+                }
+            }
             "fullscreen" => {
                 self.wide = !self.wide;
                 self.fill_screen();
@@ -837,7 +859,7 @@ impl App {
                 };
                 return self.command("panel", next);
             }
-            "find" => {
+            "lookup" => {
                 self.query = arg.chars().take(200).collect();
                 self.send_found()?;
             }
@@ -947,6 +969,14 @@ impl App {
             Told::Key(command) => {
                 if self.command(command, "")? {
                     return Ok(true);
+                }
+                // Keys go to whatever has the focus: after a change of tab, the new one.
+                if matches!(
+                    command,
+                    "new" | "private" | "close" | "reopen" | "next" | "prev"
+                ) || command.starts_with("tab")
+                {
+                    self.focus_current()?;
                 }
             }
             Told::Title(id, title) => {

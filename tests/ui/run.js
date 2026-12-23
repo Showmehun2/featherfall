@@ -48,7 +48,7 @@ function fakeApp() {
       if (!t.private) S.seen = [{ url: t.url, title: '' }, ...S.seen.filter((e) => e.url !== t.url)];
     } else if (cmd === 'bookmark') { if (t.url) S.marks = S.marks.some((m) => m.url === t.url) ? S.marks.filter((m) => m.url !== t.url) : [{ url: t.url, title: '<b>marked</b>' }, ...S.marks]; }
     else if (cmd === 'history') { S.panel = S.panel === 'history' ? '' : 'history'; }
-    else if (cmd === 'find') { S.query = arg; found(); }
+    else if (cmd === 'lookup') { S.query = arg; found(); }
     else if (cmd === 'forget') { if (S.panel === 'history') S.seen = S.seen.filter((e) => e.url !== arg); else S.marks = S.marks.filter((e) => e.url !== arg); found(); }
     else if (cmd === 'clearhistory') { S.seen = []; found(); }
     else if (cmd === 'suggest') window.ff.suggest(arg, arg ? [...S.marks, ...S.seen.filter((e) => !S.marks.some((m) => m.url === e.url))].filter((e) => has(e, arg)).slice(0, 6) : [], {});
@@ -412,6 +412,14 @@ function fakeApp() {
   await press('#panel [data-do="site"]');
   assert.deepStrictEqual(await last(), ['site', '']);
   assert.match(await page.textContent('#panel [data-do="site"]'), /Off/);
+  // The shield is the same switch, and Ctrl+F from the address bar asks the page to search.
+  await press('#top .shield');
+  assert.deepStrictEqual(await last(), ['site', '']);
+  await page.focus('#addr');
+  await page.keyboard.press('Control+f');
+  await wait(100);
+  assert.deepStrictEqual(await last(), ['find', '']);
+
   // Downloads: the list, its buttons, and a file name that tries to be markup.
   const panelText = () => page.textContent('#panel');
   await page.evaluate(() => window.app.command('panel', 'downloads'));

@@ -1,6 +1,6 @@
 //! Keys, zoom, closed tabs and what is chosen for single sites. Nothing here needs a window.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
@@ -112,12 +112,13 @@ struct Chosen {
     unblocked: BTreeSet<String>,
 }
 
-/// Each site's zoom and whether the blocker is off there. Choices made in private tabs last
-/// until the browser closes and are never written down.
+/// Each site's zoom and whether the blocker is off there. Choices made in private tabs hold
+/// in private tabs only, until the last of them closes, and are never written down.
 #[derive(Default)]
 pub struct Sites {
     kept: Chosen,
-    unsaved: BTreeSet<String>,
+    /// What private tabs chose: the site, and whether the blocker is off there.
+    private: BTreeMap<String, bool>,
     file: PathBuf,
 }
 
@@ -129,7 +130,7 @@ impl Sites {
             .unwrap_or_default();
         Self {
             kept,
-            unsaved: BTreeSet::new(),
+            private: BTreeMap::new(),
             file,
         }
     }
@@ -167,8 +168,11 @@ impl Sites {
         self.save();
     }
 
-    pub fn is_off(&self, site: &str) -> bool {
-        self.kept.unblocked.contains(site) || self.unsaved.contains(site)
+    pub fn is_off(&self, site: &str, private: bool) -> bool {
+        match self.private.get(site) {
+            Some(off) if private => *off,
+            _ => self.kept.unblocked.contains(site),
+        }
     }
 
     /// Turns the blocker off for a site, or back on.
@@ -176,21 +180,32 @@ impl Sites {
         if site.is_empty() {
             return;
         }
-        if self.is_off(site) {
-            self.unsaved.remove(site);
-            if self.kept.unblocked.remove(site) {
-                self.save();
-            }
-        } else if private {
-            self.unsaved.insert(site.into());
-        } else {
-            self.kept.unblocked.insert(site.into());
-            self.save();
+        let off = !self.is_off(site, private);
+        if private {
+            self.private.insert(site.into(), off);
+            return;
         }
+        if off {
+            self.kept.unblocked.insert(site.into());
+        } else {
+            self.kept.unblocked.remove(site);
+        }
+        self.save();
     }
 
-    pub fn off(&self) -> impl Iterator<Item = &String> {
-        self.kept.unblocked.iter().chain(&self.unsaved)
+    pub fn forget_private(&mut self) {
+        self.private.clear();
+    }
+
+    /// The sites where the blocker is off, as normal or as private tabs see it.
+    pub fn off(&self, private: bool) -> HashSet<String> {
+        self.kept
+            .unblocked
+            .iter()
+            .chain(self.private.keys().filter(|_| private))
+            .filter(|site| self.is_off(site, private))
+            .cloned()
+            .collect()
     }
 }
 
@@ -239,9 +254,14 @@ mod tests {
         sites.toggle("open.example", false);
         sites.toggle("secret.example", true);
         sites.set_zoom("open.example", 1.5);
-        assert!(sites.is_off("secret.example"));
+        assert!(sites.is_off("secret.example", true));
+        assert!(!sites.is_off("secret.example", false));
+        assert!(!sites.off(false).contains("secret.example"));
+        sites.toggle("open.example", true);
+        assert!(!sites.off(true).contains("open.example"));
+        assert!(sites.off(false).contains("open.example"));
         let again = Sites::load(file.clone());
-        assert!(again.is_off("open.example") && !again.is_off("secret.example"));
+        assert!(again.is_off("open.example", true) && !again.is_off("secret.example", true));
         assert_eq!(again.zoom("open.example"), 1.5);
         let _ = std::fs::remove_file(file);
     }

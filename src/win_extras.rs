@@ -2,7 +2,10 @@
 
 use tao::event_loop::EventLoopProxy;
 use webview2_com::Microsoft::Web::WebView2::Win32::*;
-use webview2_com::{IsDocumentPlayingAudioChangedEventHandler, ZoomFactorChangedEventHandler};
+use webview2_com::{
+    FindStartCompletedHandler, IsDocumentPlayingAudioChangedEventHandler,
+    ZoomFactorChangedEventHandler,
+};
 use windows_core::Interface;
 use wry::{WebView, WebViewExtWindows};
 
@@ -57,6 +60,27 @@ pub fn set_zoom(view: &WebView, factor: f64) {
 pub fn mute(view: &WebView, muted: bool) {
     if let Ok(web) = view.webview().cast::<ICoreWebView2_8>() {
         let _ = unsafe { web.SetIsMuted(muted) };
+    }
+}
+
+/// Opens WebView2's find bar on a page, for when Ctrl+F was pressed outside it.
+pub fn find(view: &WebView) {
+    let started = view
+        .webview()
+        .cast::<ICoreWebView2_28>()
+        .and_then(|web| unsafe {
+            let options = view
+                .environment()
+                .cast::<ICoreWebView2Environment15>()?
+                .CreateFindOptions()?;
+            web.Find()?.Start(
+                &options,
+                &FindStartCompletedHandler::create(Box::new(|_| Ok(()))),
+            )
+        });
+    if let Err(e) = started {
+        // An older WebView2 cannot do this: Ctrl+F then works with the page in focus.
+        eprintln!("featherfall: {e}");
     }
 }
 
