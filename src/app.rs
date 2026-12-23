@@ -125,6 +125,8 @@ struct App {
     /// Room the address suggestions take from the top of a page.
     drop: f64,
     restarts: Restarts,
+    /// Held as long as the browser runs, so that only one runs on this data.
+    _lock: std::fs::File,
 }
 
 fn rect(x: f64, y: f64, width: f64, height: f64) -> Rect {
@@ -1125,6 +1127,13 @@ fn ui_view(
 fn start(events: &EventLoop<Told>) -> Result<App, Box<dyn std::error::Error>> {
     let local = std::env::var_os("LOCALAPPDATA").ok_or("LOCALAPPDATA is not set")?;
     let folder = PathBuf::from(local).join("Featherfall");
+    std::fs::create_dir_all(&folder)?;
+    let lock = std::fs::File::create(folder.join("lock"))?;
+    if lock.try_lock().is_err() {
+        // Two would write over each other's settings, or clear data the other is using.
+        win::show_other();
+        std::process::exit(0);
+    }
     let saved: Saved = recover::load(&folder.join("saved.json")).unwrap_or_default();
     if saved.settings.clear_on_close {
         // Also here, in case the last run ended without closing properly.
@@ -1188,6 +1197,7 @@ fn start(events: &EventLoop<Told>) -> Result<App, Box<dyn std::error::Error>> {
         query: String::new(),
         drop: 0.0,
         restarts: Restarts::default(),
+        _lock: lock,
     };
     app.library = Library::load(app.folder.join("library.json"));
     if app.saved.settings.clear_on_close {

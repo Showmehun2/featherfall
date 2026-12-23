@@ -22,12 +22,13 @@ use windows::Win32::Foundation::CloseHandle;
 use windows::Win32::System::Com::IStream;
 use windows::Win32::System::ProcessStatus::{
     GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS, PROCESS_MEMORY_COUNTERS_EX,
+    PROCESS_MEMORY_COUNTERS_EX2,
 };
 use windows::Win32::System::Threading::{OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION};
 use windows::Win32::UI::Input::KeyboardAndMouse::{GetKeyState, VK_CONTROL, VK_MENU, VK_SHIFT};
 use windows::Win32::UI::WindowsAndMessaging::{
-    IDYES, MB_ICONERROR, MB_ICONWARNING, MB_OK, MB_YESNO, MESSAGEBOX_RESULT, MESSAGEBOX_STYLE,
-    MessageBoxW,
+    FindWindowW, IDYES, MB_ICONERROR, MB_ICONWARNING, MB_OK, MB_YESNO, MESSAGEBOX_RESULT,
+    MESSAGEBOX_STYLE, MessageBoxW, SW_RESTORE, SetForegroundWindow, ShowWindow,
 };
 use windows_core::{HSTRING, Interface, PWSTR, w};
 use wry::{WebView, WebViewExtWindows};
@@ -475,6 +476,16 @@ pub fn wake(view: &WebView) {
     }
 }
 
+/// Brings the browser that is already running to the front.
+pub fn show_other() {
+    unsafe {
+        if let Ok(window) = FindWindowW(None, w!("Featherfall")) {
+            let _ = ShowWindow(window, SW_RESTORE);
+            let _ = SetForegroundWindow(window);
+        }
+    }
+}
+
 /// The memory, in bytes, of this program and of every WebView2 process working for it.
 pub fn memory(view: &WebView) -> u64 {
     let mut total = process_memory(std::process::id());
@@ -501,23 +512,28 @@ pub fn memory(view: &WebView) -> u64 {
     total
 }
 
-/// The private memory of one process, or 0 if Windows will not say.
+/// The memory one process has to itself, as Task Manager shows it, or 0 if Windows will
+/// not say.
 fn process_memory(pid: u32) -> u64 {
     unsafe {
         let Ok(process) = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) else {
             return 0;
         };
-        let mut counters = PROCESS_MEMORY_COUNTERS_EX::default();
-        let size = size_of::<PROCESS_MEMORY_COUNTERS_EX>() as u32;
-        let got = GetProcessMemoryInfo(
-            process,
-            (&raw mut counters).cast::<PROCESS_MEMORY_COUNTERS>(),
-            size,
-        );
+        let mut counters = PROCESS_MEMORY_COUNTERS_EX2::default();
+        let out = (&raw mut counters).cast::<PROCESS_MEMORY_COUNTERS>();
+        let size = size_of::<PROCESS_MEMORY_COUNTERS_EX2>() as u32;
+        let new = GetProcessMemoryInfo(process, out, size).is_ok();
+        // Older Windows knows only the shorter form, without the working set of its own.
+        let old = !new
+            && GetProcessMemoryInfo(process, out, size_of::<PROCESS_MEMORY_COUNTERS_EX>() as u32)
+                .is_ok();
         let _ = CloseHandle(process);
-        match got {
-            Ok(()) => counters.PrivateUsage as u64,
-            Err(_) => 0,
+        if new {
+            counters.PrivateWorkingSetSize as u64
+        } else if old {
+            counters.PrivateUsage as u64
+        } else {
+            0
         }
     }
 }
