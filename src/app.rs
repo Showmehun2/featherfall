@@ -314,6 +314,19 @@ impl App {
         Ok(())
     }
 
+    /// A page from the last run, as a sleeping tab: nothing is loaded until it is picked.
+    fn restore(&mut self, url: &str) {
+        if self.tabs.len() >= TABS || !is_web(url) {
+            return;
+        }
+        self.blank_tab(false);
+        if let Some(tab) = self.tabs.last_mut() {
+            tab.url = url.into();
+            tab.last = url.into();
+            tab.asleep = true;
+        }
+    }
+
     /// Opens an address or a search in the current tab, with the star first if asked.
     fn visit(&mut self, typed: &str, star: bool) -> wry::Result<()> {
         if typed.trim().is_empty() {
@@ -1357,10 +1370,16 @@ fn start(events: &EventLoop<Told>) -> Result<App, Box<dyn std::error::Error>> {
     for site in &app.saved.shortcuts {
         app.fetch_icon(site.clone());
     }
-    let mut open: Vec<String> = app.saved.tabs.clone();
-    open.extend(start_addresses());
+    // Only the tab that is looked at loads now: start-up then does not grow with the tabs.
+    for url in app.saved.tabs.clone() {
+        app.restore(&url);
+    }
+    let open = start_addresses();
     if open.is_empty() {
-        app.new_tab("", false)?;
+        match app.tabs.last().map(|t| t.id) {
+            Some(last) => app.pick(last)?,
+            None => app.new_tab("", false)?,
+        }
     }
     for url in open {
         app.new_tab(&url, false)?;
