@@ -30,7 +30,7 @@ async function run(exe, base, pages) {
     const [shown, pid, began] = out.trim().split(/\s+/).map(Number);
     const loaded = new Set(seen.filter(r => r.path === '/').map(r => r.search)).size;
     const [mb, count] = ps("$m = Get-CimInstance Win32_PerfFormattedData_PerfProc_Process | Where-Object { $_.Name -like '*featherfall*' -or $_.Name -like '*before*' -or $_.Name -like '*after*' -or $_.Name -like 'msedgewebview2*' }; \"$([math]::Round(($m | Measure-Object WorkingSetPrivate -Sum).Sum / 1MB)) $(@($m).Count)\"").split(' ').map(Number);
-    ps(`(Get-Process -Id ${pid}).CloseMainWindow() | Out-Null; Start-Sleep 5; Stop-Process -Id ${pid} -ErrorAction SilentlyContinue`);
+    ps(`(Get-Process -Id ${pid}).CloseMainWindow() | Out-Null; Start-Sleep 5; Stop-Process -Id ${pid} -ErrorAction SilentlyContinue; exit 0`);
     await sleep(3000);
     return { shown, firstPage: first - began, loaded, mb, count };
   };
