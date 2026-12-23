@@ -184,8 +184,8 @@ function label(url){const h=url.replace(/^[a-z-]+:\/\//,'').split(/[/?#]/)[0].re
  if(p.length<2||/^[\d.]+$/.test(h))return h;
  return p[p.length-(p.length>2&&/^(co|com|org|net|ac|gov|edu)$/.test(p[p.length-2])?3:2)];}
 function site(url){const key=label(url);
- const name=known[key]?known[key][0]:key?key[0].toUpperCase()+key.slice(1):'New tab';
- return{name,col:known[key]?known[key][1]:colours[hash(url)%5],logo:`<text x="12" y="19.5" text-anchor="middle" font-family="Segoe UI,sans-serif" font-weight="600" font-size="21" fill="#fff">${(name[0]||'?').replace(/[<>&]/,'?')}</text>`};}
+ const is=Object.hasOwn(known,key);const name=is?known[key][0]:key?key[0].toUpperCase()+key.slice(1):'New tab';
+ return{name,col:is?known[key][1]:colours[hash(url)%5],logo:`<text x="12" y="19.5" text-anchor="middle" font-family="Segoe UI,sans-serif" font-weight="600" font-size="21" fill="#fff">${(name[0]||'?').replace(/[<>&]/,'?')}</text>`};}
 
 // The site's own icon covers its first letter as soon as the browser has it. Only pictures handed over as data are taken.
 const iconFor=key=>{const u=S.icons&&Object.hasOwn(S.icons,key)?S.icons[key]:'';return typeof u==='string'&&u.startsWith('data:image/')?u:''};
@@ -316,7 +316,7 @@ window.ff={
   if(S.page){breaking=0;$('#home').hidden=true;$('#home').className='';$('#effects').textContent='';if($('#top').hidden){$('#top').hidden=false;$('#top').className='bar rise';}}
   else{$('#top').hidden=true;$('#home').hidden=false;if(before!==currentId||wasPage){clearTimeout(breaking);breaking=0;$('#home').className='';$('#effects').textContent='';$('#where').value='';body.classList.remove('onpage');}}
   wasPage=S.page;
-  if(document.activeElement!==$('#addr'))$('#addr').value=S.url||'';
+  if(document.activeElement!==$('#addr')||!document.hasFocus())$('#addr').value=S.url||'';
   const star=$('#star');star.textContent=S.bookmarked?'★':'☆';star.classList.toggle('on',!!S.bookmarked);star.setAttribute('aria-pressed',!!S.bookmarked);
   if(before!==currentId)unask();
   all('.count').forEach(e=>e.textContent=S.blocked>999?'999':S.blocked||0);all('.ram').forEach(e=>e.textContent=(S.memory||'…')+' MB');

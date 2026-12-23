@@ -85,25 +85,63 @@ fn base64(bytes: &[u8]) -> String {
     out
 }
 
+fn host_of(url: &str) -> &str {
+    let rest = url.split_once("://").map_or(url, |(_, r)| r);
+    rest.split(['/', '?', '#']).next().unwrap_or_default()
+}
+
+/// Where a redirect from `host` may lead: an https address of the same site.
+fn same_site(host: &str, to: &str) -> Option<String> {
+    let base = host.strip_prefix("www.").unwrap_or(host);
+    if to.starts_with('/') && !to.starts_with("//") {
+        return Some(format!("https://{host}{to}"));
+    }
+    let next = host_of(to.strip_prefix("https://")?);
+    (next == base || next.strip_suffix(base).is_some_and(|s| s.ends_with('.'))).then(|| to.into())
+}
+
 /// Asks a site for its icon. Only the site itself is asked.
-pub fn fetch(site: &str) -> Option<String> {
-    let host = site.split(['/', '?', '#']).next()?;
-    let agent = crate::blocker::agent();
-    let bytes = agent
-        .get(format!("https://{host}/favicon.ico"))
-        .call()
-        .ok()?
-        .body_mut()
-        .with_config()
-        .limit(64_000)
-        .read_to_vec()
-        .ok()?;
-    data_url(&bytes)
+pub fn fetch(site: &str, proxy: Option<&str>) -> Option<String> {
+    let host = host_of(site);
+    let agent = crate::blocker::agent(proxy)?;
+    let mut url = format!("https://{host}/favicon.ico");
+    for _ in 0..4 {
+        let mut response = agent
+            .get(&url)
+            .config()
+            .max_redirects(0)
+            .max_redirects_will_error(false)
+            .build()
+            .call()
+            .ok()?;
+        if response.status().is_redirection() {
+            url = same_site(host, response.headers().get("location")?.to_str().ok()?)?;
+            continue;
+        }
+        let bytes = response
+            .body_mut()
+            .with_config()
+            .limit(64_000)
+            .read_to_vec()
+            .ok()?;
+        return data_url(&bytes);
+    }
+    None
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn redirects_stay_on_the_site() {
+        assert!(same_site("a.example", "https://www.a.example/i.ico").is_some());
+        assert!(same_site("www.a.example", "https://a.example/i.ico").is_some());
+        assert!(same_site("a.example", "/i.ico").is_some());
+        assert!(same_site("a.example", "https://evila.example/i.ico").is_none());
+        assert!(same_site("a.example", "//b.example/i.ico").is_none());
+        assert!(same_site("a.example", "http://a.example/i.ico").is_none());
+    }
 
     #[test]
     fn only_pictures_become_addresses() {

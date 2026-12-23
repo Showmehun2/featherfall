@@ -3,6 +3,7 @@
 
 use std::cell::RefCell;
 use std::collections::HashSet;
+use std::collections::VecDeque;
 use std::rc::Rc;
 
 use adblock::Engine;
@@ -12,8 +13,9 @@ use webview2_com::{
     AcceleratorKeyPressedEventHandler, ClearBrowsingDataCompletedHandler,
     ContainsFullScreenElementChangedEventHandler, DOMContentLoadedEventHandler,
     ExecuteScriptCompletedHandler, FaviconChangedEventHandler, GetFaviconCompletedHandler,
-    HistoryChangedEventHandler, PermissionRequestedEventHandler, ProcessFailedEventHandler,
-    SourceChangedEventHandler, TrySuspendCompletedHandler, WebResourceRequestedEventHandler,
+    HistoryChangedEventHandler, NavigationStartingEventHandler, NewWindowRequestedEventHandler,
+    PermissionRequestedEventHandler, ProcessFailedEventHandler, SourceChangedEventHandler,
+    TrySuspendCompletedHandler, WebResourceRequestedEventHandler, WindowCloseRequestedEventHandler,
     take_pwstr,
 };
 use windows::Win32::Foundation::CloseHandle;
@@ -35,6 +37,7 @@ use crate::blocker;
 use crate::downloads;
 use crate::extras;
 use crate::icons;
+use crate::model;
 use crate::recover::Failed;
 
 /// What every page view goes by. Changed by the settings while pages are open.
@@ -49,6 +52,34 @@ pub struct Rules {
     pub off: HashSet<String>,
     /// Downloads begun and not yet taken into the list, with their tab.
     pub started: RefCell<Vec<(usize, downloads::webview::Handle)>>,
+    pub clean_links: bool,
+    /// Windows that pages ask for, until the window's loop has seen them.
+    pub popups: VecDeque<Popup>,
+}
+
+/// A page waiting for the window it asked for. Refused unless accepted.
+pub struct Popup {
+    pub opener: usize,
+    pub url: String,
+    pub clicked: bool,
+    args: ICoreWebView2NewWindowRequestedEventArgs,
+    deferral: ICoreWebView2Deferral,
+}
+
+impl Popup {
+    /// Gives the page `view`, which must not have gone anywhere yet.
+    pub fn accept(&self, view: &WebView) {
+        if let Err(e) = unsafe { self.args.SetNewWindow(&view.webview()) } {
+            eprintln!("featherfall: {e}");
+        }
+    }
+}
+
+impl Drop for Popup {
+    fn drop(&mut self) {
+        // The page waits for this either way; wry has already marked the request handled.
+        let _ = unsafe { self.deferral.Complete() };
+    }
 }
 
 impl Rules {
@@ -99,7 +130,50 @@ pub fn guard(
         let _ = p.send_event(Told::Download);
     })?;
     unsafe {
-        web.AddWebResourceRequestedFilter(w!("*"), COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL)?;
+        // Frames from other sites and workers too, where WebView2 is new enough to say.
+        match web.cast::<ICoreWebView2_22>() {
+            Ok(web) => web.AddWebResourceRequestedFilterWithRequestSourceKinds(
+                w!("*"),
+                COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL,
+                COREWEBVIEW2_WEB_RESOURCE_REQUEST_SOURCE_KINDS_ALL,
+            )?,
+            Err(_) => {
+                web.AddWebResourceRequestedFilter(w!("*"), COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL)?
+            }
+        }
+
+        // Where the page itself is going, so that this is not mistaken for something it
+        // pulls in.
+        let going = Rc::new(RefCell::new(String::new()));
+        let (r, p, g) = (rules.clone(), proxy.clone(), going.clone());
+        let mut cleaned = String::new();
+        web.add_NavigationStarting(
+            &NavigationStartingEventHandler::create(Box::new(move |_, args| {
+                let Some(args) = args else {
+                    return Ok(());
+                };
+                let url = text(|s| args.Uri(s));
+                let mut redirected = Default::default();
+                args.IsRedirected(&mut redirected)?;
+                // A form that is sent says what kind of content it sends.
+                let mut has_body = Default::default();
+                args.RequestHeaders()?
+                    .Contains(w!("Content-Type"), &mut has_body)?;
+                if r.borrow().clean_links
+                    && let Some(clean) =
+                        model::to_clean(&url, redirected.as_bool(), has_body.as_bool(), &cleaned)
+                {
+                    args.SetCancel(true)?;
+                    cleaned.clone_from(&clean);
+                    let _ = p.send_event(Told::Clean(id, clean));
+                } else {
+                    *g.borrow_mut() = url;
+                }
+                Ok(())
+            })),
+            &mut token,
+        )?;
+
         let (r, p) = (rules.clone(), proxy.clone());
         web.add_WebResourceRequested(
             &WebResourceRequestedEventHandler::create(Box::new(move |sender, args| {
@@ -113,7 +187,10 @@ pub fn guard(
                 args.ResourceContext(&mut context)?;
                 let rules = r.borrow();
                 // The page someone asked for is never stopped, only what it pulls in.
-                let own = url.split('#').next() == page.split('#').next();
+                let same = |other: &str| url.split('#').next() == other.split('#').next();
+                let own = same(&page)
+                    || (context == COREWEBVIEW2_WEB_RESOURCE_CONTEXT_DOCUMENT
+                        && same(&going.borrow()));
                 if rules.block
                     && !own
                     && !rules.is_off(&page)
@@ -143,6 +220,10 @@ pub fn guard(
                     && r.borrow().refuse_permissions
                 {
                     args.SetState(COREWEBVIEW2_PERMISSION_STATE_DENY)?;
+                    // Not written into the profile: turning the setting off asks again.
+                    if let Ok(args) = args.cast::<ICoreWebView2PermissionRequestedEventArgs3>() {
+                        args.SetSavesInProfile(false)?;
+                    }
                 }
                 Ok(())
             })),
@@ -182,8 +263,38 @@ pub fn guard(
                 if let Some(sender) = sender {
                     let mut full = Default::default();
                     sender.ContainsFullScreenElement(&mut full)?;
-                    let _ = p.send_event(Told::FullScreen(full.as_bool()));
+                    let _ = p.send_event(Told::FullScreen(id, full.as_bool()));
                 }
+                Ok(())
+            })),
+            &mut token,
+        )?;
+
+        let (r, p) = (rules.clone(), proxy.clone());
+        web.add_NewWindowRequested(
+            &NewWindowRequestedEventHandler::create(Box::new(move |_, args| {
+                let Some(args) = args else {
+                    return Ok(());
+                };
+                let mut clicked = Default::default();
+                args.IsUserInitiated(&mut clicked)?;
+                // The window cannot be made from inside this call: it waits for the loop.
+                r.borrow_mut().popups.push_back(Popup {
+                    opener: id,
+                    url: text(|s| args.Uri(s)),
+                    clicked: clicked.as_bool(),
+                    deferral: args.GetDeferral()?,
+                    args,
+                });
+                let _ = p.send_event(Told::Popup);
+                Ok(())
+            })),
+            &mut token,
+        )?;
+        let p = proxy.clone();
+        web.add_WindowCloseRequested(
+            &WindowCloseRequestedEventHandler::create(Box::new(move |_, _| {
+                let _ = p.send_event(Told::Close(id));
                 Ok(())
             })),
             &mut token,

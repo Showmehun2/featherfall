@@ -177,23 +177,31 @@ fn keep(path: &Path, text: &str) -> bool {
 }
 
 /// Downloads over the system's own TLS, checked against the system's certificates.
-pub fn agent() -> ureq::Agent {
-    ureq::Agent::config_builder()
+/// `proxy` is the one the pages use, as given to Chromium. `None` if it cannot be used here:
+/// then nothing must be fetched, rather than going around it.
+pub fn agent(proxy: Option<&str>) -> Option<ureq::Agent> {
+    let mut config = ureq::Agent::config_builder()
         .tls_config(
             ureq::tls::TlsConfig::builder()
                 .provider(ureq::tls::TlsProvider::NativeTls)
                 .root_certs(ureq::tls::RootCerts::PlatformVerifier)
                 .build(),
         )
-        .timeout_global(Some(Duration::from_secs(60)))
-        .build()
-        .into()
+        .timeout_global(Some(Duration::from_secs(60)));
+    if let Some(proxy) = proxy {
+        // socks5h: the proxy looks up names too, as Chromium has it do.
+        let proxy = proxy.replacen("socks5://", "socks5h://", 1);
+        config = config.proxy(Some(ureq::Proxy::new(&proxy).ok()?));
+    }
+    Some(config.build().into())
 }
 
 /// Downloads the lists that are missing or old. True if any changed.
-pub fn refresh(folder: &Path) -> bool {
+pub fn refresh(folder: &Path, proxy: Option<&str>) -> bool {
     let _ = std::fs::create_dir_all(folder);
-    let agent = agent();
+    let Some(agent) = agent(proxy) else {
+        return false;
+    };
     let mut changed = false;
     for (file, url) in LISTS {
         let path = folder.join(file);

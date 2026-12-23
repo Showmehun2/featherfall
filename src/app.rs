@@ -12,14 +12,20 @@ use tao::event::{Event, WindowEvent};
 use tao::event_loop::{ControlFlow, EventLoop, EventLoopBuilder, EventLoopProxy};
 use tao::platform::windows::{IconExtWindows, WindowBuilderExtWindows};
 use tao::window::{Fullscreen, Window, WindowBuilder};
-use wry::{NewWindowResponse, Rect, WebContext, WebView, WebViewBuilder, WebViewBuilderExtWindows};
+use webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2Environment;
+use wry::{
+    NewWindowResponse, Rect, WebContext, WebView, WebViewBuilder, WebViewBuilderExtWindows,
+    WebViewExtWindows,
+};
 
 use crate::blocker;
 use crate::downloads::{self, webview};
 use crate::extras::{self, Closed, Sites};
 use crate::icons::{self, Icons};
 use crate::library::Library;
-use crate::model::{Saved, TABS, clean_link, is_web, proxy_argument, to_url};
+use crate::model::{
+    NewWindow, Saved, TABS, clean_link, is_web, new_window, proxy_argument, to_url,
+};
 use crate::privacy;
 use crate::recover::{self, Failed, Restart, Restarts};
 use crate::win::{self, Rules};
@@ -43,10 +49,13 @@ pub enum Told {
     Title(usize, String),
     Address(usize, String),
     Clean(usize, String),
-    Popup(usize, String),
+    /// A page asks for a window; the request waits in [`Rules::popups`].
+    Popup,
+    /// A page closed itself.
+    Close(usize),
     Blocked(usize),
     Key(&'static str),
-    FullScreen(bool),
+    FullScreen(usize, bool),
     Lists(Box<Engine>),
     /// A download waits in the rules.
     Download,
@@ -95,6 +104,8 @@ struct App {
     folder: PathBuf,
     /// The browser switches; the same for every view, as WebView2 requires.
     switches: String,
+    /// The proxy the views were started with; a change needs a restart.
+    started_proxy: Option<String>,
     /// Extensions are chosen at start: every view must agree.
     extensions: bool,
     current: usize,
@@ -132,12 +143,16 @@ fn host(url: &str) -> &str {
     rest.split(['/', '?', '#']).next().unwrap_or_default()
 }
 
-fn switches(saved: &Saved) -> String {
-    let proxy = saved
+fn proxy_of(saved: &Saved) -> Option<String> {
+    saved
         .settings
         .proxy_on
         .then(|| proxy_argument(&saved.settings.proxy))
-        .flatten();
+        .flatten()
+}
+
+fn switches(saved: &Saved) -> String {
+    let proxy = proxy_of(saved);
     let options = privacy::Options {
         proxy_on: proxy.is_some(),
     };
@@ -206,9 +221,14 @@ impl App {
         self.index(self.current).unwrap_or(0)
     }
 
-    fn page_view(&mut self, id: usize, private: bool) -> wry::Result<WebView> {
-        let (title, links, popup) = (self.proxy.clone(), self.proxy.clone(), self.proxy.clone());
-        let clean = self.saved.settings.clean_links;
+    /// `opener` is given for a page's own window, which must share its environment.
+    fn page_view(
+        &mut self,
+        id: usize,
+        private: bool,
+        opener: Option<ICoreWebView2Environment>,
+    ) -> wry::Result<WebView> {
+        let title = self.proxy.clone();
         let area = size(&self.window);
         let mut builder = WebViewBuilder::new_with_web_context(&mut self.context)
             .with_bounds(rect(0.0, TOP, area.width, area.height - TOP))
@@ -219,21 +239,6 @@ impl App {
             .with_browser_extensions_enabled(self.extensions)
             .with_document_title_changed_handler(move |text| {
                 let _ = title.send_event(Told::Title(id, text));
-            })
-            .with_navigation_handler(move |url| match clean_link(&url) {
-                Some(better) if clean => {
-                    let _ = links.send_event(Told::Clean(id, better));
-                    false
-                }
-                _ => true,
-            })
-            .with_new_window_req_handler(move |url, features| {
-                // A small window a site opens (to sign in) must stay one to work.
-                if features.size.is_some() {
-                    return NewWindowResponse::Allow;
-                }
-                let _ = popup.send_event(Told::Popup(id, url));
-                NewWindowResponse::Deny
             });
         if self.saved.settings.do_not_track {
             builder = builder.with_initialization_script_for_main_only(PRIVACY_SCRIPT, false);
@@ -243,6 +248,9 @@ impl App {
             if folder.is_dir() {
                 builder = builder.with_extensions_path(folder);
             }
+        }
+        if let Some(environment) = opener {
+            builder = builder.with_environment(environment);
         }
         let view = builder.build_as_child(&self.window)?;
         if let Err(e) = win::guard(&view, id, self.rules.clone(), self.proxy.clone()) {
@@ -260,10 +268,7 @@ impl App {
         Ok(view)
     }
 
-    fn new_tab(&mut self, url: &str, private: bool) -> wry::Result<()> {
-        if self.tabs.len() >= TABS {
-            return Ok(());
-        }
+    fn blank_tab(&mut self, private: bool) -> usize {
         let id = self.next;
         self.next += 1;
         self.tabs.push(Tab {
@@ -280,6 +285,14 @@ impl App {
             muted: false,
             sound: false,
         });
+        id
+    }
+
+    fn new_tab(&mut self, url: &str, private: bool) -> wry::Result<()> {
+        if self.tabs.len() >= TABS {
+            return Ok(());
+        }
+        let id = self.blank_tab(private);
         self.pick(id)?;
         if !url.is_empty() {
             self.visit(url, false)?;
@@ -300,7 +313,7 @@ impl App {
         let i = self.current();
         if self.tabs[i].view.is_none() {
             let (id, private) = (self.tabs[i].id, self.tabs[i].private);
-            self.tabs[i].view = Some(self.page_view(id, private)?);
+            self.tabs[i].view = Some(self.page_view(id, private, None)?);
         }
         let star = star && self.tabs[i].url.is_empty() && self.saved.settings.motion;
         let tab = &mut self.tabs[i];
@@ -318,10 +331,28 @@ impl App {
         self.layout()
     }
 
+    fn leave_full_screen(&mut self) {
+        if !self.full {
+            return;
+        }
+        self.full = false;
+        self.window.set_fullscreen(None);
+        if let Some(view) = self
+            .index(self.current)
+            .and_then(|i| self.tabs[i].view.as_ref())
+        {
+            // The page may be gone already; then there is nothing to tell.
+            let _ = view.evaluate_script("document.exitFullscreen&&document.exitFullscreen()");
+        }
+    }
+
     fn pick(&mut self, id: usize) -> wry::Result<()> {
         let Some(at) = self.index(id) else {
             return Ok(());
         };
+        if id != self.current {
+            self.leave_full_screen();
+        }
         if let Some(old) = self.index(self.current) {
             self.tabs[old].seen = Instant::now();
             self.tabs[old].reveal = None;
@@ -333,7 +364,7 @@ impl App {
         if self.tabs[at].view.is_none() && !self.tabs[at].url.is_empty() {
             // It was closed to save memory.
             let (private, url) = (self.tabs[at].private, self.tabs[at].url.clone());
-            let view = self.page_view(id, private)?;
+            let view = self.page_view(id, private, None)?;
             view.load_url(&url)?;
             self.tabs[at].view = Some(view);
             self.zoom_to_site(at);
@@ -344,11 +375,66 @@ impl App {
         self.layout()
     }
 
+    /// A window a page asked for becomes a tab, under the same rules as any other.
+    fn popup(&mut self) -> wry::Result<()> {
+        let Some(popup) = self.rules.borrow_mut().popups.pop_front() else {
+            return Ok(());
+        };
+        let Some(at) = self.index(popup.opener) else {
+            return Ok(());
+        };
+        match new_window(&popup.url, popup.clicked) {
+            NewWindow::Refuse => {}
+            // Going there makes WebView2 ask the person before it starts a program.
+            NewWindow::Program => {
+                if let Some(view) = &self.tabs[at].view {
+                    view.load_url(&popup.url)?;
+                }
+            }
+            NewWindow::Tab => {
+                let blocked = {
+                    let rules = self.rules.borrow();
+                    rules.block
+                        && !rules.is_off(&self.tabs[at].url)
+                        && rules.engine.as_ref().is_some_and(|e| {
+                            blocker::blocks(e, &popup.url, &self.tabs[at].url, "subdocument")
+                        })
+                };
+                if blocked {
+                    self.tabs[at].blocked += 1;
+                } else if self.tabs.len() < TABS {
+                    let private = self.tabs[at].private;
+                    let Some(environment) = self.tabs[at].view.as_ref().map(|v| v.environment())
+                    else {
+                        return Ok(());
+                    };
+                    let id = self.blank_tab(private);
+                    let view = self.page_view(id, private, Some(environment))?;
+                    // Before the view has gone anywhere, so that it keeps its opener.
+                    popup.accept(&view);
+                    if let Some(tab) = self.tabs.last_mut() {
+                        tab.url = if popup.url.is_empty() {
+                            "about:blank".into()
+                        } else {
+                            popup.url.clone()
+                        };
+                        tab.view = Some(view);
+                    }
+                    self.pick(id)?;
+                }
+            }
+        }
+        Ok(())
+    }
+
     /// True if the window should close.
     fn close(&mut self, id: usize) -> wry::Result<bool> {
         let Some(at) = self.index(id) else {
             return Ok(false);
         };
+        if id == self.current {
+            self.leave_full_screen();
+        }
         let tab = self.tabs.remove(at);
         self.closed.keep(&tab.url, tab.private);
         if let Some(view) = tab.view
@@ -411,7 +497,7 @@ impl App {
 
     /// Sends the browser's page what to show.
     fn show(&self) -> wry::Result<()> {
-        if !self.ready {
+        if !self.ready || self.tabs.is_empty() {
             return Ok(());
         }
         let tab = &self.tabs[self.current()];
@@ -596,9 +682,14 @@ impl App {
         rules.refuse_permissions = s.block_permissions;
         rules.do_not_track = s.do_not_track;
         rules.off = self.sites.off().cloned().collect();
+        rules.clean_links = s.clean_links;
     }
 
     fn command(&mut self, command: &str, arg: &str) -> wry::Result<bool> {
+        // Nothing is left to do once the last tab has gone.
+        if self.tabs.is_empty() {
+            return Ok(false);
+        }
         let i = self.current();
         match command {
             "ready" => {
@@ -710,15 +801,15 @@ impl App {
                 let before = self.saved.shortcuts.len();
                 self.saved.add_shortcut(arg);
                 self.save();
-                // Not past a proxy: the request would show the person's own address.
+                // Through the proxy the pages use, whatever the setting says by now.
                 if self.saved.shortcuts.len() > before
-                    && !self.saved.settings.proxy_on
                     && let Some(site) = self.saved.shortcuts.last().cloned()
                     && self.icons.get(icon_key(&site)).is_none()
                 {
                     let proxy = self.proxy.clone();
+                    let through = self.started_proxy.clone();
                     std::thread::spawn(move || {
-                        if let Some(data) = icons::fetch(&site) {
+                        if let Some(data) = icons::fetch(&site, through.as_deref()) {
                             let _ = proxy.send_event(Told::SiteIcon(site, data));
                         }
                     });
@@ -804,6 +895,8 @@ impl App {
             "dl" => self.download(arg),
             "extfolder" => open_folder(&self.folder.join("extensions")),
             "address" => {
+                self.leave_full_screen();
+                self.layout()?;
                 self.ui.focus()?;
                 self.ui.evaluate_script(
                     "(document.getElementById(document.getElementById('top').hidden?'where':'addr')).focus()",
@@ -886,21 +979,12 @@ impl App {
                     view.load_url(&url)?;
                 }
             }
-            Told::Popup(id, url) => {
-                let wanted = is_web(&url) && {
-                    let rules = self.rules.borrow();
-                    let page = self.index(id).map_or("", |i| &self.tabs[i].url);
-                    !(rules.block
-                        && !rules.is_off(page)
-                        && rules
-                            .engine
-                            .as_ref()
-                            .is_some_and(|e| blocker::blocks(e, &url, page, "popup")))
-                };
-                if wanted {
-                    let private = self.index(id).is_some_and(|i| self.tabs[i].private);
-                    self.new_tab(&url, private)?;
+            Told::Popup => self.popup()?,
+            Told::Close(id) => {
+                if self.close(id)? {
+                    return Ok(true);
                 }
+                self.save();
             }
             Told::Blocked(id) => {
                 if let Some(i) = self.index(id) {
@@ -909,7 +993,11 @@ impl App {
                     return Ok(false);
                 }
             }
-            Told::FullScreen(full) => {
+            Told::FullScreen(id, full) => {
+                // A tab that is not looked at does not get to take the screen.
+                if id != self.current {
+                    return Ok(false);
+                }
                 self.full = full;
                 self.fill_screen();
                 self.layout()?;
@@ -954,6 +1042,9 @@ impl App {
 
     /// Once a second: the star, sleeping tabs and the memory number.
     fn tick(&mut self, count: u32) -> wry::Result<()> {
+        if self.tabs.is_empty() {
+            return Ok(());
+        }
         let now = Instant::now();
         let mut revealed = false;
         for tab in &mut self.tabs {
@@ -980,7 +1071,8 @@ impl App {
             if let Some(view) = &tab.view {
                 if !tab.asleep && idle >= Duration::from_secs(after) {
                     tab.asleep = win::sleep(view);
-                } else if tab.asleep && idle >= DISCARD && !tab.url.is_empty() {
+                } else if tab.asleep && idle >= DISCARD && !tab.url.is_empty() && !tab.private {
+                    // A private tab is never closed: its sign-ins live only as long as it.
                     tab.view = None;
                     tab.sound = false;
                 }
@@ -1006,14 +1098,18 @@ fn ui_view(
 ) -> wry::Result<WebView> {
     let messages = proxy.clone();
     let area = size(window);
+    let first = std::sync::OnceLock::new();
     let ui = WebViewBuilder::new_with_web_context(context)
         .with_bounds(rect(0.0, 0.0, area.width, area.height))
         .with_additional_browser_args(switches.to_string())
         .with_browser_extensions_enabled(extensions)
         .with_background_color((13, 17, 48, 255))
         .with_html(UI)
-        // The browser's own page goes nowhere else.
-        .with_navigation_handler(|url| url.starts_with("data:") || url.starts_with("about:"))
+        // The browser's own page goes nowhere else: not even to another `data:` page.
+        .with_navigation_handler(move |url| {
+            url.starts_with("about:")
+                || (url.starts_with("data:") && *first.get_or_init(|| url.clone()) == url)
+        })
         .with_new_window_req_handler(|_, _| NewWindowResponse::Deny)
         .with_ipc_handler(move |request| {
             let _ = messages.send_event(Told::Ui(request.into_body()));
@@ -1051,13 +1147,15 @@ fn start(events: &EventLoop<Told>) -> Result<App, Box<dyn std::error::Error>> {
     let ui = ui_view(&mut context, &window, &switches, extensions, &proxy)?;
 
     let lists = folder.join("lists");
+    let started_proxy = proxy_of(&saved);
+    let through = started_proxy.clone();
     let engines = proxy.clone();
     std::thread::spawn(move || {
         let send = |folder: &Path| {
             let _ = engines.send_event(Told::Lists(Box::new(blocker::build(folder))));
         };
         send(&lists);
-        if blocker::refresh(&lists) {
+        if blocker::refresh(&lists, through.as_deref()) {
             send(&lists);
         }
     });
@@ -1074,6 +1172,7 @@ fn start(events: &EventLoop<Told>) -> Result<App, Box<dyn std::error::Error>> {
         saved,
         folder,
         switches,
+        started_proxy,
         extensions,
         current: 0,
         next: 1,
@@ -1156,7 +1255,7 @@ pub fn run() {
                 false
             }
         };
-        if Instant::now() >= next_tick {
+        if Instant::now() >= next_tick && !close && closing.is_none() {
             next_tick = Instant::now() + Duration::from_secs(1);
             ticks += 1;
             if let Err(e) = app.tick(ticks) {
@@ -1185,7 +1284,8 @@ pub fn run() {
             close = true;
         }
         let reveal = app.tabs.iter().filter_map(|t| t.reveal).min();
-        if reveal.is_some_and(|at| at <= Instant::now())
+        if closing.is_none()
+            && reveal.is_some_and(|at| at <= Instant::now())
             && let Err(e) = app.tick(1)
         {
             eprintln!("featherfall: {e}");
@@ -1198,7 +1298,7 @@ pub fn run() {
         *flow = if close {
             ControlFlow::Exit
         } else {
-            ControlFlow::WaitUntil(wait)
+            ControlFlow::WaitUntil(closing.unwrap_or(wait))
         };
     });
 }

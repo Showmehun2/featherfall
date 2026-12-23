@@ -76,7 +76,11 @@ impl Settings {
             "restore_tabs" => &mut self.restore_tabs,
             "clear_on_close" => &mut self.clear_on_close,
             "extensions" => &mut self.extensions,
-            "proxy_on" => &mut self.proxy_on,
+            "proxy_on" => {
+                // Never "on" with nowhere to go: that would connect directly.
+                self.proxy_on = value == "true" && proxy_argument(&self.proxy).is_some();
+                return;
+            }
             "theme" => {
                 if THEMES.contains(&value) {
                     self.theme = value.into();
@@ -98,6 +102,7 @@ impl Settings {
             "proxy" => {
                 if value.is_empty() || proxy_argument(value).is_some() {
                     self.proxy = value.trim().into();
+                    self.proxy_on &= !self.proxy.is_empty();
                 }
                 return;
             }
@@ -193,6 +198,41 @@ pub fn clean_link(url: &str) -> Option<String> {
         out.push_str(f);
     }
     Some(out)
+}
+
+/// The clean address to load in place of a navigation to `url`, if it should be replaced.
+/// Left alone: redirects (the site would add the parts again, for ever), navigations that
+/// send a form (loading anew would lose it), and an address that was just cleaned to the
+/// same result.
+pub fn to_clean(url: &str, redirected: bool, has_body: bool, last: &str) -> Option<String> {
+    if redirected || has_body {
+        return None;
+    }
+    clean_link(url).filter(|clean| clean != last)
+}
+
+/// What to do with a window a page asks for.
+#[derive(Debug, PartialEq)]
+pub enum NewWindow {
+    /// Open it as a tab.
+    Tab,
+    /// Hand it to Windows, which asks the person first (roblox-player:, mailto:).
+    Program,
+    Refuse,
+}
+
+/// Only a person's click opens anything.
+pub fn new_window(url: &str, clicked: bool) -> NewWindow {
+    let scheme = url.split_once(':').map_or("", |s| s.0).to_ascii_lowercase();
+    match scheme.as_str() {
+        _ if !clicked => NewWindow::Refuse,
+        "" if url.is_empty() => NewWindow::Tab,
+        "http" | "https" | "about" | "blob" => NewWindow::Tab,
+        "" | "data" | "file" | "javascript" | "edge" | "chrome" | "view-source" => {
+            NewWindow::Refuse
+        }
+        _ => NewWindow::Program,
+    }
 }
 
 /// What is kept between starts.
@@ -322,5 +362,42 @@ mod tests {
         s.set("theme", "<script>");
         s.set("blocker", "false");
         assert_eq!((s.theme.as_str(), s.blocker), ("sea", false));
+    }
+
+    #[test]
+    fn links_are_cleaned_only_when_safe() {
+        let url = "https://a.example/x?utm_source=q&id=1";
+        let clean = "https://a.example/x?id=1";
+        assert_eq!(to_clean(url, false, false, "").as_deref(), Some(clean));
+        assert_eq!(to_clean(url, true, false, ""), None);
+        assert_eq!(to_clean(url, false, true, ""), None);
+        assert_eq!(to_clean(url, false, false, clean), None);
+    }
+
+    #[test]
+    fn windows_need_a_click() {
+        assert_eq!(new_window("https://a.example", false), NewWindow::Refuse);
+        assert_eq!(new_window("https://a.example", true), NewWindow::Tab);
+        assert_eq!(new_window("about:blank", true), NewWindow::Tab);
+        assert_eq!(new_window("", true), NewWindow::Tab);
+        assert_eq!(
+            new_window("roblox-player:1+launch", true),
+            NewWindow::Program
+        );
+        assert_eq!(new_window("mailto:a@b.example", true), NewWindow::Program);
+        assert_eq!(new_window("file:///c:/x", true), NewWindow::Refuse);
+        assert_eq!(new_window("javascript:alert(1)", true), NewWindow::Refuse);
+    }
+
+    #[test]
+    fn a_proxy_without_an_address_stays_off() {
+        let mut s = Settings::default();
+        s.set("proxy_on", "true");
+        assert!(!s.proxy_on);
+        s.set("proxy", "localhost:8080");
+        s.set("proxy_on", "true");
+        assert!(s.proxy_on);
+        s.set("proxy", "");
+        assert!(!s.proxy_on);
     }
 }
