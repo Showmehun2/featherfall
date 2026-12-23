@@ -6,6 +6,7 @@
 
 mod blocker;
 mod model;
+mod privacy;
 
 #[cfg(windows)]
 mod app;
