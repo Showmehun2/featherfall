@@ -250,6 +250,8 @@ async function check(name, fn) {
 
   await check('menus and themes can be clicked', async () => {
     await say('home');
+    await stateWhere('the home sky', s => !s.page);
+    await sleep(1500);
     await ui.getByRole('button', { name: 'Menu' }).click({ force: true });
     await ui.locator('[data-do="panel:theme"]').click({ force: true });
     await ui.locator('[data-do="set:theme:aurora"]').click({ force: true });

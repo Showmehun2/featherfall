@@ -75,7 +75,17 @@ pub fn guard(
     let environment = view.environment();
     let mut token = 0;
     unsafe {
-        web.AddWebResourceRequestedFilter(w!("*"), COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL)?;
+        // The older filter misses what frames of other sites and service workers ask for.
+        match web.cast::<ICoreWebView2_22>() {
+            Ok(web) => web.AddWebResourceRequestedFilterWithRequestSourceKinds(
+                w!("*"),
+                COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL,
+                COREWEBVIEW2_WEB_RESOURCE_REQUEST_SOURCE_KINDS_ALL,
+            )?,
+            Err(_) => {
+                web.AddWebResourceRequestedFilter(w!("*"), COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL)?
+            }
+        }
         let (r, p) = (rules.clone(), proxy.clone());
         web.add_WebResourceRequested(
             &WebResourceRequestedEventHandler::create(Box::new(move |sender, args| {

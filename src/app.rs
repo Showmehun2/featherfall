@@ -386,7 +386,7 @@ impl App {
             "page": !tab.url.is_empty() && tab.reveal.is_none(),
             "tabs": tabs,
             "url": tab.url,
-            "blocked": tab.blocked,
+            "blocked": if tab.url.is_empty() { 0 } else { tab.blocked },
             "memory": self.memory,
             "shortcuts": self.saved.shortcuts,
             "settings": self.saved.settings,
