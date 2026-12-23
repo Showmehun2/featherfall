@@ -136,6 +136,14 @@ fn switches(saved: &Saved) -> String {
         out.push_str("--proxy-server=");
         out.push_str(&proxy);
     }
+    // Only in the program built for the tests (tests/windows), never in the download.
+    #[cfg(feature = "test-hooks")]
+    if let Some(port) = std::env::var("FEATHERFALL_TEST_PORT")
+        .ok()
+        .and_then(|p| p.parse::<u16>().ok())
+    {
+        out.push_str(&format!(" --remote-debugging-port={port}"));
+    }
     out
 }
 
@@ -342,7 +350,8 @@ impl App {
 
     /// Sends the browser's page what to show.
     fn show(&self) -> wry::Result<()> {
-        if !self.ready {
+        // No tabs: the window is closing.
+        if !self.ready || self.tabs.is_empty() {
             return Ok(());
         }
         let tab = &self.tabs[self.current()];

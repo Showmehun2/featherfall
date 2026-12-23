@@ -6,6 +6,10 @@ description = "A light, private browser on WebView2."
 publish = false
 license = "MIT OR Apache-2.0"
 
+[features]
+# Lets tests drive the program over Chromium's remote debugging. Never in a download.
+test-hooks = []
+
 [dependencies]
 adblock = { version = "0.14", default-features = false, features = ["embedded-domain-resolver", "full-regex-handling"] }
 serde = { version = "1", features = ["derive"] }
