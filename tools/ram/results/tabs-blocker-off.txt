@@ -1,0 +1,14 @@
+0 freeze 1727 -> 1710
+0 memory-pressure 1827 -> 1713
+0 discard 1841 -> 690
+1 freeze 1554 -> 1538
+1 memory-pressure 1506 -> 1450
+1 discard 1806 -> 797
+2 freeze 1560 -> 1510
+2 memory-pressure 1694 -> 1641
+2 discard 1890 -> 722
+| step on 5 hidden tabs (60 s after) | runs | median before MB | median after MB | median saved |
+|---|---|---|---|---|
+| freeze | 3 | 1560 | 1538 | 1% |
+| memory-pressure | 3 | 1694 | 1641 | 4% |
+| discard | 3 | 1841 | 722 | 62% |

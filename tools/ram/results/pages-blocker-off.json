@@ -1,0 +1,290 @@
+{
+ "baseline": [
+  {
+   "total": 1825.4501953125,
+   "private": 1556.1875,
+   "processes": 61,
+   "renderers": 55,
+   "renderer": 1448.7685546875,
+   "gpu": 64.498046875,
+   "failed": 0,
+   "alive": 6
+  },
+  {
+   "total": 1840.49609375,
+   "private": 1573.41015625,
+   "processes": 57,
+   "renderers": 51,
+   "renderer": 1470.4775390625,
+   "gpu": 65.9501953125,
+   "failed": 0,
+   "alive": 6
+  },
+  {
+   "total": 1777.2255859375,
+   "private": 1521.75,
+   "processes": 56,
+   "renderers": 50,
+   "renderer": 1399.248046875,
+   "gpu": 61.1689453125,
+   "failed": 0,
+   "alive": 6
+  }
+ ],
+ "limit-4": [
+  {
+   "total": 1725.1298828125,
+   "private": 1466.671875,
+   "processes": 52,
+   "renderers": 46,
+   "renderer": 1355.494140625,
+   "gpu": 61.6435546875,
+   "failed": 0,
+   "alive": 6
+  },
+  {
+   "total": 1843.107421875,
+   "private": 1583.421875,
+   "processes": 54,
+   "renderers": 48,
+   "renderer": 1469.966796875,
+   "gpu": 62.8779296875,
+   "failed": 0,
+   "alive": 6
+  },
+  {
+   "total": 1833.0927734375,
+   "private": 1567.2109375,
+   "processes": 53,
+   "renderers": 47,
+   "renderer": 1462.84375,
+   "gpu": 65.03125,
+   "failed": 0,
+   "alive": 6
+  }
+ ],
+ "limit-1": [
+  {
+   "total": 1775.3447265625,
+   "private": 1527.25,
+   "processes": 53,
+   "renderers": 47,
+   "renderer": 1416.607421875,
+   "gpu": 55.345703125,
+   "failed": 0,
+   "alive": 6
+  },
+  {
+   "total": 1631.7607421875,
+   "private": 1379.96484375,
+   "processes": 53,
+   "renderers": 47,
+   "renderer": 1264.7705078125,
+   "gpu": 59.9853515625,
+   "failed": 0,
+   "alive": 6
+  },
+  {
+   "total": 1719.04296875,
+   "private": 1467.984375,
+   "processes": 54,
+   "renderers": 48,
+   "renderer": 1348.2763671875,
+   "gpu": 57.5166015625,
+   "failed": 0,
+   "alive": 6
+  }
+ ],
+ "process-per-site": [
+  {
+   "total": 1700.7822265625,
+   "private": 1445.8515625,
+   "processes": 55,
+   "renderers": 49,
+   "renderer": 1326.158203125,
+   "gpu": 61.884765625,
+   "failed": 0,
+   "alive": 6
+  },
+  {
+   "total": 1772.5126953125,
+   "private": 1514.6171875,
+   "processes": 55,
+   "renderers": 49,
+   "renderer": 1404.990234375,
+   "gpu": 59.7275390625,
+   "failed": 0,
+   "alive": 6
+  },
+  {
+   "total": 1835.3291015625,
+   "private": 1576.0234375,
+   "processes": 57,
+   "renderers": 51,
+   "renderer": 1461.51171875,
+   "gpu": 61.0673828125,
+   "failed": 0,
+   "alive": 6
+  }
+ ],
+ "no-site-isolation": [
+  {
+   "total": 1420.5830078125,
+   "private": 1150.0234375,
+   "processes": 14,
+   "renderers": 8,
+   "renderer": 1061.5615234375,
+   "gpu": 68.833984375,
+   "failed": 0,
+   "alive": 6
+  },
+  {
+   "total": 1385.94140625,
+   "private": 1130.1015625,
+   "processes": 14,
+   "renderers": 8,
+   "renderer": 1029.0849609375,
+   "gpu": 64.638671875,
+   "failed": 0,
+   "alive": 6
+  },
+  {
+   "total": 1365.0078125,
+   "private": 1106.87890625,
+   "processes": 14,
+   "renderers": 8,
+   "renderer": 1016.482421875,
+   "gpu": 62.861328125,
+   "failed": 0,
+   "alive": 6
+  }
+ ],
+ "optimize-for-size": [
+  {
+   "total": 1625.3642578125,
+   "private": 1368.15625,
+   "processes": 57,
+   "renderers": 51,
+   "renderer": 1265.7080078125,
+   "gpu": 60.017578125,
+   "failed": 0,
+   "alive": 6
+  },
+  {
+   "total": 1770.734375,
+   "private": 1506.21875,
+   "processes": 61,
+   "renderers": 55,
+   "renderer": 1384.806640625,
+   "gpu": 63.2939453125,
+   "failed": 0,
+   "alive": 6
+  },
+  {
+   "total": 1690.21875,
+   "private": 1420.1484375,
+   "processes": 55,
+   "renderers": 49,
+   "renderer": 1320.0458984375,
+   "gpu": 65.8212890625,
+   "failed": 0,
+   "alive": 6
+  }
+ ],
+ "lite-mode": [
+  {
+   "total": 1605.5830078125,
+   "private": 1350.84375,
+   "processes": 57,
+   "renderers": 51,
+   "renderer": 1236.806640625,
+   "gpu": 61.8232421875,
+   "failed": 0,
+   "alive": 6
+  },
+  {
+   "total": 1599.408203125,
+   "private": 1346.48828125,
+   "processes": 56,
+   "renderers": 50,
+   "renderer": 1225.19921875,
+   "gpu": 63.125,
+   "failed": 0,
+   "alive": 6
+  },
+  {
+   "total": 1558.3466796875,
+   "private": 1303.05859375,
+   "processes": 53,
+   "renderers": 47,
+   "renderer": 1210.994140625,
+   "gpu": 56.48828125,
+   "failed": 0,
+   "alive": 6
+  }
+ ],
+ "blocker": [
+  {
+   "total": 993.5859375,
+   "private": 746.1015625,
+   "processes": 20,
+   "renderers": 14,
+   "renderer": 715.1552734375,
+   "gpu": 53.330078125,
+   "failed": 0,
+   "alive": 6
+  },
+  {
+   "total": 1032.80078125,
+   "private": 783.0234375,
+   "processes": 20,
+   "renderers": 14,
+   "renderer": 753.5625,
+   "gpu": 53.6865234375,
+   "failed": 0,
+   "alive": 6
+  },
+  {
+   "total": 1049.318359375,
+   "private": 798.71484375,
+   "processes": 20,
+   "renderers": 14,
+   "renderer": 768.3515625,
+   "gpu": 54.09765625,
+   "failed": 0,
+   "alive": 6
+  }
+ ],
+ "combined": [
+  {
+   "total": 1476.2724609375,
+   "private": 1221.64453125,
+   "processes": 43,
+   "renderers": 37,
+   "renderer": 1150.431640625,
+   "gpu": 57.4521484375,
+   "failed": 0,
+   "alive": 6
+  },
+  {
+   "total": 1703.5693359375,
+   "private": 1443.08203125,
+   "processes": 56,
+   "renderers": 49,
+   "renderer": 1312.8154296875,
+   "gpu": 62.8681640625,
+   "failed": 0,
+   "alive": 6
+  },
+  {
+   "total": 1668.880859375,
+   "private": 1416.28515625,
+   "processes": 56,
+   "renderers": 50,
+   "renderer": 1305.15234375,
+   "gpu": 52.8662109375,
+   "failed": 1,
+   "alive": 6
+  }
+ ]
+}

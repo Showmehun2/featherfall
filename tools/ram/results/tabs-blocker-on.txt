@@ -1,0 +1,17 @@
+0 freeze 1047 -> 1016
+0 memory-pressure 942 -> 890
+0 discard 1027 -> 596
+1 freeze 1055 -> 1019
+1 memory-pressure 1015 -> 953
+1 discard 1041 -> 589
+2 freeze 1034 -> 1003
+2 memory-pressure 1050 -> 941
+2 discard 1030 -> 581
+3 freeze 1015 -> 977
+3 memory-pressure 993 -> 930
+3 discard 1044 -> 593
+| step on 5 hidden tabs (60 s after) | runs | median before MB | median after MB | median saved |
+|---|---|---|---|---|
+| freeze | 4 | 1041 | 1009 | 3% |
+| memory-pressure | 4 | 1004 | 936 | 6% |
+| discard | 4 | 1035 | 591 | 43% |
