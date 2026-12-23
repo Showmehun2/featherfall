@@ -242,7 +242,7 @@ function fakeApp() {
   await press('#panel [data-do="panel:picture"]');
   await page.setInputFiles('#pick', { name: 'big.png', mimeType: 'image/png', buffer: Buffer.from(big, 'base64') });
   await page.waitForFunction(() => document.body.classList.contains('photo'));
-  assert.deepStrictEqual(await page.evaluate(async () => { const i = document.getElementById('photo'); await i.decode(); return [i.naturalWidth, i.naturalHeight]; }), [1600, 1200]);
+  assert.deepStrictEqual(await page.evaluate(async () => { const i = document.getElementById('photo'); await i.decode(); return [i.naturalWidth, i.naturalHeight]; }), [1333, 1000]);
   await shot('picture');
   await page.setInputFiles('#pick', { name: 'x.png', mimeType: 'image/png', buffer: Buffer.from('nonsense') });
   await wait(200);
@@ -448,6 +448,19 @@ function fakeApp() {
   await wait(100);
   assert.deepStrictEqual(await page.evaluate(() => window.app.S.sent.filter((m) => m[0] === 'dl').map((m) => m[1])),
     ['pause:2', 'cancel:2', 'open:1', 'show:1', 'clear']);
+  await page.keyboard.press('Escape');
+  await wait(100);
+
+  // Bookmarks and settings files are read by the page and sent as text.
+  await page.evaluate(() => window.app.command('panel', 'move'));
+  await wait(200);
+  await page.setInputFiles('#panel [data-send="importbookmarks"]', { name: 'b.html', mimeType: 'text/html', buffer: Buffer.from('<a href="https://a.example">A</a>') });
+  await wait(200);
+  assert.deepStrictEqual(await last(), ['importbookmarks', '<a href="https://a.example">A</a>']);
+  await press('#panel [data-do="exportsettings"]');
+  assert.deepStrictEqual(await last(), ['exportsettings', '']);
+  await page.evaluate(() => window.ff.note('<b>done</b>'));
+  assert.equal(await page.textContent('#panel .note'), '<b>done</b>');
   await page.keyboard.press('Escape');
   await wait(100);
 

@@ -14,14 +14,16 @@ use tao::platform::windows::{IconExtWindows, WindowBuilderExtWindows};
 use tao::window::{Fullscreen, Window, WindowBuilder};
 use webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2Environment;
 use wry::{
-    NewWindowResponse, Rect, WebContext, WebView, WebViewBuilder, WebViewBuilderExtWindows,
-    WebViewExtWindows,
+    MemoryUsageLevel, NewWindowResponse, Rect, WebContext, WebView, WebViewBuilder,
+    WebViewBuilderExtWindows, WebViewExtWindows,
 };
 
 use crate::blocker;
 use crate::downloads::{self, webview};
 use crate::extras::{self, Closed, Sites};
+use crate::files;
 use crate::icons::{self, Icons};
+use crate::import;
 use crate::library::Library;
 use crate::model::{
     NewWindow, Saved, TABS, clean_link, is_web, new_window, proxy_argument, to_url,
@@ -96,6 +98,8 @@ struct App {
     kept: Vec<(usize, WebView)>,
     downloads: downloads::List<webview::Handle>,
     ui: WebView,
+    /// The state the page was last given.
+    sent: RefCell<String>,
     window: Window,
     context: WebContext,
     proxy: EventLoopProxy<Told>,
@@ -508,6 +512,13 @@ impl App {
                 view.set_bounds(bounds)?;
             }
             view.set_visible(shown)?;
+            // A page nobody looks at may give memory back.
+            let level = if tab.id == self.current {
+                MemoryUsageLevel::Normal
+            } else {
+                MemoryUsageLevel::Low
+            };
+            let _ = view.set_memory_usage_level(level);
         }
         Ok(())
     }
@@ -567,7 +578,14 @@ impl App {
             "panel": (!self.panel.is_empty()).then_some(&self.panel),
             "extensions": extensions,
         });
-        self.ui.evaluate_script(&format!("ff.apply({state})"))
+        // Most ticks change nothing; the page then has nothing to redraw.
+        let script = format!("ff.apply({state})");
+        if *self.sent.borrow() == script {
+            return Ok(());
+        }
+        self.ui.evaluate_script(&script)?;
+        *self.sent.borrow_mut() = script;
+        Ok(())
     }
 
     /// Entries for the page, with the icons the browser already has for them.
@@ -692,6 +710,44 @@ impl App {
         Ok(())
     }
 
+    /// Asks a site for its icon, through the proxy the pages use.
+    fn fetch_icon(&self, site: String) {
+        if self.icons.get(icon_key(&site)).is_some() {
+            return;
+        }
+        let proxy = self.proxy.clone();
+        let through = self.started_proxy.clone();
+        std::thread::spawn(move || {
+            if let Some(data) = icons::fetch(&site, through.as_deref()) {
+                let _ = proxy.send_event(Told::SiteIcon(site, data));
+            }
+        });
+    }
+
+    /// Takes in the bookmarks of an exported file; says what happened.
+    fn import_bookmarks(&mut self, text: &str) -> String {
+        match import::bookmarks(text) {
+            Ok(found) => {
+                let mut added = 0;
+                for mark in &found {
+                    if !self.library.is_bookmarked(&mark.url) {
+                        self.library.toggle_bookmark(&mark.url, &mark.title);
+                        added += usize::from(self.library.is_bookmarked(&mark.url));
+                    }
+                }
+                self.library.flush();
+                format!("Added {added} bookmarks.")
+            }
+            Err(_) => "That is not a bookmarks file, or it is too big.".into(),
+        }
+    }
+
+    /// Tells the person something in the open menu.
+    fn note(&self, text: &str) -> wry::Result<()> {
+        self.ui
+            .evaluate_script(&format!("ff.note({})", json!(text)))
+    }
+
     fn apply_rules(&self) {
         let s = &self.saved.settings;
         let mut rules = self.rules.borrow_mut();
@@ -713,6 +769,7 @@ impl App {
         match command {
             "ready" => {
                 self.ready = true;
+                self.sent.borrow_mut().clear();
                 self.send_background()?;
             }
             "go" => {
@@ -831,16 +888,9 @@ impl App {
                 self.save();
                 // Through the proxy the pages use, whatever the setting says by now.
                 if self.saved.shortcuts.len() > before
-                    && let Some(site) = self.saved.shortcuts.last().cloned()
-                    && self.icons.get(icon_key(&site)).is_none()
+                    && let Some(site) = self.saved.shortcuts.last()
                 {
-                    let proxy = self.proxy.clone();
-                    let through = self.started_proxy.clone();
-                    std::thread::spawn(move || {
-                        if let Some(data) = icons::fetch(&site, through.as_deref()) {
-                            let _ = proxy.send_event(Told::SiteIcon(site, data));
-                        }
-                    });
+                    self.fetch_icon(site.clone());
                 }
             }
             "move" | "rename" => {
@@ -925,6 +975,31 @@ impl App {
                 }
             }
             "dl" => self.download(arg),
+            "importbookmarks" => {
+                let said = self.import_bookmarks(arg);
+                self.note(&said)?;
+            }
+            "importsettings" => {
+                let said = if import::import_settings(arg, &mut self.saved).is_ok() {
+                    self.apply_rules();
+                    self.save();
+                    "Settings taken over. Check the privacy switches."
+                } else {
+                    "That is not a Featherfall settings file."
+                };
+                self.note(said)?;
+            }
+            "exportsettings" => {
+                let written = std::env::var_os("USERPROFILE").is_some_and(|home| {
+                    let file = PathBuf::from(home).join("Downloads/featherfall-settings.json");
+                    std::fs::write(file, import::export_settings(&self.saved)).is_ok()
+                });
+                self.note(if written {
+                    "Saved to Downloads as featherfall-settings.json."
+                } else {
+                    "Could not write to the Downloads folder."
+                })?;
+            }
             "extfolder" => open_folder(&self.folder.join("extensions")),
             "address" => {
                 self.leave_full_screen();
@@ -967,6 +1042,8 @@ impl App {
     fn told(&mut self, told: Told) -> wry::Result<bool> {
         match told {
             Told::Ui(message) => {
+                // The page may have changed itself; tell it again how things are.
+                self.sent.borrow_mut().clear();
                 if let Ok((command, arg)) = serde_json::from_str::<(String, String)>(&message) {
                     let close = self.command(&command, &arg)?;
                     if close {
@@ -1085,6 +1162,10 @@ impl App {
         if self.tabs.is_empty() {
             return Ok(());
         }
+        for url in files::handed_over(&self.folder) {
+            self.new_tab(&url, false)?;
+            self.save();
+        }
         let now = Instant::now();
         let mut revealed = false;
         for tab in &mut self.tabs {
@@ -1162,6 +1243,15 @@ fn ui_view(
     Ok(ui)
 }
 
+/// The addresses and files the program was started with.
+fn start_addresses() -> Vec<String> {
+    std::env::args()
+        .skip(1)
+        .filter(|a| !a.starts_with("--"))
+        .map(|a| files::argument(&a))
+        .collect()
+}
+
 fn start(events: &EventLoop<Told>) -> Result<App, Box<dyn std::error::Error>> {
     let local = std::env::var_os("LOCALAPPDATA").ok_or("LOCALAPPDATA is not set")?;
     let folder = PathBuf::from(local).join("Featherfall");
@@ -1169,6 +1259,10 @@ fn start(events: &EventLoop<Told>) -> Result<App, Box<dyn std::error::Error>> {
     let lock = std::fs::File::create(folder.join("lock"))?;
     if lock.try_lock().is_err() {
         // Two would write over each other's settings, or clear data the other is using.
+        // Handed to the one that runs, which would otherwise never hear of them.
+        if let Err(e) = files::hand_over(&folder, &start_addresses()) {
+            eprintln!("featherfall: {e}");
+        }
         win::show_other();
         std::process::exit(0);
     }
@@ -1212,6 +1306,7 @@ fn start(events: &EventLoop<Told>) -> Result<App, Box<dyn std::error::Error>> {
         kept: Vec::new(),
         downloads: Default::default(),
         ui,
+        sent: RefCell::default(),
         window,
         context,
         proxy,
@@ -1245,13 +1340,11 @@ fn start(events: &EventLoop<Told>) -> Result<App, Box<dyn std::error::Error>> {
     app.icons = Icons::load(app.folder.join("icons.json"));
     app.sites = Sites::load(app.folder.join("sites.json"));
     app.apply_rules();
+    for site in &app.saved.shortcuts {
+        app.fetch_icon(site.clone());
+    }
     let mut open: Vec<String> = app.saved.tabs.clone();
-    open.extend(
-        std::env::args()
-            .skip(1)
-            .filter(|a| !a.starts_with("--"))
-            .map(|a| crate::files::argument(&a)),
-    );
+    open.extend(start_addresses());
     if open.is_empty() {
         app.new_tab("", false)?;
     }

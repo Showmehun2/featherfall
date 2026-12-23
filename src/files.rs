@@ -3,6 +3,42 @@
 
 use std::path::Path;
 
+/// Leaves addresses for the browser that is already running.
+pub fn hand_over(folder: &Path, urls: &[String]) -> std::io::Result<()> {
+    if urls.is_empty() {
+        return Ok(());
+    }
+    let inbox = folder.join("inbox");
+    std::fs::create_dir_all(&inbox)?;
+    let name = std::process::id().to_string();
+    let part = inbox.join(format!("{name}.part"));
+    std::fs::write(&part, urls.join("\n"))?;
+    // Only a finished file is read.
+    std::fs::rename(part, inbox.join(format!("{name}.open")))
+}
+
+/// Takes what was left, each once. Only web addresses and files.
+pub fn handed_over(folder: &Path) -> Vec<String> {
+    let Ok(entries) = std::fs::read_dir(folder.join("inbox")) else {
+        return Vec::new();
+    };
+    let mut urls = Vec::new();
+    for path in entries.filter_map(Result::ok).map(|e| e.path()) {
+        if path.extension().is_none_or(|e| e != "open") {
+            continue;
+        }
+        let text = std::fs::read_to_string(&path).unwrap_or_default();
+        if std::fs::remove_file(&path).is_ok() {
+            urls.extend(
+                text.lines()
+                    .filter(|l| crate::model::is_web(l) || l.starts_with("file://"))
+                    .map(String::from),
+            );
+        }
+    }
+    urls
+}
+
 /// A file's path as a `file:` address; anything that is not a file stays as it is.
 pub fn argument(arg: &str) -> String {
     let path = Path::new(arg);
@@ -41,6 +77,16 @@ mod tests {
         assert_eq!(url, "file:///C:/My%20pages/a%231%25.html");
         assert_eq!(to_url(&url, "duckduckgo"), url);
         assert_eq!(file_url(r"\\pc\share\a.htm"), "file://pc/share/a.htm");
+    }
+
+    #[test]
+    fn a_second_start_hands_its_address_over_once() {
+        let folder = std::env::temp_dir().join(format!("ff-inbox-{}", std::process::id()));
+        let urls = ["https://a.example/".to_string(), "javascript:x".to_string()];
+        hand_over(&folder, &urls).unwrap();
+        assert_eq!(handed_over(&folder), ["https://a.example/"]);
+        assert!(handed_over(&folder).is_empty());
+        std::fs::remove_dir_all(folder).unwrap();
     }
 
     #[test]

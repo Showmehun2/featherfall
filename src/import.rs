@@ -4,7 +4,6 @@
 //! Both kinds of file may come from anyone, so everything in them is checked.
 
 // Nothing in the window calls this yet.
-#![allow(dead_code)]
 
 use std::collections::HashSet;
 
