@@ -15,6 +15,7 @@ use tao::window::{Fullscreen, Window, WindowBuilder};
 use wry::{NewWindowResponse, Rect, WebContext, WebView, WebViewBuilder, WebViewBuilderExtWindows};
 
 use crate::blocker;
+use crate::downloads::{self, webview};
 use crate::extras::{self, Closed, Sites};
 use crate::icons::{self, Icons};
 use crate::model::{Saved, TABS, clean_link, is_web, proxy_argument, to_url};
@@ -45,6 +46,8 @@ pub enum Told {
     Key(&'static str),
     FullScreen(bool),
     Lists(Box<Engine>),
+    /// A download waits in the rules.
+    Download,
     /// A page's icon, or one fetched for a shortcut.
     PageIcon(usize, String),
     SiteIcon(String, String),
@@ -76,6 +79,9 @@ struct Tab {
 struct App {
     // Views go before the window they are in.
     tabs: Vec<Tab>,
+    /// Views of closed tabs whose downloads still run, hidden and on an empty page.
+    kept: Vec<(usize, WebView)>,
+    downloads: downloads::List<webview::Handle>,
     ui: WebView,
     window: Window,
     context: WebContext,
@@ -328,8 +334,17 @@ impl App {
         let Some(at) = self.index(id) else {
             return Ok(false);
         };
-        let gone = self.tabs.remove(at);
-        self.closed.keep(&gone.url, gone.private);
+        let tab = self.tabs.remove(at);
+        self.closed.keep(&tab.url, tab.private);
+        if let Some(view) = tab.view
+            && self.downloads.busy(id)
+        {
+            // Closing the view would end its downloads.
+            view.set_visible(false)?;
+            view.load_url("about:blank")?;
+            self.kept.push((id, view));
+        }
+        self.downloads.tab_closed(id);
         if self.tabs.is_empty() {
             return Ok(true);
         }
@@ -412,7 +427,13 @@ impl App {
             .chain(self.saved.shortcuts.iter().map(String::as_str))
             .filter_map(|name| Some((name.to_string(), json!(self.icons.get(icon_key(name))?))))
             .collect();
+        let downloads = if self.panel == "downloads" {
+            self.downloads.json()
+        } else {
+            Vec::new()
+        };
         let state = json!({
+            "downloads": downloads,
             "icons": icons,
             "siteOff": self.sites.is_off(icon_key(&tab.url)),
             "page": !tab.url.is_empty() && tab.reveal.is_none(),
@@ -615,6 +636,7 @@ impl App {
                 self.send_background()?;
             }
             "clear" => {
+                self.downloads.clear();
                 self.icons.clear();
                 self.sites.forget_zoom();
                 self.closed.clear();
@@ -627,6 +649,7 @@ impl App {
                     open_folder(&PathBuf::from(home).join("Downloads"));
                 }
             }
+            "dl" => self.download(arg),
             "extfolder" => open_folder(&self.folder.join("extensions")),
             "address" => {
                 self.ui.focus()?;
@@ -643,6 +666,24 @@ impl App {
             }
         }
         Ok(false)
+    }
+
+    /// A button of the downloads list: `action` or `action:id`.
+    fn download(&mut self, arg: &str) {
+        let (action, id) = arg.split_once(':').unwrap_or((arg, ""));
+        if action == "clear" {
+            self.downloads.clear();
+            return;
+        }
+        let Some(item) = id.parse().ok().and_then(|id| self.downloads.get(id)) else {
+            return;
+        };
+        match action {
+            "open" if item.state == downloads::State::Done => downloads::open(&item.path),
+            "show" => downloads::show_in_folder(&item.path),
+            _ => webview::act(&item.handle, action),
+        }
+        self.downloads.refresh(webview::progress);
     }
 
     /// Returns true when the window should close.
@@ -734,6 +775,14 @@ impl App {
                     self.tabs[i].sound = sound;
                 }
             }
+            Told::Download => {
+                let started = std::mem::take(&mut *self.rules.borrow().started.borrow_mut());
+                for (tab, handle) in started {
+                    let private = self.index(tab).is_none_or(|i| self.tabs[i].private);
+                    let progress = webview::progress(&handle);
+                    self.downloads.add(tab, private, progress, handle);
+                }
+            }
         }
         self.show()?;
         Ok(false)
@@ -755,9 +804,12 @@ impl App {
                 view.focus()?;
             }
         }
+        self.downloads.refresh(webview::progress);
+        self.kept.retain(|(id, _)| self.downloads.busy(*id));
         let after = self.saved.settings.sleep_after;
         for tab in &mut self.tabs {
-            if tab.id == self.current || after == 0 {
+            // A tab that is downloading stays awake.
+            if tab.id == self.current || after == 0 || self.downloads.busy(tab.id) {
                 continue;
             }
             let idle = tab.seen.elapsed();
@@ -836,6 +888,8 @@ fn start(events: &EventLoop<Told>) -> Result<App, Box<dyn std::error::Error>> {
 
     let mut app = App {
         tabs: Vec::new(),
+        kept: Vec::new(),
+        downloads: Default::default(),
         ui,
         window,
         context,

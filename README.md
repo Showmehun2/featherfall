@@ -36,6 +36,8 @@ If yours does not,
   and hiding of many cookie pop-ups.
 - Camera, microphone, location and notification requests are refused unless you turn that off.
 - Tracking additions such as `utm_…` and `fbclid` are cut off links.
+- A downloads list with progress, pause, cancel and "show in folder". It is never written to disk,
+  nothing opens by itself, and Edge's own warnings about dangerous files stay.
 - Six themes, or your own picture as the background.
 - A choice of search engine (DuckDuckGo to start with), a proxy setting, and "forget everything
   on close".

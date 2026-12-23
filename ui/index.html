@@ -120,6 +120,10 @@ body.home .panel{bottom:24px} body.browsing .panel{top:136px}
 .panel input[type=text]{width:100%;box-sizing:border-box;padding:8px 12px;border:1px solid #b9c0ee;border-radius:var(--r);background:#fff;font:inherit;color:inherit;user-select:text}
 .panel .row{font-size:16px;padding:10px 12px}
 .panel p{margin:6px 12px;font-size:13px;color:#4a5188}
+.dl{margin:4px 0;padding:8px 12px;border-radius:var(--r);background:#dfe4fd;font-size:13px}
+.dl b{display:block;font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dl progress{display:block;width:100%;height:8px;margin-top:4px}
+.dl button{margin:6px 6px 0 0;padding:4px 10px;border:0;border-radius:var(--r);background:#fff;font:inherit;color:inherit;cursor:pointer}
 .panel ul{margin:4px 12px;padding-left:18px}
 .tab .lock{flex:none;font-size:13px}
 .tab .snd{flex:none;width:24px;height:24px;border-radius:50%;font-size:13px}.tab .snd:hover{background:rgba(127,140,220,.35)}
@@ -241,25 +245,41 @@ const toggle=(label,name)=>row(label,S.settings[name]?'On':'Off',`set:${name}:${
 const back=(t,to='menu')=>row('‹ '+t,'','panel:'+to);
 let panelKey='';
 function drawPanel(){const el=$('#panel'),v=S.panel,s=S.settings;el.hidden=!v;
- const key=JSON.stringify([v,s,S.extensions,S.page,S.url,S.siteOff]);if(!v){panelKey='';return}
+ const key=JSON.stringify([v,s,S.extensions,S.page,S.url,S.siteOff,S.downloads]);if(!v){panelKey='';return}
  const mem=el.querySelector('.mem');if(mem)mem.textContent=(S.memory||'…')+' MB';if(key===panelKey)return;
  const same=panelKey.startsWith(JSON.stringify([v]).slice(0,-1)+','),top=same?el.scrollTop:0,
   focus=same&&el.contains(document.activeElement)?document.activeElement.closest('[data-do]'):null,
   at=focus?[...el.querySelectorAll('[data-do]')].indexOf(focus):-1;
  panelKey=key;let h='';
- if(v==='menu')h=row('New private tab','🕶','private')+toggle('Ad and tracker blocker','blocker')+row('Theme','›','panel:theme')+row('Privacy','›','panel:privacy')+row('Settings','›','panel:settings')+row('Extensions','›','panel:extensions')+row('Background picture','›','panel:picture')+row('Downloads','›','downloads')+`<div class="row"><span>Memory</span><b class="mem">${S.memory||'…'} MB</b></div>`;
+ if(v==='menu')h=row('New private tab','🕶','private')+toggle('Ad and tracker blocker','blocker')+row('Theme','›','panel:theme')+row('Privacy','›','panel:privacy')+row('Settings','›','panel:settings')+row('Extensions','›','panel:extensions')+row('Background picture','›','panel:picture')+row('Downloads','›','panel:downloads')+`<div class="row"><span>Memory</span><b class="mem">${S.memory||'…'} MB</b></div>`;
  else if(v==='theme')h=back('Theme')+Object.entries(THEMES).map(([k,[name,c]])=>row(`<span class="dot" style="background:${c}"></span> ${name}`,s.theme===k?'✓':'','set:theme:'+k)).join('');
  else if(v==='privacy')h=back('Privacy')+toggle('Ad and tracker blocker','blocker')+(S.page&&s.blocker?row('Block on this site',S.siteOff?'Off':'On','site'):'')+toggle('Hide cookie pop-ups','cookie_popups')+toggle('Say "do not track me"','do_not_track')+toggle('Refuse camera, microphone, location, notices','block_permissions')+toggle('Cut tracking off links','clean_links')+toggle('Forget everything on close','clear_on_close')+row('Clear browsing data now','','clear')+'<p>Cookies are stored encrypted by Windows. Sites still see your internet address unless you use a proxy.</p>';
  else if(v==='settings')h=back('Settings')+row('Search with',ENGINES[s.search]+' ›','panel:search')+row('Sleep unused tabs',SLEEP[s.sleep_after]+' ›','panel:sleep')+toggle('Round buttons','round')+toggle('Animations','motion')+toggle('Use less memory','save_memory')+toggle('Reopen tabs next time','restore_tabs')+toggle('Proxy','proxy_on')+`<form id="proxy"><input type="text" aria-label="Proxy address" placeholder="Proxy: host:port or socks5://host:port" value=""></form><p>Memory and proxy settings start working after a restart.</p>`;
  else if(v==='search')h=back('Search with','settings')+Object.entries(ENGINES).map(([k,name])=>row(name,s.search===k?'✓':'','set:search:'+k)).join('');
  else if(v==='sleep')h=back('Sleep after','settings')+Object.entries(SLEEP).map(([k,name])=>row(name,String(s.sleep_after)===k?'✓':'','set:sleep_after:'+k)).join('');
  else if(v==='extensions')h=back('Extensions')+toggle('Run extensions','extensions')+row('Open extensions folder','','extfolder')+'<p>Put each unpacked extension in its own folder there, then restart. Extensions that need a toolbar button may not work.</p>'+(S.extensions.length?'<ul></ul>':'<p>No extensions yet.</p>');
+ else if(v==='downloads')h=back('Downloads')+'<div id="dls"></div>'+row('Open downloads folder','','downloads')+row('Clear list','','dl:clear');
  else if(v==='picture')h=back('Background picture')+'<label class="row" style="cursor:pointer"><span>Choose a picture</span><b>›</b><input id="pick" type="file" accept="image/*" hidden></label>'+row('Remove picture','','nopicture');
  el.innerHTML=h;
+ if(v==='downloads')drawDownloads(el.querySelector('#dls'));
  if(at>=0)el.querySelectorAll('[data-do]')[at]?.focus();el.scrollTop=top;
  const list=el.querySelector('ul');if(list)for(const name of S.extensions){const li=document.createElement('li');li.textContent=name;list.append(li);}
  const proxy=el.querySelector('#proxy');if(proxy){proxy.firstElementChild.value=s.proxy;proxy.onsubmit=e=>{e.preventDefault();say('set:proxy',proxy.firstElementChild.value)};proxy.firstElementChild.onchange=()=>say('set:proxy',proxy.firstElementChild.value);}
  const pick=el.querySelector('#pick');if(pick)pick.onchange=()=>picture(pick.files[0]).catch(()=>{pick.closest('label').firstElementChild.textContent='Not a picture. Try another'});}
+const size=n=>n<1e6?Math.ceil(n/1e3)+' KB':n<1e9?(n/1e6).toFixed(1)+' MB':(n/1e9).toFixed(2)+' GB';
+// File names come from websites: they are only ever set as text.
+function drawDownloads(box){const list=S.downloads||[];if(!list.length){box.innerHTML='<p>No downloads yet.</p>';return}
+ for(const d of list){const item=document.createElement('div'),name=document.createElement('b'),note=document.createElement('span'),acts=document.createElement('div');
+  item.className='dl';name.textContent=name.title=d.name||'file';
+  const sizes=d.total?size(d.received)+' of '+size(d.total):size(d.received);
+  note.textContent={running:sizes,paused:'Paused, '+sizes,done:size(d.received),failed:'Failed',cancelled:'Cancelled'}[d.state]||'';
+  item.append(name,note);
+  if(d.state==='running'||d.state==='paused'){const bar=document.createElement('progress');if(d.total){bar.max=d.total;bar.value=d.received;}bar.setAttribute('aria-label','Progress of '+(d.name||'file'));item.append(bar);}
+  const button=(text,action)=>{const b=document.createElement('button');b.textContent=text;b.dataset.do=`dl:${action}:${d.id}`;acts.append(b);};
+  if(d.state==='running')button('Pause','pause');if(d.resume)button('Resume','resume');
+  if(d.state==='running'||d.state==='paused')button('Cancel','cancel');
+  if(d.state==='done'){button('Open','open');button('Show in folder','show');}
+  item.append(acts);box.append(item);}}
 // A picture is made no larger than a screen before it is kept, to save memory.
 async function picture(file){if(!file)return;const img=await createImageBitmap(file),k=Math.min(1,1920/img.width,1200/img.height),c=document.createElement('canvas');
  c.width=Math.round(img.width*k);c.height=Math.round(img.height*k);c.getContext('2d').drawImage(img,0,0,c.width,c.height);img.close();say('background',c.toDataURL('image/jpeg',.85));}

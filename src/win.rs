@@ -27,6 +27,7 @@ use wry::{WebView, WebViewExtWindows};
 
 use crate::app::Told;
 use crate::blocker;
+use crate::downloads;
 use crate::extras;
 use crate::icons;
 
@@ -40,6 +41,8 @@ pub struct Rules {
     pub do_not_track: bool,
     /// Sites where the blocker was turned off.
     pub off: HashSet<String>,
+    /// Downloads begun and not yet taken into the list, with their tab.
+    pub started: RefCell<Vec<(usize, downloads::webview::Handle)>>,
 }
 
 impl Rules {
@@ -84,6 +87,11 @@ pub fn guard(
     let web = view.webview();
     let environment = view.environment();
     let mut token = 0;
+    let (r, p) = (rules.clone(), proxy.clone());
+    downloads::webview::watch(&web, move |download| {
+        r.borrow().started.borrow_mut().push((id, download));
+        let _ = p.send_event(Told::Download);
+    })?;
     unsafe {
         web.AddWebResourceRequestedFilter(w!("*"), COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL)?;
         let (r, p) = (rules.clone(), proxy.clone());

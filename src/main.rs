@@ -5,6 +5,7 @@
 #![cfg_attr(not(windows), allow(dead_code))]
 
 mod blocker;
+mod downloads;
 mod extras;
 mod icons;
 mod model;

@@ -31,7 +31,7 @@ function fakeApp() {
       tabs: S.tabs.map((x) => ({ id: x.id, title: x.title, host: x.url.replace(/^.*?:\/\//, '').split(/[/?#]/)[0],
         asleep: x.asleep, muted: x.muted, sound: x.sound, private: x.private, current: x.id === S.current })),
       icons: S.icons, siteOff: !!S.siteOff, url: t.url, blocked: t.url ? 7 : 0, memory: S.memory, shortcuts: S.shortcuts, settings: S.settings,
-      panel: S.panel || null, extensions: S.panel === 'extensions' ? S.extensions : [],
+      panel: S.panel || null, downloads: S.panel === 'downloads' ? S.downloads || [] : [], extensions: S.panel === 'extensions' ? S.extensions : [],
     })));
   };
   const command = (cmd, arg) => {
@@ -174,8 +174,10 @@ function fakeApp() {
   await press('#panel [data-do="clear"]');
   assert.deepStrictEqual(await last(), ['clear', '']);
   await press('#panel [data-do="panel:menu"]');
+  await press('#panel [data-do="panel:downloads"]');
   await press('#panel [data-do="downloads"]');
   assert.deepStrictEqual(await last(), ['downloads', '']);
+  await press('#panel [data-do="panel:menu"]');
   await press('#panel [data-do="panel:extensions"]');
   await press('#panel [data-do="extfolder"]');
   assert.deepStrictEqual(await last(), ['extfolder', '']);
@@ -351,6 +353,29 @@ function fakeApp() {
   await press('#panel [data-do="site"]');
   assert.deepStrictEqual(await last(), ['site', '']);
   assert.match(await page.textContent('#panel [data-do="site"]'), /Off/);
+  // Downloads: the list, its buttons, and a file name that tries to be markup.
+  const panelText = () => page.textContent('#panel');
+  await page.evaluate(() => window.app.command('panel', 'downloads'));
+  await wait(200);
+  assert.match(await panelText(), /No downloads yet/);
+  await page.evaluate(() => {
+    window.app.S.downloads = [
+      { id: 2, name: '<img src=x>.zip', received: 2500000, total: 10000000, state: 'running', resume: false },
+      { id: 1, name: 'a.pdf', received: 1200, total: 1200, state: 'done', resume: false },
+    ];
+    window.app.show();
+  });
+  assert.match(await panelText(), /<img src=x>\.zip.*2\.5 MB of 10\.0 MB/);
+  assert.equal(await page.locator('#panel img').count(), 0);
+  assert.equal(await page.locator('#panel progress').count(), 1);
+  await shot('downloads');
+  for (const name of ['Pause', 'Cancel', 'Open', 'Show in folder']) await page.locator('#panel .dl button', { hasText: name }).first().click();
+  await page.locator('#panel .row', { hasText: 'Clear list' }).click();
+  await wait(100);
+  assert.deepStrictEqual(await page.evaluate(() => window.app.S.sent.filter((m) => m[0] === 'dl').map((m) => m[1])),
+    ['pause:2', 'cancel:2', 'open:1', 'show:1', 'clear']);
+  await page.keyboard.press('Escape');
+  await wait(100);
 
   assert.deepStrictEqual(errors, []);
   console.log('all checks passed');
