@@ -124,10 +124,10 @@ const ctrl = code => powershell(`Add-Type -Namespace ff -Name keys -MemberDefini
 [ff.keys]::keybd_event(${code},0,2,0); [ff.keys]::keybd_event(0x11,0,2,0)`);
 
 // A real click in the middle of the screen, so that Windows gives that view the keyboard.
-const click = () => powershell(`Add-Type -AssemblyName System.Windows.Forms,System.Drawing
+const click = (across = 3, down = 0) => powershell(`Add-Type -AssemblyName System.Windows.Forms,System.Drawing
 Add-Type -Namespace ff -Name mouse -MemberDefinition '[DllImport("user32.dll")] public static extern void mouse_event(int f,int x,int y,int d,int e);'
 $b=[System.Windows.Forms.Screen]::PrimaryScreen.Bounds
-[System.Windows.Forms.Cursor]::Position=New-Object System.Drawing.Point ([int]($b.Width/3)),([int]($b.Height*0.7))
+[System.Windows.Forms.Cursor]::Position=New-Object System.Drawing.Point ([int]($b.Width/${across})),([int](${down || '$b.Height*0.7'}))
 [ff.mouse]::mouse_event(2,0,0,0,0); [ff.mouse]::mouse_event(4,0,0,0,0)`);
 
 const downloadsDir = path.join(process.env.USERPROFILE || os.homedir(), 'Downloads');
@@ -337,7 +337,10 @@ async function check(name, fn) {
     powershell(`Add-Type -Namespace ff -Name away -MemberDefinition '[DllImport("user32.dll")] public static extern bool ShowWindow(System.IntPtr h,int c);'
 $h=(Get-Process -Id ${app.pid}).MainWindowHandle
 $null=[ff.away]::ShowWindow($h,6); Start-Sleep 1; $null=[ff.away]::ShowWindow($h,9)
-Start-Sleep 1; $null=(New-Object -ComObject WScript.Shell).AppActivate(${app.pid})`);
+`);
+    await sleep(1000);
+    // Back by a click on the title bar, which gives no view the keyboard by itself.
+    click(2, 10);
     await sleep(2000);
     for (const target of [p, ui]) {
       await target.evaluate(() => { window.typed = []; addEventListener('keydown', e => typed.push(e.key), true); });
