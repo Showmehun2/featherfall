@@ -7,6 +7,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const assert = require('assert');
+const http = require('http');
 
 const exe = path.resolve(process.argv[2]);
 const out = path.resolve(process.argv[3] || 'e2e-out');
@@ -101,6 +102,22 @@ async function stop() {
   return code;
 }
 
+// Back to a single tab, whatever a check left behind.
+async function oneTab() {
+  for (;;) {
+    const s = await state();
+    if (s.tabs.length === 1) return;
+    await say('close', s.tabs[s.tabs.length - 1].id);
+    await stateWhere('a tab to close', n => n.tabs.length < s.tabs.length);
+  }
+}
+
+// Real key presses, which go through the browser's own key handling.
+const keys = text => powershell(`$w=New-Object -ComObject WScript.Shell
+$null=$w.AppActivate(${app.pid}); Start-Sleep -Milliseconds 500; $w.SendKeys('${text}')`);
+
+const downloadsDir = path.join(process.env.USERPROFILE || os.homedir(), 'Downloads');
+
 const results = [];
 async function check(name, fn) {
   try {
@@ -174,6 +191,13 @@ async function check(name, fn) {
   });
 
   await check('with the blocker off nothing is counted', async () => {
+    // Why the two well-known trackers fail or load without our blocker: the engine says.
+    const failed = request => {
+      if (/google-analytics|googlesyndication/.test(request.url())) {
+        note(`  blocker off, ${new URL(request.url()).host}: ${request.failure()?.errorText}`);
+      }
+    };
+    page.on('requestfailed', failed);
     await say('set:blocker', 'false');
     await say('reload');
     await sleep(6000);
@@ -216,6 +240,111 @@ async function check(name, fn) {
     await say('close');
     await stateWhere('the private tab to close', s => s.tabs.length === 1);
   });
+
+  await check('a sign-in popup keeps its opener and closes itself; an unasked one is refused', async () => {
+    const opener = await open(`${base}/opener`, '/opener');
+    await sleep(2000);
+    assert.strictEqual((await state()).tabs.length, 1, 'a window opened without a click');
+    await opener.click('button');
+    await stateWhere('the popup tab', s => s.tabs.length === 2 && current(s).title === 'popup');
+    screen('popup');
+    await until('the message to the opener', () => opener.evaluate(() => got.includes('signed in')));
+    await stateWhere('window.close() to close the tab', s => s.tabs.length === 1);
+  });
+  await oneTab();
+
+  await check('a download is listed with its progress and can be cancelled', async () => {
+    const p = await open(`${base}/opener?dl`, '?dl');
+    await p.click('#small');
+    await say('panel', 'downloads');
+    await stateWhere('the small file', s => s.downloads.some(d => d.name.startsWith('ff-small') && d.state === 'done'));
+    await p.click('#slow');
+    const slow = s => s.downloads.find(d => d.name.startsWith('ff-slow'));
+    const first = slow(await stateWhere('the slow file', s => slow(s)?.state === 'running' && slow(s).received > 0));
+    assert.strictEqual(first.total, 6553600);
+    await stateWhere('progress', s => slow(s).received > first.received);
+    screen('downloads');
+    await say('dl', `cancel:${first.id}`);
+    await stateWhere('cancelled', s => slow(s).state === 'cancelled');
+    const file = fs.readdirSync(downloadsDir).find(f => /^ff-small.*\.txt$/.test(f));
+    assert.strictEqual(fs.readFileSync(path.join(downloadsDir, file), 'utf8'), 'hello');
+    // Nothing is opened by itself.
+    assert.strictEqual(powershell('@(Get-Process notepad -ErrorAction SilentlyContinue).Count'), '0');
+    await say('dl', 'clear');
+    await stateWhere('an empty list', s => s.downloads.length === 0);
+    await say('panel', '');
+  });
+
+  await check('find on the page opens', async () => {
+    const p = await view('?dl');
+    await say('find');
+    await sleep(2000);
+    screen('find');
+    await p.keyboard.press('Escape');
+  });
+
+  await check('zoom changes the page and is remembered for the site', async () => {
+    const p = await view('?dl');
+    const ratio = () => p.evaluate(() => devicePixelRatio);
+    const before = await ratio();
+    await say('zoom_in');
+    await until('a larger page', async () => (await ratio()) > before);
+    const sites = () => fs.readFileSync(path.join(data, 'Featherfall', 'sites.json'), 'utf8');
+    assert(sites().includes(new URL(base).host), sites());
+    await say('zoom_reset');
+    await until('the normal size', async () => (await ratio()) === before);
+  });
+
+  await check('real key presses work from a page: Ctrl+T, Ctrl+W, Ctrl++ and Ctrl+0', async () => {
+    const p = await view('?dl');
+    await p.click('body');
+    const before = await p.evaluate(() => devicePixelRatio);
+    keys('^{ADD}');
+    await until('Ctrl++ to zoom', async () => (await p.evaluate(() => devicePixelRatio)) > before);
+    keys('^0');
+    await until('Ctrl+0', async () => (await p.evaluate(() => devicePixelRatio)) === before);
+    keys('^t');
+    await stateWhere('Ctrl+T', s => s.tabs.length === 2);
+    await sleep(1000);
+    keys('^w');
+    await stateWhere('Ctrl+W', s => s.tabs.length === 1);
+  });
+  await oneTab();
+
+  await check('bookmarks are imported from a file', async () => {
+    await say('importbookmarks', '<!DOCTYPE NETSCAPE-Bookmark-file-1><DL><p><DT><A HREF="https://example.org/imported">Imported one</A></DL>');
+    await say('panel', 'bookmarks');
+    await until('the bookmark in the list', async () => (await ui.textContent('#panel')).includes('Imported one'));
+    screen('bookmarks');
+    await say('panel', '');
+  });
+
+  await check('private pages are not in the history', async () => {
+    await say('private');
+    await stateWhere('a private tab', s => current(s).private);
+    await open(`${base}/plain?secretpage`, 'secretpage');
+    await sleep(2000);
+    await say('close');
+    await stateWhere('it to close', s => s.tabs.length === 1);
+    await sleep(7000);
+    const kept = fs.readFileSync(path.join(data, 'Featherfall', 'library.json'), 'utf8');
+    assert(kept.includes('/opener'), 'a normal page is missing from history');
+    assert(!kept.includes('secretpage'), 'a private page is in history');
+  });
+  await oneTab();
+
+  await check('a second start hands its address and file to the running window', async () => {
+    const file = path.join(data, 'handed page.html');
+    fs.writeFileSync(file, '<title>from a file</title>file');
+    const second = spawn(exe, [`${base}/plain?handed`, file], { env: { ...process.env, LOCALAPPDATA: data }, stdio: 'inherit' });
+    const code = await Promise.race([new Promise(r => second.on('exit', r)), sleep(15000).then(() => 'still running')]);
+    if (code === 'still running') second.kill();
+    assert.strictEqual(code, 0);
+    await view('?handed');
+    await view('handed%20page.html');
+    await stateWhere('two more tabs', s => s.tabs.length === 3);
+  });
+  await oneTab();
 
   await check('five tabs open', async () => {
     await open(`${base}/?id=10`, 'id=10');
@@ -272,7 +401,40 @@ async function check(name, fn) {
     assert.strictEqual(s.settings.theme, 'aurora');
   });
 
+  await check('the proxy setting sends pages, icons and list downloads through the proxy', async () => {
+    const through = [];
+    const proxy = http.createServer((req, res) => {
+      through.push(req.url);
+      res.writeHead(200, { 'content-type': 'text/html' }).end('<title>through the proxy</title>ok');
+    });
+    proxy.on('connect', (req, socket) => {
+      through.push(req.url);
+      socket.on('error', () => {});
+      socket.end('HTTP/1.1 502 Bad Gateway\r\n\r\n');
+    });
+    await new Promise(r => proxy.listen(0, '127.0.0.1', r));
+    await say('set:proxy_on', 'true');
+    await sleep(500);
+    assert.strictEqual((await state()).settings.proxy_on, false, 'on with no address');
+    await say('set:proxy', `127.0.0.1:${proxy.address().port}`);
+    await say('set:proxy_on', 'true');
+    await stateWhere('the setting', s => s.settings.proxy_on);
+    assert.strictEqual(await stop(), 0);
+    fs.rmSync(path.join(data, 'Featherfall', 'lists', 'easyprivacy.txt'), { force: true });
+    await start();
+    await until('the list download at the proxy', () => through.some(u => u.startsWith('easylist.to:443')));
+    await say('new');
+    await open('http://ff-proxy.invalid/page', 'ff-proxy.invalid');
+    await stateWhere('the page from the proxy', s => current(s).title === 'through the proxy');
+    await say('add', 'ff-icon.invalid');
+    await until('the icon request at the proxy', () => through.some(u => u.startsWith('ff-icon.invalid:443')));
+    await say('set:proxy_on', 'false');
+    await stateWhere('off again', s => !s.settings.proxy_on);
+    proxy.close();
+  });
+
   await check('closing the last tab with "forget on close" ends cleanly', async () => {
+    await oneTab();
     await say('set:clear_on_close', 'true');
     await open(`${base}/plain`, '/plain');
     await say('close');

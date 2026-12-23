@@ -14,11 +14,34 @@ function site() {
       pings[id] = (pings[id] || 0) + 1;
       return res.writeHead(204, { 'cache-control': 'no-store' }).end();
     }
+    if (url.pathname.startsWith('/files/')) {
+      const slow = url.pathname.endsWith('slow.txt');
+      const part = Buffer.alloc(slow ? 65536 : 5, slow ? 'x' : 'hello');
+      let left = slow ? 100 : 1;
+      res.writeHead(200, { 'content-type': 'application/octet-stream', 'content-length': part.length * left,
+        'content-disposition': `attachment; filename=ff-${url.pathname.slice(7)}` });
+      const send = () => {
+        if (res.destroyed) return;
+        res.write(part);
+        if (--left) setTimeout(send, 300); else res.end();
+      };
+      return send();
+    }
     if (url.pathname.endsWith('.js')) {
       return res.writeHead(200, { 'content-type': 'text/javascript', 'cache-control': 'no-store' }).end('');
     }
     res.writeHead(200, { 'content-type': 'text/html', 'cache-control': 'no-store' });
     if (url.pathname === '/frame') return res.end('<script src="/ff-tracker.js?frame"></script>frame');
+    if (url.pathname === '/opener') {
+      return res.end(`<title>opener</title><script>window.got=[];addEventListener('message',e=>got.push(e.data));
+window.open('/popup?unasked');</script>
+<button onclick="window.open('/popup','signin','width=400,height=500')">Sign in</button>
+<a id="small" href="/files/small.txt">small</a> <a id="slow" href="/files/slow.txt">slow</a>`);
+    }
+    if (url.pathname === '/popup') {
+      return res.end(`<title>popup</title>popup<script>setTimeout(()=>{opener&&opener.postMessage('signed in','*');
+setTimeout(()=>window.close(),500)},2500)</script>`);
+    }
     if (url.pathname === '/plain') return res.end('<title>plain</title>plain');
     const id = (url.searchParams.get('id') || '0').replace(/\W/g, '');
     const other = `http://localhost:${server.address().port}`;
