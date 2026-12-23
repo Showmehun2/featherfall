@@ -31,7 +31,7 @@ function fakeApp() {
     window.ff.apply(JSON.parse(JSON.stringify({
       page: !!t.url && !t.reveal,
       tabs: S.tabs.map((x) => ({ id: x.id, title: x.title, host: x.url.replace(/^.*?:\/\//, '').split(/[/?#]/)[0],
-        asleep: x.asleep, muted: x.muted, sound: x.sound, private: x.private, current: x.id === S.current })),
+        asleep: x.asleep, muted: x.muted, sound: x.sound, private: x.private, pinned: !!x.pinned, current: x.id === S.current })),
       bookmarked: S.marks.some((m) => m.url === t.url),
       icons: S.icons, names: S.names, siteOff: !!S.siteOff, url: t.url, blocked: t.url ? 7 : 0, memory: S.memory, shortcuts: S.shortcuts, settings: S.settings,
       panel: S.panel || null, downloads: S.panel === 'downloads' ? S.downloads || [] : [], extensions: S.panel === 'extensions' ? S.extensions : [],
@@ -67,6 +67,14 @@ function fakeApp() {
     else if (cmd === 'add') {
       let s = arg.trim().toLowerCase().replace(/^https?:\/\//, '').replace(/^www\./, '').replace(/\/+$/, '');
       if (s && !/\s/.test(s)) { if (!s.includes('.')) s += '.com'; if (S.shortcuts.length < 9 && !S.shortcuts.includes(s)) S.shortcuts.push(s); }
+    } else if (cmd === 'pin') {
+      const i = S.tabs.findIndex((y) => y.id === (+arg || S.current)), [x] = S.tabs.splice(i, 1);
+      x.pinned = !x.pinned; S.tabs.splice(S.tabs.filter((y) => y.pinned).length, 0, x); S.panel = '';
+    } else if (cmd === 'tabmove') {
+      const [id, to] = arg.split(' ').map(Number), [x] = S.tabs.splice(S.tabs.findIndex((y) => y.id === id), 1);
+      const pins = S.tabs.filter((y) => y.pinned).length;
+      S.tabs.splice(x.pinned ? Math.min(to, pins) : Math.max(to, pins), 0, x);
+    } else if (cmd === 'pip' || cmd === 'screenshot') { S.panel = '';
     } else if (cmd === 'mute') { const x = S.tabs.find((y) => y.id === +arg); x.muted = !x.muted; }
     else if (cmd === 'site') S.siteOff = !S.siteOff;
     else if (cmd === 'move' || cmd === 'rename') {
@@ -569,6 +577,37 @@ function fakeApp() {
   await wait(150);
   assert.equal(await count('#comet'), 0);
   assert.equal(await visible('#top'), true);
+
+  // Tabs are pinned from the menu or with a right click, and dragged along the row.
+  await page.evaluate(() => { window.app.command('new', ''); window.app.command('go', 'https://example.com/'); });
+  await wait(900);
+  const ids = () => page.evaluate(() => window.app.S.tabs.map((t) => t.id));
+  const row = await ids(), newest = row[row.length - 1];
+  await menu();
+  await press('#panel [data-do="pip"]');
+  assert.deepStrictEqual(await page.evaluate(() => window.app.S.sent.at(-1)), ['pip', '']);
+  await menu();
+  await press('#panel [data-do="screenshot"]');
+  assert.deepStrictEqual(await page.evaluate(() => window.app.S.sent.at(-1)), ['screenshot', '']);
+  await menu();
+  await press('#panel [data-do="pin"]');
+  await wait(600);
+  assert.equal((await ids())[0], newest);
+  assert.equal(await count('#tabs .tab.pin'), 1);
+  assert.equal(await visible('#tabs .tab.pin .x'), false);
+  const a = await page.locator('#tabs .tab >> nth=2').boundingBox();
+  const b = await page.locator('#tabs .tab >> nth=1').boundingBox();
+  const moved = (await ids())[2];
+  await page.mouse.move(a.x + 30, a.y + a.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(b.x + 5, b.y + b.height / 2, { steps: 6 });
+  await page.mouse.up();
+  await wait(300);
+  assert.equal((await ids())[1], moved);
+  await shot('pinned');
+  await page.click('#tabs .tab.pin', { button: 'right' });
+  await wait(300);
+  assert.equal(await count('#tabs .tab.pin'), 0);
 
   assert.deepStrictEqual(errors, []);
   console.log('all checks passed');

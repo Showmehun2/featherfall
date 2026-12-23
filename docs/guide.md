@@ -138,6 +138,8 @@ Closing the whole browser stops downloads that are still running.
 | Ctrl+F | Find on the page (click the page first) |
 | Ctrl and +, −, 0 | Zoom in, zoom out, normal size. Remembered for each site |
 | Ctrl+M | Mute or unmute the tab |
+| Ctrl+Shift+U | Video in a small window of its own (also in the menu) |
+| Ctrl+Shift+S | Save a picture of the visible page to Downloads (also in the menu) |
 | F11 | Full screen |
 | Esc | Close the menu |
 

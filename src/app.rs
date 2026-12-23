@@ -91,6 +91,7 @@ struct Tab {
     reveal: Option<Instant>,
     muted: bool,
     sound: bool,
+    pinned: bool,
 }
 
 struct App {
@@ -305,6 +306,7 @@ impl App {
             reveal: None,
             muted: false,
             sound: false,
+            pinned: false,
         });
         id
     }
@@ -483,6 +485,72 @@ impl App {
         Ok(false)
     }
 
+    /// How many tabs are pinned; they are the first ones.
+    fn pins(&self) -> usize {
+        self.tabs.iter().filter(|t| t.pinned).count()
+    }
+
+    fn pin(&mut self, at: usize) {
+        let mut tab = self.tabs.remove(at);
+        tab.pinned = !tab.pinned;
+        // The end of the pinned ones when pinned, the start of the others when not.
+        let wanted = if tab.pinned { usize::MAX } else { 0 };
+        let to = extras::tab_place(wanted, self.pins(), self.tabs.len(), tab.pinned);
+        self.tabs.insert(to, tab);
+    }
+
+    fn move_tab(&mut self, at: usize, wanted: usize) {
+        let tab = self.tabs.remove(at);
+        let to = extras::tab_place(wanted, self.pins(), self.tabs.len(), tab.pinned);
+        self.tabs.insert(to, tab);
+    }
+
+    /// The pinned tabs of the last run; each loads only when picked.
+    fn restore_pinned(&mut self) {
+        // One place stays free for a new tab.
+        for url in self.saved.pinned.clone().into_iter().take(TABS - 1) {
+            if is_web(&url) {
+                self.blank_tab(false);
+                if let Some(tab) = self.tabs.last_mut() {
+                    tab.pinned = true;
+                    tab.asleep = true;
+                    tab.url.clone_from(&url);
+                    tab.last = url;
+                }
+            }
+        }
+    }
+
+    /// Closes the menu, so that the whole page is there again.
+    fn close_menu(&mut self) -> wry::Result<()> {
+        self.panel.clear();
+        self.layout()
+    }
+
+    fn screenshot(&mut self) -> wry::Result<()> {
+        self.close_menu()?;
+        let tab = &self.tabs[self.current()];
+        let (Some(view), Some(home)) = (&tab.view, std::env::var_os("USERPROFILE")) else {
+            return Ok(());
+        };
+        if tab.url.is_empty() {
+            return Ok(());
+        }
+        let folder = PathBuf::from(home).join("Downloads");
+        let _ = std::fs::create_dir_all(&folder);
+        let stamp = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| d.as_secs());
+        let path = extras::screenshot_path(&folder, stamp);
+        let saved = path.clone();
+        // Showing the file says it is done.
+        let done = move || downloads::show_in_folder(&saved.to_string_lossy());
+        if let Err(e) = win_extras::screenshot(view, &path, done) {
+            eprintln!("featherfall: {e}");
+        }
+        Ok(())
+    }
+
     fn fill_screen(&self) {
         let fill = self.full || self.wide;
         self.window
@@ -568,6 +636,7 @@ impl App {
                     "current": t.id == self.current,
                     "muted": t.muted,
                     "sound": t.sound,
+                    "pinned": t.pinned,
                 })
             })
             .collect();
@@ -668,11 +737,21 @@ impl App {
 
     /// Writes what is kept between starts.
     fn save(&mut self) {
-        let open = self.tabs.iter().filter(|t| !t.private);
-        self.saved.tabs = self
-            .saved
-            .settings
-            .tabs_to_keep(open.map(|t| t.url.as_str()));
+        // Forgetting on close keeps no address at all, pinned or not.
+        let forget = self.saved.settings.clear_on_close;
+        let open = |pinned| {
+            self.tabs
+                .iter()
+                .filter(move |t| t.pinned == pinned && !t.private)
+                .map(|t| t.url.as_str())
+        };
+        let pinned = open(true)
+            .filter(|url| !forget && is_web(url))
+            .map(String::from)
+            .collect();
+        let tabs = self.saved.settings.tabs_to_keep(open(false));
+        self.saved.pinned = pinned;
+        self.saved.tabs = tabs;
         let _ = std::fs::create_dir_all(&self.folder);
         if let Ok(text) = serde_json::to_string_pretty(&self.saved)
             && let Err(e) = recover::save(&self.folder.join("saved.json"), &text)
@@ -861,6 +940,31 @@ impl App {
                     win_extras::mute(view, tab.muted);
                 }
             }
+            "pin" => {
+                let at = arg.parse().ok().and_then(|id| self.index(id)).unwrap_or(i);
+                self.pin(at);
+                self.close_menu()?;
+                self.save();
+            }
+            "tabmove" => {
+                if let Some((id, to)) = arg.split_once(' ')
+                    && let Some(at) = id.parse().ok().and_then(|id| self.index(id))
+                    && let Ok(to) = to.parse()
+                {
+                    self.move_tab(at, to);
+                    self.save();
+                }
+            }
+            "pip" => {
+                self.close_menu()?;
+                let tab = &self.tabs[self.current()];
+                if let Some(view) = &tab.view
+                    && !tab.url.is_empty()
+                {
+                    win_extras::picture_in_picture(view);
+                }
+            }
+            "screenshot" => self.screenshot()?,
             "find" => {
                 let tab = &self.tabs[i];
                 if let Some(view) = &tab.view
@@ -1382,6 +1486,7 @@ fn start(events: &EventLoop<Told>) -> Result<App, Box<dyn std::error::Error>> {
     for site in &app.saved.shortcuts {
         app.fetch_icon(site.clone());
     }
+    app.restore_pinned();
     let mut open: Vec<String> = app.saved.tabs.clone();
     open.extend(start_addresses());
     if open.is_empty() {

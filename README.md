@@ -68,11 +68,16 @@ If yours does not,
 | Ctrl+Tab, Ctrl+Shift+Tab | Next or previous tab |
 | Ctrl+1 to Ctrl+8, Ctrl+9 | That tab, or the last one |
 | Ctrl+M | Mute or unmute the tab |
+| Ctrl+Shift+U | Video in a small window of its own (also in the menu) |
+| Ctrl+Shift+S | Save a picture of the visible page to Downloads (also in the menu) |
 | Ctrl+R, F5 | Reload |
 | Ctrl +, Ctrl -, Ctrl 0 | Zoom, remembered for each site |
 | F11 | Full screen |
 | Ctrl+F | Find in the page (click the page first) |
 | Esc | Close the menu |
+
+Drag a tab to move it. Right-click a tab, or use the menu, to pin it: pinned tabs come back at
+the next start and load when you open them.
 
 ## Where your data lives
 

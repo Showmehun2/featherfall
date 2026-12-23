@@ -136,6 +136,9 @@ input{user-select:text}
 #tabs .tab{container-type:inline-size} #tabs .tab.on{min-width:80px}
 @container (max-width:110px){.tab .snd,.tab .lock,.tab .moon,.tab .zz{display:none}}
 @container (max-width:64px){.tab .x{display:none} .tab .t{font-size:0}}
+#tabs .tab{touch-action:none} .tab.drag{z-index:7;cursor:grabbing;background:var(--hover)}
+#tabs .tab.pin{flex:0 0 52px;width:52px;min-width:0;justify-content:center;gap:4px;padding:0 6px}
+.tab.pin .t{font-size:0;flex:0 0 1px} .tab.pin .x,.tab.pin .lock,.tab.pin .moon,.tab.pin .zz{display:none}
 /* The home layer is a full 1280x800 sheet: only the things on it take clicks, not the sheet itself. */
 #stage{pointer-events:none} #cloud,#adder,#bottom .bar,.planet{pointer-events:auto}
 .tab .t{padding:0}
@@ -280,11 +283,22 @@ addEventListener('pointerup',drop);addEventListener('pointercancel',drop);
 
 const moon='<svg class="moon" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M13.5 10.2A6.2 6.2 0 0 1 5.8 2.5a6.2 6.2 0 1 0 7.7 7.7z" fill="#ffe9a8"/></svg><span class="zz" aria-hidden="true"><i>z</i><i>z</i></span>';
 let drawn='',seenIds=null;
-function drawTabs(){const key=JSON.stringify(S.tabs);if(key===drawn)return;drawn=key;const bar=$('#tabs'),held=bar.contains(document.activeElement)?document.activeElement.dataset.do:'';bar.textContent='';
+// Tabs are moved by dragging them along the row.
+let tabDrag=null;
+addEventListener('pointerdown',e=>{const t=e.button===0&&!e.target.closest('.x,.snd')&&e.target.closest('.tab');if(t)tabDrag={el:t,x:e.clientX,on:false,id:e.pointerId};});
+addEventListener('pointermove',e=>{if(!tabDrag||e.pointerId!==tabDrag.id)return;const dx=e.clientX-tabDrag.x;
+ if(!tabDrag.on){if(Math.abs(dx)<8)return;tabDrag.on=true;tabDrag.el.classList.add('drag');try{tabDrag.el.setPointerCapture(tabDrag.id)}catch{}}
+ tabDrag.el.style.translate=dx+'px';});
+function tabDrop(e){if(!tabDrag||e.pointerId!==tabDrag.id)return;const{el,on}=tabDrag;tabDrag=null;if(!on)return;dragged=true;
+ const to=all('#tabs .tab').filter(t=>t!==el&&t.getBoundingClientRect().left+t.offsetWidth/2<e.clientX).length;
+ el.classList.remove('drag');el.style.translate='';drawn='';drawTabs();
+ if(e.type==='pointerup')say('tabmove',el.dataset.do.slice(5)+' '+to);}
+addEventListener('pointerup',tabDrop);addEventListener('pointercancel',tabDrop);
+function drawTabs(){if(tabDrag&&tabDrag.on)return;const key=JSON.stringify(S.tabs);if(key===drawn)return;drawn=key;const bar=$('#tabs'),held=bar.contains(document.activeElement)?document.activeElement.dataset.do:'';bar.textContent='';
  for(const t of S.tabs){const info=t.host?site(t.host):{name:'New tab',col:'#6a74c9',logo:PLUS};
-  const el=document.createElement('div');el.className='tab'+(t.current?' on':'')+(t.asleep?' asleep':'');el.dataset.do='pick:'+t.id;
+  const el=document.createElement('div');el.className='tab'+(t.current?' on':'')+(t.asleep?' asleep':'')+(t.pinned?' pin':'');el.dataset.do='pick:'+t.id;
   el.innerHTML=`<span class="mini" style="background:${info.col}"><svg width="12" height="12" viewBox="0 0 24 24" aria-hidden="true">${info.logo}</svg></span><button class="t" role="tab" aria-selected="${t.current}" data-do="pick:${t.id}"></button>${t.private?'<span class="lock" title="Private tab">🕶</span>':''}${t.muted||t.sound?`<button class="snd" aria-label="${t.muted?'Unmute tab':'Mute tab'}" title="${t.muted?'Unmute':'Mute'} (Ctrl+M)" data-do="mute:${t.id}">${t.muted?'🔇':'🔊'}</button>`:''}${t.asleep?moon:''}<button class="x" aria-label="Close tab" data-do="close:${t.id}">×</button>`;
-  el.querySelector('.t').textContent=t.title||info.name;if(t.asleep||t.private)el.querySelector('.t').setAttribute('aria-label',(t.title||info.name)+(t.asleep?', asleep':'')+(t.private?', private':''));if(t.host)el.querySelector('.mini').dataset.icon=t.host;el.title=t.asleep?(t.title||info.name)+' is asleep. Click to wake it.':t.title||info.name;bar.append(el);
+  el.querySelector('.t').textContent=t.title||info.name;if(t.asleep||t.private||t.pinned)el.querySelector('.t').setAttribute('aria-label',(t.title||info.name)+(t.pinned?', pinned':'')+(t.asleep?', asleep':'')+(t.private?', private':''));if(t.host)el.querySelector('.mini').dataset.icon=t.host;el.title=t.asleep?(t.title||info.name)+' is asleep. Click to wake it.':t.title||info.name;bar.append(el);
   if(seenIds&&!seenIds.includes(t.id))anim(el,[{width:'0px',opacity:0,transform:'translateY(-30px)'},{width:el.offsetWidth+'px',opacity:1,transform:'none'}],{duration:420,easing:'cubic-bezier(.2,.9,.3,1.25)'});}
  seenIds=S.tabs.map(t=>t.id);
  bar.insertAdjacentHTML('beforeend','<button class="ib" aria-label="New tab" title="New tab (Ctrl+T)" data-do="new">+</button>');
@@ -332,7 +346,7 @@ function drawPanel(){const el=$('#panel'),v=S.panel,s=S.settings,had=el.contains
  const same=panelKey.startsWith(JSON.stringify([v]).slice(0,-1)+','),top=same?el.scrollTop:0,
   at=same&&had?[...el.querySelectorAll(CTRL)].indexOf(document.activeElement):-1;
  panelKey=key;let h='';
- if(v==='menu')h=row('New private tab',hide('🕶'),'private')+toggle('Ad and tracker blocker','blocker')+row('Theme',MORE,'panel:theme')+row('Customise',MORE,'panel:customise')+row('Privacy',MORE,'panel:privacy')+row('Settings',MORE,'panel:settings')+row('Extensions',MORE,'panel:extensions')+row('Background picture',MORE,'panel:picture')+row('Bookmarks',MORE,'panel:bookmarks')+row('History',MORE,'panel:history')+row('Downloads',MORE,'panel:downloads')+`<div class="row"><span>Memory</span><b class="mem">${S.memory||'…'} MB</b></div>`;
+ if(v==='menu')h=row('New private tab',hide('🕶'),'private')+row(S.tabs.some(t=>t.current&&t.pinned)?'Unpin this tab':'Pin this tab','','pin')+(S.page?row('Picture in picture','','pip')+row('Save page screenshot','','screenshot'):'')+toggle('Ad and tracker blocker','blocker')+row('Theme',MORE,'panel:theme')+row('Customise',MORE,'panel:customise')+row('Privacy',MORE,'panel:privacy')+row('Settings',MORE,'panel:settings')+row('Extensions',MORE,'panel:extensions')+row('Background picture',MORE,'panel:picture')+row('Bookmarks',MORE,'panel:bookmarks')+row('History',MORE,'panel:history')+row('Downloads',MORE,'panel:downloads')+`<div class="row"><span>Memory</span><b class="mem">${S.memory||'…'} MB</b></div>`;
  else if(v==='theme')h=back('Theme')+Object.entries(THEMES).sort(([a],[b])=>(a==='own')-(b==='own')).map(([k,[name,c]])=>choice(`<span class="dot" style="background:${k==='own'&&COLOUR.test(s.own_sky)?s.own_sky:c}"></span> ${name}`,s.theme===k,'set:theme:'+k)).join('')+(s.theme==='own'?colour('Sky','own_sky',s.own_sky)+colour('Bars','own_bar',s.own_bar):'');
  else if(v==='customise')h=back('Customise')+colour('Highlight colour','accent',s.accent||'#eef1ff')+(s.accent?row("Use the theme's colour",'','set:accent:'):'')+slider('Corners','corners',0,32,s.corners??32,1)+slider('Planet size','planet_size',70,130,s.planet_size??100,5)+toggle('Stars','stars')+toggle('Shooting star','shooting_star')+toggle('Clock','clock')+row('Arrange shortcuts','›','panel:shortcuts');
  else if(v==='shortcuts')h=back('Shortcuts','customise')+S.shortcuts.map((u,i)=>`<div class="sort"><input type="text" data-k maxlength="24"><button class="ib" data-do="move:${i}:-1"${i?'':' disabled'}>↑</button><button class="ib" data-do="move:${i}:1"${i<S.shortcuts.length-1?'':' disabled'}>↓</button></div>`).join('')+'<p>Type a new name, or leave it empty for the usual one. Planets can also be dragged.</p>';
@@ -462,11 +476,11 @@ addEventListener('keydown',e=>{const k=e.key.toLowerCase();
  else if(e.ctrlKey&&k==='d')say('bookmark');else if(e.ctrlKey&&k==='h')say('history');
  else if(e.ctrlKey&&k==='f'){if(S.page)say('find');}
  else if(e.ctrlKey&&k==='l'){(S.page?$('#addr'):$('#where')).focus();}else return;e.preventDefault();});
-addEventListener('contextmenu',e=>{if(!e.target.closest('input'))e.preventDefault();if(e.target.closest('.planet[data-url]'))say('panel','shortcuts')});
+addEventListener('contextmenu',e=>{if(!e.target.closest('input'))e.preventDefault();if(e.target.closest('.planet[data-url]'))say('panel','shortcuts');const t=e.target.closest('.tab');if(t)say('pin',t.dataset.do.slice(5))});
 function fit(){const s=Math.min(innerWidth/1280,(innerHeight-60)/800);$('#stage').style.transform=`translate(-50%,calc(-50% + 30px)) scale(${s})`;$('#stage').style.setProperty('--k',Math.min(1.45,Math.max(1,.8/s)));}
 addEventListener('resize',fit);fit();
 document.addEventListener('visibilitychange',()=>{document.body.classList.toggle('away',document.hidden);tick();});
-addEventListener('auxclick',e=>{const t=e.button===1&&e.target.closest('.tab');if(t)say('close',t.dataset.do.slice(5));});
+addEventListener('auxclick',e=>{const t=e.button===1&&e.target.closest('.tab:not(.pin)');if(t)say('close',t.dataset.do.slice(5));});
 say('ready');
 </script>
 </body>

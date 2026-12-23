@@ -321,6 +321,8 @@ pub struct Saved {
     pub names: BTreeMap<String, String>,
     /// Open pages, kept only when the person asked for that.
     pub tabs: Vec<String>,
+    /// Pages of pinned tabs: they are there again at the next start.
+    pub pinned: Vec<String>,
 }
 
 impl Default for Saved {
@@ -338,6 +340,7 @@ impl Default for Saved {
             .to_vec(),
             names: BTreeMap::new(),
             tabs: Vec::new(),
+            pinned: Vec::new(),
         }
     }
 }

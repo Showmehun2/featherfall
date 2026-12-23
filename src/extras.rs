@@ -1,7 +1,7 @@
 //! Keys, zoom, closed tabs and what is chosen for single sites. Nothing here needs a window.
 
 use std::collections::{BTreeMap, BTreeSet, HashSet};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
@@ -48,6 +48,8 @@ pub fn key(code: u32, ctrl: bool, shift: bool, alt: bool) -> Option<&'static str
             (b'P', true) => "private",
             (b'R', false) => "reload",
             (b'M', false) => "mute",
+            (b'U', true) => "pip",
+            (b'S', true) => "screenshot",
             (b'D', false) => "bookmark",
             (b'H', false) => "history",
             _ => return None,
@@ -68,6 +70,33 @@ pub fn tab_target(command: &str, current: usize, count: usize) -> Option<usize> 
             let n: usize = command.strip_prefix("tab")?.parse().ok()?;
             (1..=count).contains(&n).then(|| n - 1)
         }
+    }
+}
+
+/// Where a tab lands among the `count` others, of which the first `pinned` are pinned:
+/// pinned tabs stay together at the front.
+pub fn tab_place(wanted: usize, pinned: usize, count: usize, is_pinned: bool) -> usize {
+    if is_pinned {
+        wanted.min(pinned)
+    } else {
+        wanted.clamp(pinned, count)
+    }
+}
+
+/// A name for a new screenshot that overwrites nothing.
+pub fn screenshot_path(folder: &Path, stamp: u64) -> PathBuf {
+    let mut n = 1;
+    loop {
+        let extra = if n == 1 {
+            String::new()
+        } else {
+            format!("-{n}")
+        };
+        let path = folder.join(format!("featherfall-{stamp}{extra}.png"));
+        if !path.exists() {
+            return path;
+        }
+        n += 1;
     }
 }
 
@@ -233,6 +262,14 @@ mod tests {
         assert_eq!(tab_target("tab2", 0, 3), Some(1));
         assert_eq!(tab_target("tab5", 0, 3), None);
         assert_eq!(tab_target("tab9", 0, 3), Some(2));
+    }
+
+    #[test]
+    fn pinned_tabs_stay_in_front() {
+        assert_eq!(tab_place(5, 2, 4, true), 2);
+        assert_eq!(tab_place(0, 2, 4, false), 2);
+        assert_eq!(tab_place(9, 2, 4, false), 4);
+        assert_eq!(tab_place(3, 2, 4, false), 3);
     }
 
     #[test]
