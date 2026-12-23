@@ -1,0 +1,344 @@
+// Drives ui/index.html in Chromium with a stand-in for src/app.rs.
+//   node tests/ui/run.js [folder-for-pictures]
+const { chromium } = require('playwright');
+const fs = require('fs');
+const path = require('path');
+const assert = require('assert');
+
+const HTML = fs.readFileSync(path.join(__dirname, '../../ui/index.html'), 'utf8');
+const shots = process.argv[2];
+
+// What src/app.rs does with the page's messages, as far as the page can tell.
+function fakeApp() {
+  const S = {
+    settings: { theme: 'night', search: 'duckduckgo', blocker: true, cookie_popups: true, block_permissions: true,
+      do_not_track: true, clean_links: true, sleep_after: 30, round: true, motion: true, save_memory: true,
+      restore_tabs: false, clear_on_close: false, extensions: false, proxy_on: false, proxy: '' },
+    shortcuts: ['youtube.com', 'tiktok.com', 'instagram.com', 'roblox.com', 'wikipedia.org'],
+    tabs: [], current: 0, next: 1, panel: '', icons: {}, memory: 212, sent: [], extensions: ['A <b>bad</b> name'],
+  };
+  const tab = () => S.tabs.find((t) => t.id === S.current);
+  const newTab = (priv) => {
+    if (S.tabs.length >= 12) return;
+    S.tabs.push({ id: S.next, url: '', last: '', title: '', private: priv, asleep: false, reveal: 0 });
+    S.current = S.next++;
+  };
+  const show = () => {
+    const t = tab();
+    if (!t) return;
+    window.ff.apply(JSON.parse(JSON.stringify({
+      page: !!t.url && !t.reveal,
+      tabs: S.tabs.map((x) => ({ id: x.id, title: x.title, host: x.url.replace(/^.*?:\/\//, '').split(/[/?#]/)[0],
+        asleep: x.asleep, private: x.private, current: x.id === S.current })),
+      icons: S.icons, url: t.url, blocked: t.url ? 7 : 0, memory: S.memory, shortcuts: S.shortcuts, settings: S.settings,
+      panel: S.panel || null, extensions: S.panel === 'extensions' ? S.extensions : [],
+    })));
+  };
+  const command = (cmd, arg) => {
+    S.sent.push([cmd, arg]);
+    let t = tab();
+    if (cmd === 'go' && arg.trim()) {
+      const star = !t.url && S.settings.motion;
+      t.url = t.last = /^https?:/.test(arg) ? arg : arg.includes('.') ? 'https://' + arg : 'https://duckduckgo.com/?q=' + encodeURIComponent(arg);
+      if (star) { t.reveal = 1; setTimeout(() => { t.reveal = 0; show(); }, 1500); }
+    } else if (cmd === 'new') newTab(t.private);
+    else if (cmd === 'private') { S.panel = ''; newTab(true); }
+    else if (cmd === 'pick') { S.current = +arg; tab().asleep = false; }
+    else if (cmd === 'close') {
+      const id = +arg || S.current, i = S.tabs.findIndex((x) => x.id === id);
+      S.tabs.splice(i, 1);
+      if (!S.tabs.length) newTab(false);
+      else if (id === S.current) S.current = S.tabs[Math.min(i, S.tabs.length - 1)].id;
+    } else if (cmd === 'back' || cmd === 'home') { t.url = ''; t.reveal = 0; }
+    else if (cmd === 'forward') { if (!t.url) t.url = t.last; }
+    else if (cmd === 'add') {
+      let s = arg.trim().toLowerCase().replace(/^https?:\/\//, '').replace(/^www\./, '').replace(/\/+$/, '');
+      if (s && !/\s/.test(s)) { if (!s.includes('.')) s += '.com'; if (S.shortcuts.length < 9 && !S.shortcuts.includes(s)) S.shortcuts.push(s); }
+    } else if (cmd === 'remove') S.shortcuts = S.shortcuts.filter((s) => s !== arg);
+    else if (cmd === 'panel') S.panel = arg;
+    else if (cmd === 'background') { S.picture = arg; window.ff.background(arg); }
+    else if (cmd === 'nopicture') window.ff.background(null);
+    else if (cmd === 'ready') window.ff.background(null);
+    else if (cmd.startsWith('set:')) {
+      const k = cmd.slice(4);
+      S.settings[k] = typeof S.settings[k] === 'boolean' ? arg === 'true' : typeof S.settings[k] === 'number' ? +arg : arg;
+    }
+    show();
+  };
+  newTab(false);
+  window.app = { S, show, command };
+  window.ipc = { postMessage: (m) => setTimeout(() => command(...JSON.parse(m)), 0) };
+}
+
+(async () => {
+  const browser = await chromium.launch();
+  const page = await browser.newPage({ viewport: { width: 1280, height: 860 } });
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
+  await page.addInitScript(fakeApp);
+  await page.route('http://ff.test/', (r) => r.fulfill({ contentType: 'text/html; charset=utf-8', body: HTML }));
+  await page.goto('http://ff.test/');
+
+  const wait = (ms) => page.waitForTimeout(ms);
+  const shot = async (name) => shots && page.screenshot({ path: path.join(shots, name + '.png') });
+  const click = async (sel) => { await page.click(sel, { force: true }); await wait(60); };
+  // A click where a person would click: fails if something else lies on top.
+  const press = async (sel) => { await page.hover(sel, { force: true }); await page.click(sel, { timeout: 4000 }); await wait(60); }; // hovering stops the bobbing
+  const last = () => page.evaluate(() => window.app.S.sent.at(-1));
+  const count = (sel) => page.locator(sel).count();
+  const visible = (sel) => page.locator(sel).first().isVisible();
+  const menu = async () => { if (!(await visible('#panel'))) await click('#tabs ~ #stage #bottom [data-do="panel:menu"], #top:not([hidden]) [data-do="panel:menu"]'); await wait(400); };
+  const inWindow = async (sel) => {
+    const out = await page.evaluate((sel) => [...document.querySelectorAll(sel)].filter((e) => e.offsetParent || getComputedStyle(e).position === 'fixed')
+      .map((e) => [e, e.getBoundingClientRect()]).filter(([, r]) => r.width && (r.left < -1 || r.top < -1 || r.right > innerWidth + 1 || r.bottom > innerHeight + 1))
+      .map(([e, r]) => `${e.id || e.className}: ${r.left | 0},${r.top | 0} ${r.right | 0},${r.bottom | 0}`), sel);
+    assert.deepStrictEqual(out, [], 'outside the window: ' + sel);
+  };
+
+  await wait(500);
+  assert.equal(await count('#planets .planet'), 6);
+  assert.equal(await count('#tabs .tab'), 1);
+  await shot('home');
+
+  // Each site's own icon: the first letter until it arrives, nothing but data pictures, no planet rebuilt for it.
+  const yt = '[data-url="youtube.com"] .face';
+  assert.equal(await page.textContent(yt), 'Y');
+  await page.evaluate(() => { window.ball = document.querySelector('[data-url="youtube.com"]');
+    const c = document.createElement('canvas'); c.width = c.height = 32; const g = c.getContext('2d'); g.fillStyle = '#e33'; g.fillRect(0, 0, 32, 32);
+    window.icon = c.toDataURL(); window.app.S.icons = { 'youtube.com': window.icon, 'tiktok.com': 'https://evil.example/x.png', 'roblox.com': 'data:image/png;base64,AAAA' };
+    window.app.show(); });
+  await wait(300);
+  assert.equal(await page.evaluate(() => window.ball.isConnected && window.ball.querySelector('image.favicon').getAttribute('href') === window.icon), true);
+  assert.equal(await page.isVisible(yt + ' text'), false);
+  assert.equal(await count('[data-url="tiktok.com"] .favicon'), 0);
+  assert.equal(await page.isVisible('[data-url="roblox.com"] .face text'), true, 'a broken picture leaves the letter');
+  await shot('icons');
+  await page.evaluate(() => { window.app.S.icons = {}; window.app.show(); });
+  assert.equal(await page.isVisible(yt + ' text'), true);
+  await page.evaluate(() => { window.app.S.icons = { 'youtube.com': window.icon, 'en.wikipedia.org': window.icon }; window.app.show(); });
+
+  // Shortcuts: add to nine, the ninth takes Add's place; delete one and Add returns.
+  await press('[aria-label="Add a site"]');
+  await press('#cloud');
+  assert.equal(await visible('#adder'), false, 'a click elsewhere closes the add form');
+  for (const name of ['reddit', 'https://www.github.com/', 'news.bbc.co.uk', 'en.example.org']) {
+    await click('[aria-label="Add a site"]');
+    await page.fill('#newsite', name);
+    await page.press('#newsite', 'Enter');
+    await wait(1400);
+  }
+  assert.equal(await count('#planets .planet'), 9);
+  assert.equal(await count('[aria-label="Add a site"]'), 0);
+  assert.equal(await count('[aria-label="Open Bbc"]'), 1);
+  assert.equal(await count('[aria-label="Open Example"]'), 1);
+  await shot('nine');
+  await page.hover('[aria-label="Open Instagram"]', { force: true });
+  await wait(300);
+  await click('[aria-label="Delete Instagram"]');
+  await wait(1500);
+  assert.equal(await count('[aria-label="Add a site"]'), 1);
+  assert.equal(await count('#planets .planet'), 9);
+  assert.equal(await count('#effects > *'), 0, 'stardust is swept up');
+
+  // Menu and every panel.
+  await menu();
+  await shot('menu');
+  await page.evaluate(() => { window.row = document.querySelector('#panel .row'); window.row.focus(); window.app.S.memory = 333; window.app.show(); });
+  assert.equal(await page.evaluate(() => window.row.isConnected && document.activeElement === window.row), true, 'memory does not redraw the menu');
+  assert.equal(await page.textContent('#panel .mem'), '333 MB');
+  for (const v of ['theme', 'privacy', 'settings', 'extensions', 'picture']) {
+    await press(`#panel [data-do="panel:${v}"]`);
+    await wait(400);
+    await inWindow('#panel');
+    await shot('panel-' + v);
+    if (v === 'extensions') assert.equal(await page.textContent('#panel li'), 'A <b>bad</b> name');
+    await press('#panel [data-do="panel:menu"]');
+  }
+
+  // Every toggle turns over and back; focus stays on it.
+  for (const [panel, names] of [['privacy', ['blocker', 'cookie_popups', 'do_not_track', 'block_permissions', 'clean_links', 'clear_on_close']],
+    ['settings', ['round', 'motion', 'save_memory', 'restore_tabs', 'proxy_on']], ['extensions', ['extensions']]]) {
+    await press(`#panel [data-do="panel:${panel}"]`);
+    for (const name of names) {
+      const was = await page.evaluate((n) => window.app.S.settings[n], name);
+      await press(`#panel [data-do^="set:${name}:"]`);
+      assert.equal(await page.evaluate((n) => window.app.S.settings[n], name), !was, name);
+      await press(`#panel [data-do^="set:${name}:"]`);
+    }
+    await press('#panel [data-do="panel:menu"]');
+  }
+  await press('#panel [data-do="panel:privacy"]');
+  await press('#panel [data-do="clear"]');
+  assert.deepStrictEqual(await last(), ['clear', '']);
+  await press('#panel [data-do="panel:menu"]');
+  await press('#panel [data-do="downloads"]');
+  assert.deepStrictEqual(await last(), ['downloads', '']);
+  await press('#panel [data-do="panel:extensions"]');
+  await press('#panel [data-do="extfolder"]');
+  assert.deepStrictEqual(await last(), ['extfolder', '']);
+  await press('#panel [data-do="panel:menu"]');
+
+  // Settings lists and the proxy field.
+  await press('#panel [data-do="panel:settings"]');
+  await press('#panel [data-do="panel:search"]');
+  await press('#panel [data-do="set:search:brave"]');
+  await press('#panel [data-do="panel:settings"]');
+  await press('#panel [data-do="panel:sleep"]');
+  await press('#panel [data-do="set:sleep_after:0"]');
+  await press('#panel [data-do="panel:settings"]');
+  await page.fill('#proxy input', '10.0.0.1:8080');
+  await page.evaluate(() => window.app.show());
+  assert.equal(await page.inputValue('#proxy input'), '10.0.0.1:8080', 'typing survives a new state');
+  await page.press('#proxy input', 'Enter');
+  await wait(100);
+  assert.equal(await page.evaluate(() => window.app.S.settings.proxy), '10.0.0.1:8080');
+
+  // Themes: each shows its sky only, and only that sky moves.
+  await press('#panel [data-do="panel:menu"]');
+  await press('#panel [data-do="panel:theme"]');
+  for (const t of ['aurora', 'sea', 'sunset', 'fireflies', 'blossom', 'night']) {
+    await press(`#panel [data-do="set:theme:${t}"]`);
+    await wait(900);
+    const skies = await page.evaluate(() => [...document.querySelectorAll('.stars > .scene, .stars > .aurora')]
+      .filter((e) => getComputedStyle(e).visibility === 'visible').map((e) => e.classList.contains('aurora') ? 'aurora' : e.classList[1]));
+    assert.deepStrictEqual(skies, t === 'night' ? [] : [t]);
+    await shot('theme-' + t);
+  }
+  await page.keyboard.press('Escape');
+  await wait(100);
+  assert.equal(await visible('#panel'), false);
+  await menu();
+  await page.mouse.click(30, 300);
+  await wait(100);
+  assert.equal(await visible('#panel'), false, 'a click elsewhere closes the menu');
+
+  // Background picture: made no larger than a screen.
+  const big = await page.evaluate(() => { const c = document.createElement('canvas'); c.width = 4000; c.height = 3000;
+    const g = c.getContext('2d'); g.fillStyle = '#386'; g.fillRect(0, 0, 4000, 3000); return c.toDataURL('image/png').split(',')[1]; });
+  await menu();
+  await press('#panel [data-do="panel:picture"]');
+  await page.setInputFiles('#pick', { name: 'big.png', mimeType: 'image/png', buffer: Buffer.from(big, 'base64') });
+  await page.waitForFunction(() => document.body.classList.contains('photo'));
+  assert.deepStrictEqual(await page.evaluate(async () => { const i = document.getElementById('photo'); await i.decode(); return [i.naturalWidth, i.naturalHeight]; }), [1600, 1200]);
+  await shot('picture');
+  await page.setInputFiles('#pick', { name: 'x.png', mimeType: 'image/png', buffer: Buffer.from('nonsense') });
+  await wait(200);
+  assert.match(await page.textContent('#panel label'), /Not a picture/);
+  await press('#panel [data-do="nopicture"]');
+  assert.equal(await page.evaluate(() => document.body.classList.contains('photo')), false);
+  await page.keyboard.press('Escape');
+
+  // The shooting star, then the page's bar.
+  await press('#where');
+  await page.keyboard.type('en.wikipedia.org');
+  await page.keyboard.press('Enter');
+  await wait(600);
+  await shot('star');
+  assert.equal(await visible('#comet'), true);
+  await wait(1400);
+  assert.equal(await visible('#top'), true);
+  assert.equal(await visible('#cloud'), false);
+  assert.equal(await page.textContent('#tabs .tab.on .t'), 'Wikipedia');
+  assert.equal(await page.inputValue('#addr'), 'https://en.wikipedia.org');
+  assert.equal(await page.evaluate(() => document.querySelector('.tab.on img.favicon').getAttribute('src') === window.icon), true);
+  assert.equal(await page.textContent('#top .count'), '7');
+  assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('.stars .petal')).animationPlayState), 'paused');
+  await shot('page');
+  await menu();
+  await inWindow('#panel');
+  await shot('page-menu');
+  await page.keyboard.press('Escape');
+  await press('#top [data-do="reload"]');
+  assert.deepStrictEqual(await last(), ['reload', '']);
+  await press('#top [data-do="back"]');
+  assert.equal(await visible('#cloud'), true);
+  assert.equal(await visible('#cloud'), true);
+  await click('#bottom [data-do="forward"]');
+  assert.equal(await visible('#top'), true);
+  await press('#addr');
+  await page.keyboard.type('rust language');
+  await page.evaluate(() => window.app.show());
+  assert.equal(await page.inputValue('#addr'), 'rust language', 'typing survives a new state');
+  await page.keyboard.press('Enter');
+  await press('#top [data-do="home"]');
+  assert.equal(await visible('#cloud'), true);
+
+  // A star with no page at the end of it: the sky comes back.
+  await page.evaluate(() => { const post = window.ipc.postMessage; window.ipc.postMessage = () => {}; go('lost.example'); window.ipc.postMessage = post; });
+  await wait(3300);
+  assert.equal(await page.evaluate(() => document.getElementById('home').className + document.getElementById('effects').innerHTML), '');
+
+  // Without animations the star stays away.
+  await page.evaluate(() => window.app.command('set:motion', 'false'));
+  await click('[aria-label="Open YouTube"]');
+  await wait(200);
+  assert.equal(await count('#comet'), 0);
+  assert.equal(await visible('#top'), true);
+  await page.evaluate(() => { window.app.command('home', ''); window.app.command('set:motion', 'true'); });
+
+  // Tabs: new, private, pick by icon, close by cross, middle button and keys, up to twelve.
+  await press('#tabs [data-do="new"]');
+  await page.keyboard.press('Control+t');
+  await wait(100);
+  assert.equal(await count('#tabs .tab'), 3);
+  await page.keyboard.press('Control+Shift+P');
+  await wait(600);
+  assert.equal(await page.evaluate(() => document.body.classList.contains('private')), true);
+  await shot('private');
+  await press('#tabs .tab:nth-child(1) .mini');
+  assert.equal(await page.evaluate(() => window.app.S.current), 1);
+  await press('#tabs .tab:nth-child(2) .x');
+  assert.equal(await count('#tabs .tab'), 3);
+  await page.click('#tabs .tab:nth-child(2) .t', { button: 'middle' });
+  await wait(100);
+  assert.equal(await count('#tabs .tab'), 2);
+  await page.keyboard.press('Control+w');
+  await wait(100);
+  assert.equal(await count('#tabs .tab'), 1);
+  await page.keyboard.press('Control+l');
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'where');
+  await page.evaluate(() => { for (let i = 0; i < 15; i++) window.app.command('new', ''); const t = window.app.S.tabs;
+    t[0].asleep = true; t[0].url = 'https://a-very-long-name-for-a-site.example/x'; t[0].title = 'A very long title that cannot possibly fit in a tab'; window.app.show(); });
+  await wait(900);
+  assert.equal(await count('#tabs .tab'), 12);
+  await shot('twelve-tabs');
+
+  // Sizes.
+  for (const [w, h] of [[760, 520], [1024, 700], [1280, 860], [1920, 1080], [2560, 1440]]) {
+    await page.setViewportSize({ width: w, height: h });
+    await wait(1400);
+    await inWindow('#tabs, #tabs .tab, #tabs .ib, #bottom .bar, #planets .planet svg, #cloud');
+    const width = await page.evaluate(() => [document.getElementById('tabs').offsetWidth, document.querySelector('#tabs .tab').offsetWidth]);
+    assert.ok(width[0] > Math.min(w - 60, 900), `${w}: the rail uses the window, ${width}`);
+    await shot(`size-${w}`);
+    const clash = await page.evaluate(() => [...document.querySelectorAll('#tabs .tab')].filter((t) => {
+      const r = t.getBoundingClientRect(), kids = [...t.children].filter((e) => e.offsetWidth).map((e) => e.getBoundingClientRect());
+      return kids.some((k, i) => k.left < r.left - 1 || k.right > r.right + 1 || (i && k.left < kids[i - 1].right - 1));
+    }).length);
+    assert.equal(clash, 0, `${w}: nothing in a tab overlaps`);
+    await menu();
+    await inWindow('#panel');
+    await shot(`size-${w}-menu`);
+    assert.equal(await page.evaluate(() => { const p = document.getElementById('panel'); return p.scrollWidth <= p.clientWidth; }), true, 'the menu fits its width');
+    await page.keyboard.press('Escape');
+    await wait(100);
+    await page.evaluate(() => window.app.command('go', 'https://example.com/' + 'long/'.repeat(40)));
+    await wait(1800);
+    await inWindow('#top, #top .ib, #addr');
+    await menu();
+    await inWindow('#panel');
+    await shot(`size-${w}-page`);
+    await page.keyboard.press('Escape');
+    await page.evaluate(() => window.app.command('home', ''));
+  }
+  // One tab keeps its own width, also in a small window.
+  await page.evaluate(() => { while (window.app.S.tabs.length > 1) window.app.command('close', ''); });
+  await page.setViewportSize({ width: 760, height: 520 });
+  await wait(600);
+  assert.equal(await page.evaluate(() => document.querySelector('#tabs .tab').offsetWidth), 190);
+
+  assert.deepStrictEqual(errors, []);
+  console.log('all checks passed');
+  await browser.close();
+})().catch((e) => { console.error(e.stack || e); process.exit(1); });
