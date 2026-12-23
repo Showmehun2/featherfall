@@ -121,6 +121,13 @@ const keys = text => powershell(`Add-Type -AssemblyName System.Windows.Forms
 $null=(New-Object -ComObject WScript.Shell).AppActivate(${app.pid}); Start-Sleep -Milliseconds 500
 [System.Windows.Forms.SendKeys]::SendWait('${text}')`);
 
+// A real click in the middle of the screen, so that Windows gives that view the keyboard.
+const click = () => powershell(`Add-Type -AssemblyName System.Windows.Forms,System.Drawing
+Add-Type -Namespace ff -Name mouse -MemberDefinition '[DllImport("user32.dll")] public static extern void mouse_event(int f,int x,int y,int d,int e);'
+$b=[System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+[System.Windows.Forms.Cursor]::Position=New-Object System.Drawing.Point ([int]($b.Width/3)),([int]($b.Height*0.7))
+[ff.mouse]::mouse_event(2,0,0,0,0); [ff.mouse]::mouse_event(4,0,0,0,0)`);
+
 const downloadsDir = path.join(process.env.USERPROFILE || os.homedir(), 'Downloads');
 
 const results = [];
@@ -302,18 +309,25 @@ async function check(name, fn) {
   });
 
   await check('real key presses work from a page: Ctrl+T, Ctrl+W, Ctrl++ and Ctrl+0', async () => {
-    const p = await view('?dl');
-    await p.click('body');
+    // A page of its own, with nothing of WebView2's (find bar, download list) open over it.
+    await say('new');
+    await stateWhere('a new tab', s => current(s).host === '');
+    const p = await open(`${base}/plain?keys`, '?keys');
+    await sleep(2000);
+    keys('');
+    click();
+    await sleep(500);
+    screen('keys');
     const before = await p.evaluate(() => devicePixelRatio);
     keys('^{ADD}');
     await until('Ctrl++ to zoom', async () => (await p.evaluate(() => devicePixelRatio)) > before);
     keys('^0');
     await until('Ctrl+0', async () => (await p.evaluate(() => devicePixelRatio)) === before);
     keys('^t');
-    await stateWhere('Ctrl+T', s => s.tabs.length === 2);
+    await stateWhere('Ctrl+T', s => s.tabs.length === 3);
     await sleep(1000);
     keys('^w');
-    await stateWhere('Ctrl+W', s => s.tabs.length === 1);
+    await stateWhere('Ctrl+W', s => s.tabs.length === 2);
   });
   await oneTab();
 
