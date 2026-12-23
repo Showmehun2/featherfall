@@ -320,9 +320,19 @@ async function check(name, fn) {
     click();
     await sleep(500);
     screen('keys');
+    // What reaches the page itself: a letter should, the browser's own keys should not.
+    await p.evaluate(() => { window.typed = []; addEventListener('keydown', e => typed.push((e.ctrlKey ? 'Ctrl+' : '') + e.key)); });
+    powershell(`Add-Type -Namespace ff -Name plain -MemberDefinition '[DllImport("user32.dll")] public static extern void keybd_event(byte k,byte s,int f,int e);'
+[ff.plain]::keybd_event(0x41,0,0,0); Start-Sleep -Milliseconds 100; [ff.plain]::keybd_event(0x41,0,2,0)`);
+    await sleep(1000);
+    note(`  page saw after a letter: ${await p.evaluate(() => typed.join(' '))}`);
+    note(`  window in front: ${powershell(`Add-Type -Namespace ff -Name front -MemberDefinition '[DllImport("user32.dll")] public static extern System.IntPtr GetForegroundWindow();'
+$h=[ff.front]::GetForegroundWindow(); (Get-Process | Where-Object MainWindowHandle -eq $h).ProcessName`)}`);
     const ratio = () => p.evaluate(() => devicePixelRatio);
     const before = await ratio();
     ctrl(0x54);
+    await sleep(1500);
+    note(`  page saw after Ctrl+T: ${await p.evaluate(() => typed.join(' '))}`);
     await stateWhere('Ctrl+T', s => s.tabs.length === 3);
     await sleep(1000);
     ctrl(0x57);
