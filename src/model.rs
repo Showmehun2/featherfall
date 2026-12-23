@@ -1,5 +1,7 @@
 //! What the browser remembers, and the rules that need no window.
 
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Serialize};
 
 /// Places for shortcuts on the home sky. The last one is the Add button's until it is needed.
@@ -19,7 +21,18 @@ pub struct Settings {
     pub clean_links: bool,
     /// Seconds out of sight before a tab sleeps; 0 is never.
     pub sleep_after: u64,
-    pub round: bool,
+    /// Roundness of the corners, in pixels.
+    pub corners: u32,
+    /// Size of the planets, in percent.
+    pub planet_size: u32,
+    /// The highlight colour as `#rrggbb`; empty for the theme's own.
+    pub accent: String,
+    /// Sky and bar colour of the theme "own".
+    pub own_sky: String,
+    pub own_bar: String,
+    pub stars: bool,
+    pub shooting_star: bool,
+    pub clock: bool,
     pub motion: bool,
     pub save_memory: bool,
     pub restore_tabs: bool,
@@ -40,7 +53,14 @@ impl Default for Settings {
             do_not_track: true,
             clean_links: true,
             sleep_after: 30,
-            round: true,
+            corners: 32,
+            planet_size: 100,
+            accent: String::new(),
+            own_sky: "#0d1130".into(),
+            own_bar: "#20265a".into(),
+            stars: true,
+            shooting_star: true,
+            clock: false,
             motion: true,
             save_memory: true,
             restore_tabs: false,
@@ -52,7 +72,23 @@ impl Default for Settings {
     }
 }
 
-pub const THEMES: [&str; 6] = ["night", "aurora", "sea", "sunset", "fireflies", "blossom"];
+pub const THEMES: [&str; 7] = [
+    "night",
+    "aurora",
+    "sea",
+    "sunset",
+    "fireflies",
+    "blossom",
+    "own",
+];
+pub const CORNERS: std::ops::RangeInclusive<u32> = 0..=32;
+pub const PLANET_SIZE: std::ops::RangeInclusive<u32> = 70..=130;
+/// Longest name a shortcut can be given, in characters.
+const NAME: usize = 24;
+
+fn is_colour(text: &str) -> bool {
+    text.len() == 7 && text.starts_with('#') && text[1..].bytes().all(|b| b.is_ascii_hexdigit())
+}
 pub const ENGINES: [(&str, &str); 5] = [
     ("duckduckgo", "https://duckduckgo.com/?q="),
     ("brave", "https://search.brave.com/search?q="),
@@ -70,7 +106,37 @@ impl Settings {
             "block_permissions" => &mut self.block_permissions,
             "do_not_track" => &mut self.do_not_track,
             "clean_links" => &mut self.clean_links,
-            "round" => &mut self.round,
+            "stars" => &mut self.stars,
+            "shooting_star" => &mut self.shooting_star,
+            "clock" => &mut self.clock,
+            "corners" | "planet_size" => {
+                let (field, range) = if name == "corners" {
+                    (&mut self.corners, CORNERS)
+                } else {
+                    (&mut self.planet_size, PLANET_SIZE)
+                };
+                if let Ok(number) = value.parse::<u32>() {
+                    *field = number.clamp(*range.start(), *range.end());
+                }
+                return;
+            }
+            "accent" => {
+                if value.is_empty() || is_colour(value) {
+                    self.accent = value.into();
+                }
+                return;
+            }
+            "own_sky" | "own_bar" => {
+                if is_colour(value) {
+                    let field = if name == "own_sky" {
+                        &mut self.own_sky
+                    } else {
+                        &mut self.own_bar
+                    };
+                    *field = value.into();
+                }
+                return;
+            }
             "motion" => &mut self.motion,
             "save_memory" => &mut self.save_memory,
             "restore_tabs" => &mut self.restore_tabs,
@@ -242,6 +308,8 @@ pub struct Saved {
     pub settings: Settings,
     /// Addresses of the shortcuts, in the order of their places.
     pub shortcuts: Vec<String>,
+    /// Names the person gave to shortcuts, by address.
+    pub names: BTreeMap<String, String>,
     /// Open pages, kept only when the person asked for that.
     pub tabs: Vec<String>,
 }
@@ -259,6 +327,7 @@ impl Default for Saved {
             ]
             .map(String::from)
             .to_vec(),
+            names: BTreeMap::new(),
             tabs: Vec::new(),
         }
     }
@@ -306,6 +375,42 @@ impl Saved {
 
     pub fn remove_shortcut(&mut self, site: &str) {
         self.shortcuts.retain(|s| s != site);
+        self.names.remove(site);
+    }
+
+    /// Puts a shortcut at another place, the others closing up.
+    pub fn move_shortcut(&mut self, site: &str, to: usize) {
+        if let Some(from) = self.shortcuts.iter().position(|s| s == site) {
+            let site = self.shortcuts.remove(from);
+            self.shortcuts.insert(to.min(self.shortcuts.len()), site);
+        }
+    }
+
+    /// Gives a shortcut a name; an empty one brings back the usual name.
+    pub fn rename_shortcut(&mut self, site: &str, name: &str) {
+        if !self.shortcuts.iter().any(|s| s == site) {
+            return;
+        }
+        let name: String = name.trim().chars().take(NAME).collect();
+        if name.is_empty() {
+            self.names.remove(site);
+        } else {
+            self.names.insert(site.into(), name);
+        }
+    }
+
+    /// The window's "move" (`site place`) and "rename" (`site name`) messages.
+    pub fn arrange(&mut self, command: &str, arg: &str) {
+        let (site, rest) = arg.split_once(' ').unwrap_or((arg, ""));
+        match command {
+            "move" => {
+                if let Ok(place) = rest.parse() {
+                    self.move_shortcut(site, place);
+                }
+            }
+            "rename" => self.rename_shortcut(site, rest),
+            _ => {}
+        }
     }
 }
 
@@ -481,5 +586,36 @@ mod tests {
         let huge = "a?utm_x=1&".repeat(100_000);
         let _ = clean_link(&format!("https://{huge}"));
         let _ = to_url(&huge, "bing");
+    }
+
+    #[test]
+    fn looks_stay_within_bounds() {
+        let mut s = Settings::default();
+        s.set("corners", "900");
+        s.set("planet_size", "1");
+        s.set("accent", "red;}");
+        s.set("own_sky", "#12abEF");
+        s.set("own_bar", "");
+        assert_eq!((s.corners, s.planet_size), (32, 70));
+        assert_eq!((s.accent.as_str(), s.own_sky.as_str()), ("", "#12abEF"));
+        assert_eq!(s.own_bar, "#20265a");
+        s.set("theme", "own");
+        assert_eq!(s.theme, "own");
+    }
+
+    #[test]
+    fn shortcuts_move_and_take_names() {
+        let mut saved = Saved::default();
+        saved.arrange("move", "roblox.com 0");
+        saved.arrange("move", "youtube.com 99");
+        assert_eq!(saved.shortcuts[0], "roblox.com");
+        assert_eq!(saved.shortcuts.last().unwrap(), "youtube.com");
+        saved.arrange("rename", "roblox.com  My games ");
+        assert_eq!(saved.names["roblox.com"], "My games");
+        saved.arrange("rename", "nowhere.org x");
+        saved.arrange("move", "roblox.com x");
+        assert_eq!(saved.names.len(), 1);
+        saved.remove_shortcut("roblox.com");
+        assert!(saved.names.is_empty());
     }
 }

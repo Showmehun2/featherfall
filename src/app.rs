@@ -317,7 +317,10 @@ impl App {
             let (id, private) = (self.tabs[i].id, self.tabs[i].private);
             self.tabs[i].view = Some(self.page_view(id, private, None)?);
         }
-        let star = star && self.tabs[i].url.is_empty() && self.saved.settings.motion;
+        let star = star
+            && self.tabs[i].url.is_empty()
+            && self.saved.settings.motion
+            && self.saved.settings.shooting_star;
         let tab = &mut self.tabs[i];
         if let Some(view) = &tab.view {
             win::wake(view);
@@ -559,6 +562,7 @@ impl App {
             "blocked": tab.blocked,
             "memory": self.memory,
             "shortcuts": self.saved.shortcuts,
+            "names": self.saved.names,
             "settings": self.saved.settings,
             "panel": (!self.panel.is_empty()).then_some(&self.panel),
             "extensions": extensions,
@@ -838,6 +842,10 @@ impl App {
                         }
                     });
                 }
+            }
+            "move" | "rename" => {
+                self.saved.arrange(command, arg);
+                self.save();
             }
             "remove" => {
                 self.saved.remove_shortcut(arg);
