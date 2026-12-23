@@ -15,7 +15,7 @@ function fakeApp() {
       do_not_track: true, clean_links: true, sleep_after: 30, round: true, motion: true, save_memory: true,
       restore_tabs: false, clear_on_close: false, extensions: false, proxy_on: false, proxy: '' },
     shortcuts: ['youtube.com', 'tiktok.com', 'instagram.com', 'roblox.com', 'wikipedia.org'],
-    tabs: [], current: 0, next: 1, panel: '', icons: {}, memory: 212, sent: [], extensions: ['A <b>bad</b> name'],
+    tabs: [], marks: [], seen: [], query: '', current: 0, next: 1, panel: '', icons: {}, memory: 212, sent: [], extensions: ['A <b>bad</b> name'],
   };
   const tab = () => S.tabs.find((t) => t.id === S.current);
   const newTab = (priv) => {
@@ -30,10 +30,14 @@ function fakeApp() {
       page: !!t.url && !t.reveal,
       tabs: S.tabs.map((x) => ({ id: x.id, title: x.title, host: x.url.replace(/^.*?:\/\//, '').split(/[/?#]/)[0],
         asleep: x.asleep, muted: x.muted, sound: x.sound, private: x.private, current: x.id === S.current })),
+      bookmarked: S.marks.some((m) => m.url === t.url),
       icons: S.icons, siteOff: !!S.siteOff, url: t.url, blocked: t.url ? 7 : 0, memory: S.memory, shortcuts: S.shortcuts, settings: S.settings,
       panel: S.panel || null, downloads: S.panel === 'downloads' ? S.downloads || [] : [], extensions: S.panel === 'extensions' ? S.extensions : [],
     })));
   };
+  const has = (e, q) => (e.url + ' ' + e.title).toLowerCase().includes(q.toLowerCase());
+  const found = () => { if (S.panel === 'history' || S.panel === 'bookmarks')
+    window.ff.found(S.panel, (S.panel === 'history' ? S.seen : S.marks).filter((e) => has(e, S.query)), {}); };
   const command = (cmd, arg) => {
     S.sent.push([cmd, arg]);
     let t = tab();
@@ -41,7 +45,14 @@ function fakeApp() {
       const star = !t.url && S.settings.motion;
       t.url = t.last = /^https?:/.test(arg) ? arg : arg.includes('.') ? 'https://' + arg : 'https://duckduckgo.com/?q=' + encodeURIComponent(arg);
       if (star) { t.reveal = 1; setTimeout(() => { t.reveal = 0; show(); }, 1500); }
-    } else if (cmd === 'new') newTab(t.private);
+      if (!t.private) S.seen = [{ url: t.url, title: '' }, ...S.seen.filter((e) => e.url !== t.url)];
+    } else if (cmd === 'bookmark') { if (t.url) S.marks = S.marks.some((m) => m.url === t.url) ? S.marks.filter((m) => m.url !== t.url) : [{ url: t.url, title: '<b>marked</b>' }, ...S.marks]; }
+    else if (cmd === 'history') { S.panel = S.panel === 'history' ? '' : 'history'; }
+    else if (cmd === 'find') { S.query = arg; found(); }
+    else if (cmd === 'forget') { if (S.panel === 'history') S.seen = S.seen.filter((e) => e.url !== arg); else S.marks = S.marks.filter((e) => e.url !== arg); found(); }
+    else if (cmd === 'clearhistory') { S.seen = []; found(); }
+    else if (cmd === 'suggest') window.ff.suggest(arg, arg ? [...S.marks, ...S.seen.filter((e) => !S.marks.some((m) => m.url === e.url))].filter((e) => has(e, arg)).slice(0, 6) : [], {});
+    else if (cmd === 'new') newTab(t.private);
     else if (cmd === 'private') { S.panel = ''; newTab(true); }
     else if (cmd === 'pick') { S.current = +arg; tab().asleep = false; }
     else if (cmd === 'close') {
@@ -279,6 +290,54 @@ function fakeApp() {
   await wait(200);
   assert.equal(await count('#comet'), 0);
   assert.equal(await visible('#top'), true);
+  await page.evaluate(() => { window.app.command('home', ''); window.app.command('set:motion', 'true'); });
+
+  // Bookmarks, history and suggestions.
+  await page.evaluate(() => { window.app.command('set:motion', 'false'); window.app.command('go', 'https://keep.example/page'); });
+  await wait(200);
+  await press('#star');
+  assert.equal(await page.textContent('#star'), '★');
+  await page.keyboard.press('Control+d');
+  await wait(100);
+  assert.equal(await page.textContent('#star'), '☆');
+  await press('#star');
+  await press('#addr');
+  await page.keyboard.type('keep');
+  await wait(200);
+  assert.equal(await count('#suggest button'), 1);
+  assert.equal(await page.textContent('#suggest .t'), '<b>marked</b>', 'titles are text, not HTML');
+  await inWindow('#suggest');
+  await shot('suggest');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await wait(200);
+  assert.deepStrictEqual(await last(), ['go', 'https://keep.example/page']);
+  assert.equal(await visible('#suggest'), false);
+  await menu();
+  await press('#panel [data-do="panel:bookmarks"]');
+  await wait(200);
+  assert.equal(await count('#panel .entry'), 1);
+  await shot('bookmarks');
+  await press('#panel .entry .x');
+  await wait(100);
+  assert.equal(await count('#panel .entry'), 0);
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Control+h');
+  await wait(400);
+  assert.ok(await count('#panel .entry') > 0);
+  await page.fill('#find', 'keep.example');
+  await wait(200);
+  assert.equal(await count('#panel .entry'), 1);
+  await shot('history');
+  await press('#panel .entry .go');
+  await wait(200);
+  assert.deepStrictEqual(await last(), ['go', 'https://keep.example/page']);
+  await page.keyboard.press('Control+h');
+  await wait(400);
+  await press('#panel [data-do="clearhistory"]');
+  await wait(100);
+  assert.equal(await count('#panel .entry'), 0);
+  await page.keyboard.press('Escape');
   await page.evaluate(() => { window.app.command('home', ''); window.app.command('set:motion', 'true'); });
 
   // Tabs: new, private, pick by icon, close by cross, middle button and keys, up to twelve.

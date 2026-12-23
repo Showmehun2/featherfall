@@ -48,6 +48,8 @@ pub fn key(code: u32, ctrl: bool, shift: bool, alt: bool) -> Option<&'static str
             (b'P', true) => "private",
             (b'R', false) => "reload",
             (b'M', false) => "mute",
+            (b'D', false) => "bookmark",
+            (b'H', false) => "history",
             _ => return None,
         },
     })

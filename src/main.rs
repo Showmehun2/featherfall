@@ -8,6 +8,7 @@ mod blocker;
 mod downloads;
 mod extras;
 mod icons;
+mod library;
 mod model;
 mod privacy;
 

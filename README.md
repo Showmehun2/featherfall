@@ -61,6 +61,8 @@ If yours does not,
 | Ctrl+T | New tab |
 | Ctrl+W | Close tab |
 | Ctrl+L | Type an address |
+| Ctrl+D | Bookmark the page |
+| Ctrl+H | History |
 | Ctrl+Shift+P | New private tab |
 | Ctrl+Shift+T | Bring back a closed tab (never a private one) |
 | Ctrl+Tab, Ctrl+Shift+Tab | Next or previous tab |
@@ -75,7 +77,7 @@ If yours does not,
 ## Where your data lives
 
 Everything is in `%LOCALAPPDATA%\Featherfall` on your own PC: settings and shortcuts
-(`saved.json`), your background picture, the downloaded filter lists (`lists`), extensions you
+(`saved.json`), bookmarks and history (`library.json`; private tabs are never written there), your background picture, the downloaded filter lists (`lists`), extensions you
 put there (`extensions`) and what websites store, such as cookies and cache. Close the browser
 and delete the folder to start over. Downloads go where Windows keeps your downloads.
 

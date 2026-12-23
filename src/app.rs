@@ -18,6 +18,7 @@ use crate::blocker;
 use crate::downloads::{self, webview};
 use crate::extras::{self, Closed, Sites};
 use crate::icons::{self, Icons};
+use crate::library::Library;
 use crate::model::{Saved, TABS, clean_link, is_web, proxy_argument, to_url};
 use crate::privacy;
 use crate::win::{self, Rules};
@@ -104,6 +105,11 @@ struct App {
     closed: Closed,
     /// Full screen asked for with F11; `full` is a page's own.
     wide: bool,
+    library: Library,
+    /// What is searched for in the open list of bookmarks or history.
+    query: String,
+    /// Room the address suggestions take from the top of a page.
+    drop: f64,
 }
 
 fn rect(x: f64, y: f64, width: f64, height: f64) -> Rect {
@@ -283,6 +289,7 @@ impl App {
         if self.saved.settings.clean_links {
             url = clean_link(&url).unwrap_or(url);
         }
+        self.drop = 0.0;
         let i = self.current();
         if self.tabs[i].view.is_none() {
             let (id, private) = (self.tabs[i].id, self.tabs[i].private);
@@ -313,6 +320,7 @@ impl App {
             self.tabs[old].reveal = None;
         }
         self.current = id;
+        self.drop = 0.0;
         self.tabs[at].seen = Instant::now();
         self.tabs[at].asleep = false;
         if self.tabs[at].view.is_none() && !self.tabs[at].url.is_empty() {
@@ -384,7 +392,8 @@ impl App {
                     rect(0.0, 0.0, area.width, area.height)
                 } else {
                     let panel = if self.panel.is_empty() { 0.0 } else { PANEL };
-                    rect(0.0, TOP, area.width - panel, area.height - TOP)
+                    let top = TOP + self.drop;
+                    rect(0.0, top, area.width - panel, area.height - top)
                 };
                 view.set_bounds(bounds)?;
             }
@@ -439,6 +448,7 @@ impl App {
             "page": !tab.url.is_empty() && tab.reveal.is_none(),
             "tabs": tabs,
             "url": tab.url,
+            "bookmarked": self.library.is_bookmarked(&tab.url),
             "blocked": tab.blocked,
             "memory": self.memory,
             "shortcuts": self.saved.shortcuts,
@@ -447,6 +457,52 @@ impl App {
             "extensions": extensions,
         });
         self.ui.evaluate_script(&format!("ff.apply({state})"))
+    }
+
+    /// Entries for the page, with the icons the browser already has for them.
+    fn entries(
+        &self,
+        entries: &[&crate::library::Entry],
+    ) -> (serde_json::Value, serde_json::Value) {
+        let icons: serde_json::Map<String, serde_json::Value> = entries
+            .iter()
+            .map(|e| host(&e.url))
+            .filter_map(|name| Some((name.to_string(), json!(self.icons.get(icon_key(name))?))))
+            .collect();
+        (json!(entries), icons.into())
+    }
+
+    /// Fills the open list of bookmarks or history.
+    fn send_found(&self) -> wry::Result<()> {
+        let found = match self.panel.as_str() {
+            "bookmarks" => self.library.bookmarks(&self.query, 200),
+            "history" => self.library.history(&self.query, 100),
+            _ => return Ok(()),
+        };
+        let (list, icons) = self.entries(&found);
+        let kind = json!(self.panel);
+        self.ui
+            .evaluate_script(&format!("ff.found({kind},{list},{icons})"))
+    }
+
+    fn send_suggestions(&mut self, typed: &str) -> wry::Result<()> {
+        let found = self.library.suggest(typed, 6);
+        let count = found.len();
+        let (list, icons) = self.entries(&found);
+        let typed = json!(typed);
+        self.ui
+            .evaluate_script(&format!("ff.suggest({typed},{list},{icons})"))?;
+        // The list hangs below the address bar, where the page view would cover it.
+        let drop = if count == 0 {
+            0.0
+        } else {
+            count as f64 * 40.0 + 8.0
+        };
+        if drop != self.drop {
+            self.drop = drop;
+            self.layout()?;
+        }
+        Ok(())
     }
 
     fn send_background(&self) -> wry::Result<()> {
@@ -614,7 +670,43 @@ impl App {
                 self.saved.remove_shortcut(arg);
                 self.save();
             }
+            "bookmark" => {
+                let tab = &self.tabs[i];
+                if !tab.url.is_empty() {
+                    self.library.toggle_bookmark(&tab.url, &tab.title);
+                    self.library.flush();
+                    self.send_found()?;
+                }
+            }
+            "history" => {
+                let next = if self.panel == "history" {
+                    ""
+                } else {
+                    "history"
+                };
+                return self.command("panel", next);
+            }
+            "find" => {
+                self.query = arg.chars().take(200).collect();
+                self.send_found()?;
+            }
+            "forget" => {
+                if self.panel == "bookmarks" {
+                    self.library.remove_bookmark(arg);
+                } else {
+                    self.library.forget(arg);
+                }
+                self.library.flush();
+                self.send_found()?;
+            }
+            "clearhistory" => {
+                self.library.clear_history();
+                self.library.flush();
+                self.send_found()?;
+            }
+            "suggest" => self.send_suggestions(arg)?,
             "panel" => {
+                self.query.clear();
                 self.panel = arg.to_string();
                 self.layout()?;
                 if !arg.is_empty() {
@@ -640,6 +732,8 @@ impl App {
                 self.icons.clear();
                 self.sites.forget_zoom();
                 self.closed.clear();
+                self.library.clear_history();
+                self.library.flush();
                 if let Err(e) = win::clear(&self.ui, || {}) {
                     eprintln!("featherfall: {e}");
                 }
@@ -697,10 +791,18 @@ impl App {
                     }
                 }
             }
-            Told::Key(command) => return self.command(command, ""),
+            Told::Key(command) => {
+                if self.command(command, "")? {
+                    return Ok(true);
+                }
+            }
             Told::Title(id, title) => {
                 if let Some(i) = self.index(id) {
-                    self.tabs[i].title = title;
+                    let tab = &mut self.tabs[i];
+                    tab.title = title;
+                    if !tab.private && !tab.url.is_empty() {
+                        self.library.retitle(&tab.url, &tab.title);
+                    }
                 }
             }
             Told::Address(id, url) => {
@@ -709,6 +811,9 @@ impl App {
                     && !self.tabs[i].url.is_empty()
                     && is_web(&url)
                 {
+                    if !self.tabs[i].private {
+                        self.library.visit(&url);
+                    }
                     let moved = icon_key(&self.tabs[i].url) != icon_key(&url);
                     self.tabs[i].url.clone_from(&url);
                     self.tabs[i].last = url;
@@ -822,6 +927,9 @@ impl App {
                 }
             }
         }
+        if count.is_multiple_of(5) {
+            self.library.flush();
+        }
         if count.is_multiple_of(3) {
             self.memory = win::memory(&self.ui) / (1024 * 1024);
         }
@@ -909,7 +1017,15 @@ fn start(events: &EventLoop<Told>) -> Result<App, Box<dyn std::error::Error>> {
         sites: Sites::default(),
         closed: Closed::default(),
         wide: false,
+        library: Library::default(),
+        query: String::new(),
+        drop: 0.0,
     };
+    app.library = Library::load(app.folder.join("library.json"));
+    if app.saved.settings.clear_on_close {
+        app.library.clear_history();
+        app.library.flush();
+    }
     app.icons = Icons::load(app.folder.join("icons.json"));
     app.sites = Sites::load(app.folder.join("sites.json"));
     app.apply_rules();
@@ -972,6 +1088,7 @@ pub fn run() {
         if close && closing.is_none() {
             app.save();
             if app.saved.settings.clear_on_close {
+                app.library.clear_history();
                 app.icons.clear();
                 app.sites.forget_zoom();
                 // Wait for the data to be gone before ending.
@@ -985,6 +1102,7 @@ pub fn run() {
                     close = false;
                 }
             }
+            app.library.flush();
         } else if closing.is_some_and(|at| !close && Instant::now() >= at) {
             close = true;
         }
