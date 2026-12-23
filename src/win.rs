@@ -12,8 +12,9 @@ use webview2_com::{
     AcceleratorKeyPressedEventHandler, ClearBrowsingDataCompletedHandler,
     ContainsFullScreenElementChangedEventHandler, DOMContentLoadedEventHandler,
     ExecuteScriptCompletedHandler, FaviconChangedEventHandler, GetFaviconCompletedHandler,
-    HistoryChangedEventHandler, PermissionRequestedEventHandler, SourceChangedEventHandler,
-    TrySuspendCompletedHandler, WebResourceRequestedEventHandler, take_pwstr,
+    HistoryChangedEventHandler, PermissionRequestedEventHandler, ProcessFailedEventHandler,
+    SourceChangedEventHandler, TrySuspendCompletedHandler, WebResourceRequestedEventHandler,
+    take_pwstr,
 };
 use windows::Win32::Foundation::CloseHandle;
 use windows::Win32::System::Com::IStream;
@@ -22,6 +23,10 @@ use windows::Win32::System::ProcessStatus::{
 };
 use windows::Win32::System::Threading::{OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION};
 use windows::Win32::UI::Input::KeyboardAndMouse::{GetKeyState, VK_CONTROL, VK_MENU, VK_SHIFT};
+use windows::Win32::UI::WindowsAndMessaging::{
+    IDYES, MB_ICONERROR, MB_ICONWARNING, MB_OK, MB_YESNO, MESSAGEBOX_RESULT, MESSAGEBOX_STYLE,
+    MessageBoxW,
+};
 use windows_core::{HSTRING, Interface, PWSTR, w};
 use wry::{WebView, WebViewExtWindows};
 
@@ -30,6 +35,7 @@ use crate::blocker;
 use crate::downloads;
 use crate::extras;
 use crate::icons;
+use crate::recover::Failed;
 
 /// What every page view goes by. Changed by the settings while pages are open.
 #[derive(Default)]
@@ -429,4 +435,42 @@ pub fn no_zoom(view: &WebView) {
             let _ = settings.SetIsStatusBarEnabled(false);
         }
     }
+}
+
+/// Tells the window when the process behind a view ends.
+pub fn watch(view: &WebView, id: usize, proxy: EventLoopProxy<Told>) -> windows_core::Result<()> {
+    let mut token = 0;
+    unsafe {
+        view.webview().add_ProcessFailed(
+            &ProcessFailedEventHandler::create(Box::new(move |_, args| {
+                let Some(args) = args else {
+                    return Ok(());
+                };
+                let mut kind = COREWEBVIEW2_PROCESS_FAILED_KIND_UNKNOWN_PROCESS_EXITED;
+                args.ProcessFailedKind(&mut kind)?;
+                // WebView2 gets over the other kinds by itself.
+                let what = match kind {
+                    COREWEBVIEW2_PROCESS_FAILED_KIND_BROWSER_PROCESS_EXITED => Failed::Engine,
+                    COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_EXITED => Failed::Page,
+                    _ => return Ok(()),
+                };
+                let _ = proxy.send_event(Told::Failed(id, what));
+                Ok(())
+            })),
+            &mut token,
+        )
+    }
+}
+
+fn message(text: &str, style: MESSAGEBOX_STYLE) -> MESSAGEBOX_RESULT {
+    unsafe { MessageBoxW(None, &HSTRING::from(text), w!("Featherfall"), style) }
+}
+
+pub fn tell(text: &str) {
+    message(text, MB_OK | MB_ICONERROR);
+}
+
+/// A yes or no question.
+pub fn ask(text: &str) -> bool {
+    message(text, MB_YESNO | MB_ICONWARNING) == IDYES
 }

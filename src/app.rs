@@ -21,6 +21,7 @@ use crate::icons::{self, Icons};
 use crate::library::Library;
 use crate::model::{Saved, TABS, clean_link, is_web, proxy_argument, to_url};
 use crate::privacy;
+use crate::recover::{self, Failed, Restart, Restarts};
 use crate::win::{self, Rules};
 use crate::win_extras;
 
@@ -57,6 +58,8 @@ pub enum Told {
     Zoomed(usize, f64),
     /// Whether a tab makes sound.
     Sound(usize, bool),
+    /// A view's process ended; 0 is the browser's own page.
+    Failed(usize, Failed),
 }
 
 struct Tab {
@@ -110,6 +113,7 @@ struct App {
     query: String,
     /// Room the address suggestions take from the top of a page.
     drop: f64,
+    restarts: Restarts,
 }
 
 fn rect(x: f64, y: f64, width: f64, height: f64) -> Rect {
@@ -249,6 +253,9 @@ impl App {
         }
         if self.index(id).is_some_and(|i| self.tabs[i].muted) {
             win_extras::mute(&view, true);
+        }
+        if let Err(e) = win::watch(&view, id, self.proxy.clone()) {
+            eprintln!("featherfall: {e}");
         }
         Ok(view)
     }
@@ -524,10 +531,61 @@ impl App {
         };
         let _ = std::fs::create_dir_all(&self.folder);
         if let Ok(text) = serde_json::to_string_pretty(&self.saved)
-            && let Err(e) = std::fs::write(self.folder.join("saved.json"), text)
+            && let Err(e) = recover::save(&self.folder.join("saved.json"), &text)
         {
             eprintln!("featherfall: {e}");
         }
+    }
+
+    /// Carries on after a process ended.
+    fn failed(&mut self, id: usize, what: Failed) -> wry::Result<()> {
+        match what {
+            Failed::Engine => {
+                match self.restarts.ask(Instant::now()) {
+                    Restart::Yes => {}
+                    Restart::Already => return Ok(()),
+                    Restart::GiveUp => {
+                        win::tell("The web engine keeps stopping. Please start Featherfall again.");
+                        self.save();
+                        std::process::exit(1);
+                    }
+                }
+                // The page views go first, so the new browser's page lies below the new ones.
+                // Views kept only to finish a download died with the engine too.
+                self.kept.clear();
+                for tab in &mut self.tabs {
+                    tab.view = None;
+                    tab.asleep = false;
+                }
+                self.ready = false;
+                self.ui = ui_view(
+                    &mut self.context,
+                    &self.window,
+                    &self.switches,
+                    self.extensions,
+                    &self.proxy,
+                )?;
+                self.pick(self.current)?;
+            }
+            Failed::Page if id == 0 => {
+                self.ready = false;
+                self.ui.load_html(UI)?;
+            }
+            Failed::Page => {
+                let Some(i) = self.index(id) else {
+                    return Ok(());
+                };
+                let tab = &mut self.tabs[i];
+                if tab.id != self.current || tab.url.is_empty() {
+                    // Not looked at: it loads again when picked.
+                    tab.view = None;
+                    tab.asleep = false;
+                } else if let Some(view) = &tab.view {
+                    view.load_html(&recover::crash_page(&tab.url))?;
+                }
+            }
+        }
+        Ok(())
     }
 
     fn apply_rules(&self) {
@@ -888,6 +946,7 @@ impl App {
                     self.downloads.add(tab, private, progress, handle);
                 }
             }
+            Told::Failed(id, what) => self.failed(id, what)?,
         }
         self.show()?;
         Ok(false)
@@ -937,13 +996,40 @@ impl App {
     }
 }
 
+/// The browser's own page. Made before any page view, so each of those lies on top of it.
+fn ui_view(
+    context: &mut WebContext,
+    window: &Window,
+    switches: &str,
+    extensions: bool,
+    proxy: &EventLoopProxy<Told>,
+) -> wry::Result<WebView> {
+    let messages = proxy.clone();
+    let area = size(window);
+    let ui = WebViewBuilder::new_with_web_context(context)
+        .with_bounds(rect(0.0, 0.0, area.width, area.height))
+        .with_additional_browser_args(switches.to_string())
+        .with_browser_extensions_enabled(extensions)
+        .with_background_color((13, 17, 48, 255))
+        .with_html(UI)
+        // The browser's own page goes nowhere else.
+        .with_navigation_handler(|url| url.starts_with("data:") || url.starts_with("about:"))
+        .with_new_window_req_handler(|_, _| NewWindowResponse::Deny)
+        .with_ipc_handler(move |request| {
+            let _ = messages.send_event(Told::Ui(request.into_body()));
+        })
+        .build_as_child(window)?;
+    win::no_zoom(&ui);
+    win_extras::no_engine_keys(&ui);
+    win::shortcuts(&ui, proxy.clone())?;
+    win::watch(&ui, 0, proxy.clone())?;
+    Ok(ui)
+}
+
 fn start(events: &EventLoop<Told>) -> Result<App, Box<dyn std::error::Error>> {
     let local = std::env::var_os("LOCALAPPDATA").ok_or("LOCALAPPDATA is not set")?;
     let folder = PathBuf::from(local).join("Featherfall");
-    let saved: Saved = std::fs::read_to_string(folder.join("saved.json"))
-        .ok()
-        .and_then(|text| serde_json::from_str(&text).ok())
-        .unwrap_or_default();
+    let saved: Saved = recover::load(&folder.join("saved.json")).unwrap_or_default();
     if saved.settings.clear_on_close {
         // Also here, in case the last run ended without closing properly.
         let _ = std::fs::remove_dir_all(folder.join("web"));
@@ -962,25 +1048,7 @@ fn start(events: &EventLoop<Told>) -> Result<App, Box<dyn std::error::Error>> {
     let mut context = WebContext::new(Some(folder.join("web")));
     let switches = switches(&saved);
     let extensions = saved.settings.extensions;
-    let messages = proxy.clone();
-    let area = size(&window);
-    // Made first, so every page view lies on top of it.
-    let ui = WebViewBuilder::new_with_web_context(&mut context)
-        .with_bounds(rect(0.0, 0.0, area.width, area.height))
-        .with_additional_browser_args(switches.clone())
-        .with_browser_extensions_enabled(extensions)
-        .with_background_color((13, 17, 48, 255))
-        .with_html(UI)
-        // The browser's own page goes nowhere else.
-        .with_navigation_handler(|url| url.starts_with("data:") || url.starts_with("about:"))
-        .with_new_window_req_handler(|_, _| NewWindowResponse::Deny)
-        .with_ipc_handler(move |request| {
-            let _ = messages.send_event(Told::Ui(request.into_body()));
-        })
-        .build_as_child(&window)?;
-    win::no_zoom(&ui);
-    win_extras::no_engine_keys(&ui);
-    win::shortcuts(&ui, proxy.clone())?;
+    let ui = ui_view(&mut context, &window, &switches, extensions, &proxy)?;
 
     let lists = folder.join("lists");
     let engines = proxy.clone();
@@ -1020,6 +1088,7 @@ fn start(events: &EventLoop<Told>) -> Result<App, Box<dyn std::error::Error>> {
         library: Library::default(),
         query: String::new(),
         drop: 0.0,
+        restarts: Restarts::default(),
     };
     app.library = Library::load(app.folder.join("library.json"));
     if app.saved.settings.clear_on_close {
@@ -1046,12 +1115,21 @@ fn start(events: &EventLoop<Told>) -> Result<App, Box<dyn std::error::Error>> {
 }
 
 pub fn run() {
+    // Without the runtime there is no page to say so on.
+    if wry::webview_version().map_or(true, |v| v.is_empty()) {
+        if win::ask(&recover::start_message(true, "")) {
+            let _ = std::process::Command::new("explorer")
+                .arg(recover::RUNTIME_PAGE)
+                .spawn();
+        }
+        std::process::exit(1);
+    }
     let events: EventLoop<Told> = EventLoopBuilder::with_user_event().build();
     let mut app = match start(&events) {
         Ok(app) => app,
         Err(e) => {
-            // There is no console: without WebView2 the program can only end.
-            eprintln!("featherfall: {e}");
+            // There is no console to print to.
+            win::tell(&recover::start_message(false, &e.to_string()));
             std::process::exit(1);
         }
     };

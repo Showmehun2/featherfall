@@ -12,6 +12,7 @@ mod import;
 mod library;
 mod model;
 mod privacy;
+mod recover;
 
 #[cfg(windows)]
 mod app;
