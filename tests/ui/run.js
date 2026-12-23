@@ -13,7 +13,9 @@ function fakeApp() {
   const S = {
     settings: { theme: 'night', search: 'duckduckgo', blocker: true, cookie_popups: true, block_permissions: true,
       do_not_track: true, clean_links: true, sleep_after: 30, round: true, motion: true, save_memory: true,
-      restore_tabs: false, clear_on_close: false, extensions: false, proxy_on: false, proxy: '' },
+      restore_tabs: false, clear_on_close: false, extensions: false, proxy_on: false, proxy: '', corners: 32, planet_size: 100,
+      accent: '', own_sky: '#0d1130', own_bar: '#20265a', stars: true, shooting_star: true, clock: false },
+    names: {},
     shortcuts: ['youtube.com', 'tiktok.com', 'instagram.com', 'roblox.com', 'wikipedia.org'],
     tabs: [], marks: [], seen: [], query: '', current: 0, next: 1, panel: '', icons: {}, memory: 212, sent: [], extensions: ['A <b>bad</b> name'],
   };
@@ -31,7 +33,7 @@ function fakeApp() {
       tabs: S.tabs.map((x) => ({ id: x.id, title: x.title, host: x.url.replace(/^.*?:\/\//, '').split(/[/?#]/)[0],
         asleep: x.asleep, muted: x.muted, sound: x.sound, private: x.private, current: x.id === S.current })),
       bookmarked: S.marks.some((m) => m.url === t.url),
-      icons: S.icons, siteOff: !!S.siteOff, url: t.url, blocked: t.url ? 7 : 0, memory: S.memory, shortcuts: S.shortcuts, settings: S.settings,
+      icons: S.icons, names: S.names, siteOff: !!S.siteOff, url: t.url, blocked: t.url ? 7 : 0, memory: S.memory, shortcuts: S.shortcuts, settings: S.settings,
       panel: S.panel || null, downloads: S.panel === 'downloads' ? S.downloads || [] : [], extensions: S.panel === 'extensions' ? S.extensions : [],
     })));
   };
@@ -42,7 +44,7 @@ function fakeApp() {
     S.sent.push([cmd, arg]);
     let t = tab();
     if (cmd === 'go' && arg.trim()) {
-      const star = !t.url && S.settings.motion;
+      const star = !t.url && S.settings.motion && S.settings.shooting_star;
       t.url = t.last = /^https?:/.test(arg) ? arg : arg.includes('.') ? 'https://' + arg : 'https://duckduckgo.com/?q=' + encodeURIComponent(arg);
       if (star) { t.reveal = 1; setTimeout(() => { t.reveal = 0; show(); }, 1500); }
       if (!t.private) S.seen = [{ url: t.url, title: '' }, ...S.seen.filter((e) => e.url !== t.url)];
@@ -67,7 +69,12 @@ function fakeApp() {
       if (s && !/\s/.test(s)) { if (!s.includes('.')) s += '.com'; if (S.shortcuts.length < 9 && !S.shortcuts.includes(s)) S.shortcuts.push(s); }
     } else if (cmd === 'mute') { const x = S.tabs.find((y) => y.id === +arg); x.muted = !x.muted; }
     else if (cmd === 'site') S.siteOff = !S.siteOff;
-    else if (cmd === 'remove') S.shortcuts = S.shortcuts.filter((s) => s !== arg);
+    else if (cmd === 'move' || cmd === 'rename') {
+      const i = arg.indexOf(' '), site = arg.slice(0, i), rest = arg.slice(i + 1), from = S.shortcuts.indexOf(site);
+      if (from < 0) return show();
+      if (cmd === 'move') { S.shortcuts.splice(from, 1); S.shortcuts.splice(+rest, 0, site); }
+      else if (rest.trim()) S.names[site] = rest.trim(); else delete S.names[site];
+    } else if (cmd === 'remove') S.shortcuts = S.shortcuts.filter((s) => s !== arg);
     else if (cmd === 'panel') S.panel = arg;
     else if (cmd === 'background') { S.picture = arg; window.ff.background(arg); }
     else if (cmd === 'nopicture') window.ff.background(null);
@@ -171,7 +178,7 @@ function fakeApp() {
 
   // Every toggle turns over and back; focus stays on it.
   for (const [panel, names] of [['privacy', ['blocker', 'cookie_popups', 'do_not_track', 'block_permissions', 'clean_links', 'clear_on_close']],
-    ['settings', ['round', 'motion', 'save_memory', 'restore_tabs', 'proxy_on']], ['extensions', ['extensions']]]) {
+    ['customise', ['stars', 'shooting_star', 'clock']], ['settings', ['motion', 'save_memory', 'restore_tabs', 'proxy_on']], ['extensions', ['extensions']]]) {
     await press(`#panel [data-do="panel:${panel}"]`);
     for (const name of names) {
       const was = await page.evaluate((n) => window.app.S.settings[n], name);
@@ -472,6 +479,83 @@ function fakeApp() {
   await key('#planets [data-do="add"]');
   await key(null, 'Escape');
   assert.equal(await focused(), 'Add a site', 'Escape returns to Add');
+
+  await page.evaluate(() => { window.app.command('panel', ''); window.app.command('home', '');
+    window.app.S.shortcuts = ['youtube.com', 'tiktok.com', 'instagram.com', 'roblox.com', 'en.wikipedia.org']; window.app.show(); });
+  await wait(1500);
+  // Customising: nothing set, nothing changed; then colours, sizes, clock, names and places.
+  await page.setViewportSize({ width: 1280, height: 860 });
+  await wait(600);
+  await page.evaluate(() => window.app.command('home', ''));
+  await wait(400);
+  await page.evaluate(() => window.app.command('close', ''));
+  await wait(600);
+  const look = (sel, prop) => page.evaluate(([sel, prop]) => getComputedStyle(document.querySelector(sel))[prop], [sel, prop]);
+  assert.equal(await page.getAttribute('body', 'style') || '', '');
+  assert.equal(await visible('#clock'), false);
+  await menu();
+  await press('#panel [data-do="panel:customise"]');
+  const slide = (name, value) => page.evaluate(([n, v]) => { const i = document.querySelector(`#panel [data-set="${n}"]`); i.focus(); i.value = v;
+    i.dispatchEvent(new Event('input', { bubbles: true })); i.dispatchEvent(new Event('change', { bubbles: true })); }, [name, value]);
+  const planet = async () => (await page.locator('[data-url="youtube.com"] svg').boundingBox()).width;
+  const small = await planet();
+  await slide('planet_size', '130');
+  await slide('corners', '0');
+  await slide('accent', '#ff8800');
+  await wait(400);
+  assert.ok(await planet() > small * 1.2);
+  assert.equal(await look('#tabs .tab.on', 'borderRadius'), '0px');
+  assert.equal(await look('#tabs .tab.on', 'backgroundColor'), 'rgb(255, 136, 0)');
+  assert.equal(await page.evaluate(() => document.activeElement.dataset.set), 'accent', 'focus stays on the control');
+  await press('#panel [data-do^="set:clock:"]');
+  assert.match(await page.textContent('#clock'), /\d\d.\d\d/);
+  await press('#panel [data-do^="set:stars:"]');
+  assert.equal(await look('.stars > circle', 'display'), 'none');
+  await inWindow('#panel');
+  await shot('customise');
+  await press('#panel [data-do="panel:shortcuts"]');
+  const order = () => page.evaluate(() => window.app.S.shortcuts.slice());
+  const before = await order();
+  await press('#panel .sort:nth-of-type(1) [data-do="move:0:1"]');
+  assert.deepStrictEqual((await order()).slice(0, 2), [before[1], before[0]]);
+  await page.fill('#panel .sort input >> nth=0', 'My <b>videos</b>');
+  await page.press('#panel .sort input >> nth=0', 'Tab');
+  await wait(100);
+  const first = (await order())[0];
+  assert.equal(await page.textContent(`.planet[data-url="${first}"] span`), 'My <b>videos</b>');
+  await shot('shortcuts');
+  await page.keyboard.press('Escape');
+  // Dragging one planet onto another's place moves it and opens nothing.
+  await wait(1500);
+  const was = await order();
+  const from = await page.locator(`.planet[data-url="${was[0]}"] svg`).boundingBox();
+  const to = await page.locator(`.planet[data-url="${was[3]}"] svg`).boundingBox();
+  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 8 });
+  await page.mouse.up();
+  await wait(1200);
+  assert.equal((await order()).indexOf(was[0]), 3);
+  assert.equal(await page.evaluate(() => window.app.S.tabs[0].url), '');
+  // Own colours, darkened if too light to read on; private tabs keep their own.
+  await page.evaluate(() => { window.app.command('set:theme', 'own'); window.app.command('set:own_sky', '#ffffff'); window.app.command('set:own_bar', '#004400'); });
+  await wait(600);
+  assert.equal(await look('#tabs', 'backgroundColor'), 'rgb(0, 68, 0)');
+  assert.notEqual(await look('body', 'backgroundColor'), 'rgb(255, 255, 255)');
+  await menu();
+  await press('#panel [data-do="panel:theme"]');
+  assert.equal(await count('#panel input[type=color]'), 2);
+  await shot('theme-own');
+  await page.keyboard.press('Escape');
+  await page.evaluate(() => window.app.command('private', ''));
+  await wait(600);
+  assert.equal(await look('#tabs', 'backgroundColor'), 'rgb(53, 23, 79)');
+  // Without the shooting star the page comes at once.
+  await page.evaluate(() => { window.app.command('set:shooting_star', 'false'); });
+  await click('.planet[data-url] .ball');
+  await wait(150);
+  assert.equal(await count('#comet'), 0);
+  assert.equal(await visible('#top'), true);
 
   assert.deepStrictEqual(errors, []);
   console.log('all checks passed');
