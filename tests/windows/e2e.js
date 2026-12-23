@@ -338,6 +338,13 @@ async function check(name, fn) {
 $h=(Get-Process -Id ${app.pid}).MainWindowHandle
 $null=[ff.away]::ShowWindow($h,6); Start-Sleep 1; $null=[ff.away]::ShowWindow($h,9)`);
     await sleep(2000);
+    for (const target of [p, ui]) {
+      await target.evaluate(() => { window.typed = []; addEventListener('keydown', e => typed.push(e.key), true); });
+    }
+    powershell(`Add-Type -Namespace ff -Name letter -MemberDefinition '[DllImport("user32.dll")] public static extern void keybd_event(byte k,byte s,int f,int e);'
+[ff.letter]::keybd_event(0x41,0,0,0); Start-Sleep -Milliseconds 100; [ff.letter]::keybd_event(0x41,0,2,0)`);
+    await sleep(1000);
+    note(`  after coming back, a letter reached the page: [${await p.evaluate(() => typed.join(' '))}], the bars: [${await ui.evaluate(() => typed.join(' '))}]`);
     ctrl(0x54);
     await stateWhere('Ctrl+T after coming back', s => s.tabs.length === 3);
   });
