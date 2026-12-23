@@ -1,0 +1,225 @@
+//! Where the views go, and what the browser's own page is sent.
+
+use super::*;
+
+impl App {
+    /// Closes the menu, so that the whole page is there again.
+    pub(super) fn close_menu(&mut self) -> wry::Result<()> {
+        self.panel.clear();
+        self.layout()
+    }
+
+    pub(super) fn screenshot(&mut self) -> wry::Result<()> {
+        self.close_menu()?;
+        let tab = &self.tabs[self.current()];
+        let (Some(view), Some(home)) = (&tab.view, std::env::var_os("USERPROFILE")) else {
+            return Ok(());
+        };
+        if tab.url.is_empty() {
+            return Ok(());
+        }
+        let folder = PathBuf::from(home).join("Downloads");
+        let _ = std::fs::create_dir_all(&folder);
+        let stamp = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| d.as_secs());
+        let path = extras::screenshot_path(&folder, stamp);
+        let saved = path.clone();
+        // Showing the file says it is done.
+        let done = move || downloads::show_in_folder(&saved.to_string_lossy());
+        if let Err(e) = win_extras::screenshot(view, &path, done) {
+            eprintln!("featherfall: {e}");
+        }
+        Ok(())
+    }
+
+    pub(super) fn fill_screen(&self) {
+        let fill = self.full || self.wide;
+        self.window
+            .set_fullscreen(fill.then_some(Fullscreen::Borderless(None)));
+    }
+
+    /// Gives a page the size chosen for its site. Private tabs keep the normal one.
+    pub(super) fn zoom_to_site(&self, i: usize) {
+        let tab = &self.tabs[i];
+        if let Some(view) = &tab.view
+            && !tab.private
+        {
+            win_extras::set_zoom(view, self.sites.zoom(icon_key(&tab.url)));
+        }
+    }
+
+    pub(super) fn focus_current(&self) -> wry::Result<()> {
+        let tab = &self.tabs[self.current()];
+        match &tab.view {
+            Some(view) if !tab.url.is_empty() && tab.reveal.is_none() => view.focus(),
+            _ => self.ui.focus(),
+        }
+    }
+
+    /// Windows gives a returning window the keyboard, but not the view that had it: typing
+    /// and the browser's keys would go nowhere.
+    pub(super) fn focus_again(&self) -> wry::Result<()> {
+        if self.tabs.is_empty() {
+            Ok(())
+        } else if self.ui_focused || !self.panel.is_empty() {
+            self.ui.focus()
+        } else {
+            self.focus_current()
+        }
+    }
+
+    /// Puts every view where it belongs.
+    pub(super) fn layout(&self) -> wry::Result<()> {
+        let area = size(&self.window);
+        self.ui
+            .set_bounds(rect(0.0, 0.0, area.width, area.height))?;
+        for tab in &self.tabs {
+            let Some(view) = &tab.view else { continue };
+            let shown = tab.id == self.current && !tab.url.is_empty() && tab.reveal.is_none();
+            if shown {
+                let bounds = if self.full {
+                    rect(0.0, 0.0, area.width, area.height)
+                } else {
+                    let panel = if self.panel.is_empty() { 0.0 } else { PANEL };
+                    let top = TOP + self.drop;
+                    rect(0.0, top, area.width - panel, area.height - top)
+                };
+                view.set_bounds(bounds)?;
+            }
+            view.set_visible(shown)?;
+            // A page nobody looks at may give memory back.
+            let level = if tab.id == self.current {
+                MemoryUsageLevel::Normal
+            } else {
+                MemoryUsageLevel::Low
+            };
+            let _ = view.set_memory_usage_level(level);
+        }
+        Ok(())
+    }
+
+    /// Sends the browser's page what to show.
+    pub(super) fn show(&self) -> wry::Result<()> {
+        if !self.ready || self.tabs.is_empty() {
+            return Ok(());
+        }
+        let tab = &self.tabs[self.current()];
+        let tabs: Vec<_> = self
+            .tabs
+            .iter()
+            .map(|t| {
+                json!({
+                    "id": t.id,
+                    "title": t.title,
+                    "host": host(&t.url),
+                    "asleep": t.asleep,
+                    "private": t.private,
+                    "current": t.id == self.current,
+                    "muted": t.muted,
+                    "sound": t.sound,
+                    "pinned": t.pinned,
+                })
+            })
+            .collect();
+        let extensions = if self.panel == "extensions" {
+            extension_names(&self.folder.join("extensions"))
+        } else {
+            Vec::new()
+        };
+        let icons: serde_json::Map<String, serde_json::Value> = self
+            .tabs
+            .iter()
+            .map(|t| host(&t.url))
+            .chain(self.saved.shortcuts.iter().map(String::as_str))
+            .filter_map(|name| Some((name.to_string(), json!(self.icons.get(icon_key(name))?))))
+            .collect();
+        let downloads = if self.panel == "downloads" {
+            self.downloads.json()
+        } else {
+            Vec::new()
+        };
+        let state = json!({
+            "downloads": downloads,
+            "icons": icons,
+            "siteOff": self.sites.is_off(icon_key(&tab.url), tab.private),
+            "page": !tab.url.is_empty() && tab.reveal.is_none(),
+            "tabs": tabs,
+            "url": tab.url,
+            "bookmarked": self.library.is_bookmarked(&tab.url),
+            "blocked": if tab.url.is_empty() { 0 } else { tab.blocked },
+            "memory": self.memory,
+            "shortcuts": self.saved.shortcuts,
+            "names": self.saved.names,
+            "settings": self.saved.settings,
+            "panel": (!self.panel.is_empty()).then_some(&self.panel),
+            "extensions": extensions,
+        });
+        // Most ticks change nothing; the page then has nothing to redraw.
+        let script = format!("ff.apply({state})");
+        if *self.sent.borrow() == script {
+            return Ok(());
+        }
+        self.ui.evaluate_script(&script)?;
+        *self.sent.borrow_mut() = script;
+        Ok(())
+    }
+
+    /// Entries for the page, with the icons the browser already has for them.
+    pub(super) fn entries(
+        &self,
+        entries: &[&crate::library::Entry],
+    ) -> (serde_json::Value, serde_json::Value) {
+        let icons: serde_json::Map<String, serde_json::Value> = entries
+            .iter()
+            .map(|e| host(&e.url))
+            .filter_map(|name| Some((name.to_string(), json!(self.icons.get(icon_key(name))?))))
+            .collect();
+        (json!(entries), icons.into())
+    }
+
+    /// Fills the open list of bookmarks or history.
+    pub(super) fn send_found(&self) -> wry::Result<()> {
+        let found = match self.panel.as_str() {
+            "bookmarks" => self.library.bookmarks(&self.query, 200),
+            "history" => self.library.history(&self.query, 100),
+            _ => return Ok(()),
+        };
+        let (list, icons) = self.entries(&found);
+        let kind = json!(self.panel);
+        self.ui
+            .evaluate_script(&format!("ff.found({kind},{list},{icons})"))
+    }
+
+    pub(super) fn send_suggestions(&mut self, typed: &str) -> wry::Result<()> {
+        let found = self.library.suggest(typed, 6);
+        let count = found.len();
+        let (list, icons) = self.entries(&found);
+        let typed = json!(typed);
+        self.ui
+            .evaluate_script(&format!("ff.suggest({typed},{list},{icons})"))?;
+        // The list hangs below the address bar, where the page view would cover it.
+        let drop = if count == 0 {
+            0.0
+        } else {
+            count as f64 * 40.0 + 8.0
+        };
+        if drop != self.drop {
+            self.drop = drop;
+            self.layout()?;
+        }
+        Ok(())
+    }
+
+    pub(super) fn send_background(&self) -> wry::Result<()> {
+        let picture = std::fs::read_to_string(self.folder.join("background.txt")).ok();
+        self.ui
+            .evaluate_script(&format!("ff.background({})", json!(picture)))
+    }
+
+    /// Tells the person something in the open menu.
+    pub(super) fn note(&self, text: &str) -> wry::Result<()> {
+        self.ui
+            .evaluate_script(&format!("ff.note({})", json!(text)))
+    }
+}

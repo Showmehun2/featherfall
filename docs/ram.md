@@ -1,5 +1,7 @@
 # Using less RAM in a CEF browser
 
+> Research from when a CEF engine was being considered. Featherfall uses WebView2.
+
 Measured on 23 December 2026. Short version:
 
 1. **Keep the ad blocker on.** 43% less memory with six ordinary pages open.

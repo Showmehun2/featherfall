@@ -39,7 +39,7 @@ fn webrtc_policy(options: Options) -> &'static str {
     }
 }
 
-/// Switches for the command line, named without the leading dashes, as CEF takes them.
+/// Switches for the command line, named without the leading dashes, for the caller to add the dashes.
 pub fn switches(options: Options) -> Vec<(&'static str, Option<String>)> {
     vec![
         ("disable-sync", None),

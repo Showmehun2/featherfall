@@ -1,0 +1,184 @@
+//! What happens elsewhere, and what is done once a second.
+
+use super::*;
+
+impl App {
+    /// Returns true when the window should close.
+    pub(super) fn told(&mut self, told: Told) -> wry::Result<bool> {
+        match told {
+            Told::Ui(message) => {
+                // The page may have changed itself; tell it again how things are.
+                self.sent.borrow_mut().clear();
+                if let Ok((command, arg)) = serde_json::from_str::<(String, String)>(&message) {
+                    let close = self.command(&command, &arg)?;
+                    if close {
+                        return Ok(true);
+                    }
+                }
+            }
+            Told::Key(command) => {
+                if self.command(command, "")? {
+                    return Ok(true);
+                }
+                // Keys go to whatever has the focus: after a change of tab, the new one.
+                if matches!(
+                    command,
+                    "new" | "private" | "close" | "reopen" | "next" | "prev"
+                ) || command.starts_with("tab")
+                {
+                    self.focus_current()?;
+                }
+            }
+            Told::Title(id, title) => {
+                if let Some(i) = self.index(id) {
+                    let tab = &mut self.tabs[i];
+                    tab.title = title;
+                    if !tab.private && !tab.url.is_empty() {
+                        self.library.retitle(&tab.url, &tab.title);
+                    }
+                }
+            }
+            Told::Address(id, url) => {
+                // Not while on the home sky, and not the empty page a view starts with.
+                if let Some(i) = self.index(id)
+                    && !self.tabs[i].url.is_empty()
+                    && is_web(&url)
+                {
+                    if !self.tabs[i].private {
+                        self.library.visit(&url);
+                    }
+                    let moved = icon_key(&self.tabs[i].url) != icon_key(&url);
+                    self.tabs[i].url.clone_from(&url);
+                    self.tabs[i].last = url;
+                    if moved {
+                        self.zoom_to_site(i);
+                    }
+                    self.save();
+                }
+            }
+            Told::Clean(id, url) => {
+                if let Some(view) = self.index(id).and_then(|i| self.tabs[i].view.as_ref()) {
+                    view.load_url(&url)?;
+                }
+            }
+            Told::Popup => self.popup()?,
+            Told::Close(id) => {
+                if self.close(id)? {
+                    return Ok(true);
+                }
+                self.save();
+            }
+            Told::Blocked(id) => {
+                if let Some(i) = self.index(id) {
+                    self.tabs[i].blocked += 1;
+                    // A busy page blocks hundreds: the count follows at the next tick.
+                    return Ok(false);
+                }
+            }
+            Told::FullScreen(id, full) => {
+                // A tab that is not looked at does not get to take the screen.
+                if id != self.current {
+                    return Ok(false);
+                }
+                self.full = full;
+                self.fill_screen();
+                self.layout()?;
+            }
+            Told::Lists(engine) => self.rules.borrow_mut().engine = Some(*engine),
+            Told::Cleared => return Ok(true),
+            Told::PageIcon(id, data) => {
+                if let Some(i) = self.index(id)
+                    && !self.tabs[i].private
+                {
+                    let key = icon_key(&self.tabs[i].url).to_string();
+                    self.icons.keep(&key, &data);
+                }
+            }
+            Told::SiteIcon(site, data) => self.icons.keep(icon_key(&site), &data),
+            Told::Changed => {}
+            Told::Zoomed(id, factor) => {
+                if let Some(i) = self.index(id)
+                    && !self.tabs[i].private
+                {
+                    self.sites.set_zoom(icon_key(&self.tabs[i].url), factor);
+                }
+            }
+            Told::Sound(id, sound) => {
+                if let Some(i) = self.index(id) {
+                    self.tabs[i].sound = sound;
+                }
+            }
+            Told::Download => {
+                let started = std::mem::take(&mut *self.rules.borrow().started.borrow_mut());
+                for (tab, handle) in started {
+                    let private = self.index(tab).is_none_or(|i| self.tabs[i].private);
+                    let progress = webview::progress(&handle);
+                    self.downloads.add(tab, private, progress, handle);
+                }
+            }
+            Told::Handed(url) => {
+                self.new_tab(&url, false)?;
+                self.save();
+            }
+            Told::Failed(id, what) => self.failed(id, what)?,
+            Told::Focused(ui) => {
+                self.ui_focused = ui;
+                return Ok(false);
+            }
+        }
+        self.show()?;
+        Ok(false)
+    }
+
+    /// Once a second: the star, sleeping tabs and the memory number.
+    pub(super) fn tick(&mut self, count: u32) -> wry::Result<()> {
+        if self.tabs.is_empty() {
+            return Ok(());
+        }
+        // Opened as an event of its own, never from here: building a view runs a nested
+        // message loop, which panics the window's loop when the timer fired between events.
+        for url in files::handed_over(&self.folder) {
+            let _ = self.proxy.send_event(Told::Handed(url));
+        }
+        let now = Instant::now();
+        let mut revealed = false;
+        for tab in &mut self.tabs {
+            if tab.reveal.is_some_and(|at| at <= now) {
+                tab.reveal = None;
+                revealed = true;
+            }
+        }
+        if revealed {
+            self.layout()?;
+            if let Some(view) = &self.tabs[self.current()].view {
+                view.focus()?;
+            }
+        }
+        self.downloads.refresh(webview::progress);
+        self.kept.retain(|(id, _)| self.downloads.busy(*id));
+        let after = self.saved.settings.sleep_after;
+        for tab in &mut self.tabs {
+            // A tab that is downloading stays awake.
+            if tab.id == self.current || after == 0 || self.downloads.busy(tab.id) {
+                continue;
+            }
+            let idle = tab.seen.elapsed();
+            if let Some(view) = &tab.view {
+                if !tab.asleep && idle >= Duration::from_secs(after) {
+                    tab.asleep = win::sleep(view);
+                } else if tab.asleep && idle >= DISCARD && !tab.url.is_empty() && !tab.private {
+                    // A private tab is never closed: its sign-ins live only as long as it.
+                    tab.view = None;
+                    tab.sound = false;
+                }
+            }
+        }
+        if count.is_multiple_of(5) {
+            self.library.flush();
+        }
+        if count.is_multiple_of(3) {
+            self.memory = win::memory(&self.ui) / (1024 * 1024);
+        }
+        self.show()
+    }
+}

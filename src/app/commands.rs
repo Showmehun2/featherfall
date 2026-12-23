@@ -1,0 +1,326 @@
+//! What the browser's own page and the keys ask for.
+
+use super::*;
+
+impl App {
+    /// Takes in the bookmarks of an exported file; says what happened.
+    pub(super) fn import_bookmarks(&mut self, text: &str) -> String {
+        match import::bookmarks(text) {
+            Ok(found) => {
+                let mut added = 0;
+                for mark in &found {
+                    if !self.library.is_bookmarked(&mark.url) {
+                        self.library.toggle_bookmark(&mark.url, &mark.title);
+                        added += usize::from(self.library.is_bookmarked(&mark.url));
+                    }
+                }
+                self.library.flush();
+                format!("Added {added} bookmarks.")
+            }
+            Err(_) => "That is not a bookmarks file, or it is too big.".into(),
+        }
+    }
+
+    pub(super) fn command(&mut self, command: &str, arg: &str) -> wry::Result<bool> {
+        // Nothing is left to do once the last tab has gone.
+        if self.tabs.is_empty() {
+            return Ok(false);
+        }
+        let i = self.current();
+        match command {
+            "ready" => {
+                self.ready = true;
+                self.sent.borrow_mut().clear();
+                self.send_background()?;
+            }
+            "go" => {
+                self.visit(arg, true)?;
+                self.save();
+            }
+            "new" => self.new_tab("", self.tabs[i].private)?,
+            "private" => {
+                self.panel.clear();
+                self.new_tab("", true)?;
+            }
+            "pick" => {
+                if let Ok(id) = arg.parse() {
+                    self.pick(id)?;
+                }
+            }
+            "close" => {
+                let closed = self.close(arg.parse().unwrap_or(self.current))?;
+                self.save();
+                return Ok(closed);
+            }
+            "back" => {
+                let tab = &mut self.tabs[i];
+                match &tab.view {
+                    Some(view) if !tab.url.is_empty() && win::can_go_back(view) => {
+                        win::go_back(view);
+                    }
+                    _ => tab.url.clear(),
+                }
+                tab.reveal = None;
+                self.layout()?;
+            }
+            "forward" => {
+                let tab = &mut self.tabs[i];
+                if let Some(view) = &tab.view {
+                    if tab.url.is_empty() {
+                        tab.url.clone_from(&tab.last);
+                    } else {
+                        win::go_forward(view);
+                    }
+                }
+                self.layout()?;
+            }
+            "reload" => {
+                let tab = &mut self.tabs[i];
+                if let Some(view) = &tab.view
+                    && !tab.url.is_empty()
+                {
+                    tab.blocked = 0;
+                    view.reload()?;
+                }
+            }
+            "reopen" => {
+                // A full row keeps the address for later.
+                if self.tabs.len() < TABS
+                    && let Some(url) = self.closed.take()
+                {
+                    self.new_tab(&url, false)?;
+                    self.save();
+                }
+            }
+            "mute" => {
+                let at = arg.parse().ok().and_then(|id| self.index(id)).unwrap_or(i);
+                let tab = &mut self.tabs[at];
+                tab.muted = !tab.muted;
+                if let Some(view) = &tab.view {
+                    win_extras::mute(view, tab.muted);
+                }
+            }
+            "pin" => {
+                let at = arg.parse().ok().and_then(|id| self.index(id)).unwrap_or(i);
+                self.pin(at);
+                self.close_menu()?;
+                self.save();
+            }
+            "tabmove" => {
+                if let Some((id, to)) = arg.split_once(' ')
+                    && let Some(at) = id.parse().ok().and_then(|id| self.index(id))
+                    && let Ok(to) = to.parse()
+                {
+                    self.move_tab(at, to);
+                    self.save();
+                }
+            }
+            "pip" => {
+                self.close_menu()?;
+                let tab = &self.tabs[self.current()];
+                if let Some(view) = &tab.view
+                    && !tab.url.is_empty()
+                {
+                    win_extras::picture_in_picture(view);
+                }
+            }
+            "screenshot" => self.screenshot()?,
+            "find" => {
+                let tab = &self.tabs[i];
+                if let Some(view) = &tab.view
+                    && !tab.url.is_empty()
+                {
+                    view.focus()?;
+                    win_extras::find(view);
+                }
+            }
+            "fullscreen" => {
+                self.wide = !self.wide;
+                self.fill_screen();
+            }
+            "zoom_in" | "zoom_out" | "zoom_reset" => {
+                let tab = &self.tabs[i];
+                if let Some(view) = &tab.view
+                    && !tab.url.is_empty()
+                {
+                    let zoom = extras::zoom_step(win_extras::zoom(view), command);
+                    win_extras::set_zoom(view, zoom);
+                    if !tab.private {
+                        self.sites.set_zoom(icon_key(&tab.url), zoom);
+                    }
+                }
+            }
+            "site" => {
+                let private = self.tabs[i].private;
+                let site = icon_key(&self.tabs[i].url).to_string();
+                self.sites.toggle(&site, private);
+                self.apply_rules();
+                return self.command("reload", "");
+            }
+            "next" | "prev" | "tab1" | "tab2" | "tab3" | "tab4" | "tab5" | "tab6" | "tab7"
+            | "tab8" | "tab9" => {
+                if let Some(at) = extras::tab_target(command, i, self.tabs.len()) {
+                    self.pick(self.tabs[at].id)?;
+                }
+            }
+            "home" => {
+                self.tabs[i].url.clear();
+                self.tabs[i].reveal = None;
+                self.layout()?;
+            }
+            "add" => {
+                let before = self.saved.shortcuts.len();
+                self.saved.add_shortcut(arg);
+                self.save();
+                // Through the proxy the pages use, whatever the setting says by now.
+                if self.saved.shortcuts.len() > before
+                    && let Some(site) = self.saved.shortcuts.last()
+                {
+                    self.fetch_icon(site.clone());
+                }
+            }
+            "move" | "rename" => {
+                self.saved.arrange(command, arg);
+                self.save();
+            }
+            "remove" => {
+                self.saved.remove_shortcut(arg);
+                self.save();
+            }
+            "bookmark" => {
+                let tab = &self.tabs[i];
+                if !tab.url.is_empty() {
+                    self.library.toggle_bookmark(&tab.url, &tab.title);
+                    self.library.flush();
+                    self.send_found()?;
+                }
+            }
+            "history" => {
+                let next = if self.panel == "history" {
+                    ""
+                } else {
+                    "history"
+                };
+                return self.command("panel", next);
+            }
+            "lookup" => {
+                self.query = arg.chars().take(200).collect();
+                self.send_found()?;
+            }
+            "forget" => {
+                if self.panel == "bookmarks" {
+                    self.library.remove_bookmark(arg);
+                } else {
+                    self.library.forget(arg);
+                }
+                self.library.flush();
+                self.send_found()?;
+            }
+            "clearhistory" => {
+                self.library.clear_history();
+                self.library.flush();
+                self.send_found()?;
+            }
+            "suggest" => self.send_suggestions(arg)?,
+            "panel" => {
+                self.query.clear();
+                self.panel = arg.to_string();
+                self.layout()?;
+                if !arg.is_empty() {
+                    self.ui.focus()?;
+                }
+            }
+            "background" => {
+                if arg.starts_with("data:image/") && arg.len() < 8_000_000 {
+                    let _ = std::fs::create_dir_all(&self.folder);
+                    if let Err(e) = std::fs::write(self.folder.join("background.txt"), arg) {
+                        eprintln!("featherfall: {e}");
+                    }
+                    self.send_background()?;
+                }
+            }
+            "nopicture" => {
+                // It may not be there.
+                let _ = std::fs::remove_file(self.folder.join("background.txt"));
+                self.send_background()?;
+            }
+            "clear" => {
+                self.downloads.clear();
+                self.icons.clear();
+                self.sites.forget_zoom();
+                self.closed.clear();
+                self.library.clear_history();
+                self.library.flush();
+                if let Err(e) = win::clear(&self.ui, || {}) {
+                    eprintln!("featherfall: {e}");
+                }
+            }
+            "downloads" => {
+                if let Some(home) = std::env::var_os("USERPROFILE") {
+                    open_folder(&PathBuf::from(home).join("Downloads"));
+                }
+            }
+            "dl" => self.download(arg),
+            "importbookmarks" => {
+                let said = self.import_bookmarks(arg);
+                self.note(&said)?;
+            }
+            "importsettings" => {
+                let said = if import::import_settings(arg, &mut self.saved).is_ok() {
+                    self.apply_rules();
+                    self.save();
+                    "Settings taken over. Check the privacy switches."
+                } else {
+                    "That is not a Featherfall settings file."
+                };
+                self.note(said)?;
+            }
+            "exportsettings" => {
+                let written = std::env::var_os("USERPROFILE").is_some_and(|home| {
+                    let file = PathBuf::from(home).join("Downloads/featherfall-settings.json");
+                    std::fs::write(file, import::export_settings(&self.saved)).is_ok()
+                });
+                self.note(if written {
+                    "Saved to Downloads as featherfall-settings.json."
+                } else {
+                    "Could not write to the Downloads folder."
+                })?;
+            }
+            "extfolder" => open_folder(&self.folder.join("extensions")),
+            "address" => {
+                self.leave_full_screen();
+                self.layout()?;
+                self.ui.focus()?;
+                self.ui.evaluate_script(
+                    "(document.getElementById(document.getElementById('top').hidden?'where':'addr')).focus()",
+                )?;
+            }
+            _ => {
+                if let Some(name) = command.strip_prefix("set:") {
+                    self.saved.settings.set(name, arg);
+                    self.apply_rules();
+                    self.save();
+                }
+            }
+        }
+        Ok(false)
+    }
+
+    /// A button of the downloads list: `action` or `action:id`.
+    pub(super) fn download(&mut self, arg: &str) {
+        let (action, id) = arg.split_once(':').unwrap_or((arg, ""));
+        if action == "clear" {
+            self.downloads.clear();
+            return;
+        }
+        let Some(item) = id.parse().ok().and_then(|id| self.downloads.get(id)) else {
+            return;
+        };
+        match action {
+            "open" if item.state == downloads::State::Done => downloads::open(&item.path),
+            "show" => downloads::show_in_folder(&item.path),
+            _ => webview::act(&item.handle, action),
+        }
+        self.downloads.refresh(webview::progress);
+    }
+}
