@@ -1,0 +1,778 @@
+//! The window: tabs, their web views, and the messages from the browser's own page.
+
+use std::cell::RefCell;
+use std::path::{Path, PathBuf};
+use std::rc::Rc;
+use std::time::{Duration, Instant};
+
+use adblock::Engine;
+use serde_json::json;
+use tao::dpi::{LogicalPosition, LogicalSize};
+use tao::event::{Event, WindowEvent};
+use tao::event_loop::{ControlFlow, EventLoop, EventLoopBuilder, EventLoopProxy};
+use tao::platform::windows::{IconExtWindows, WindowBuilderExtWindows};
+use tao::window::{Fullscreen, Window, WindowBuilder};
+use wry::{NewWindowResponse, Rect, WebContext, WebView, WebViewBuilder, WebViewBuilderExtWindows};
+
+use crate::blocker;
+use crate::model::{Saved, TABS, clean_link, is_web, proxy_argument, to_url};
+use crate::win::{self, Rules};
+
+/// Height of the tabs and the address bar above a page. The browser's page uses the same.
+const TOP: f64 = 134.0;
+/// Width the menu takes from a page while it is open.
+const PANEL: f64 = 344.0;
+/// How long the shooting star flies before the page shows.
+const STAR: Duration = Duration::from_millis(1500);
+/// A sleeping tab is closed altogether after this long, and loads again when picked.
+const DISCARD: Duration = Duration::from_secs(20 * 60);
+const UI: &str = include_str!("../ui/index.html");
+/// Tells sites' own scripts not to sell or share what they learn.
+const PRIVACY_SCRIPT: &str = "try{Object.defineProperty(Navigator.prototype,'globalPrivacyControl',{get:()=>true,configurable:true});Object.defineProperty(Navigator.prototype,'doNotTrack',{get:()=>'1',configurable:true})}catch(e){}";
+
+/// What happens elsewhere, told to the window's loop.
+pub enum Told {
+    Ui(String),
+    Title(usize, String),
+    Address(usize, String),
+    Clean(usize, String),
+    Popup(usize, String),
+    Blocked(usize),
+    Key(&'static str),
+    FullScreen(bool),
+    Lists(Box<Engine>),
+    Cleared,
+    Changed,
+}
+
+struct Tab {
+    id: usize,
+    /// The page shown; empty on the home sky.
+    url: String,
+    /// Where "forward" leads from the home sky.
+    last: String,
+    title: String,
+    private: bool,
+    view: Option<WebView>,
+    asleep: bool,
+    seen: Instant,
+    blocked: u32,
+    /// Set while the star flies.
+    reveal: Option<Instant>,
+}
+
+struct App {
+    // Views go before the window they are in.
+    tabs: Vec<Tab>,
+    ui: WebView,
+    window: Window,
+    context: WebContext,
+    proxy: EventLoopProxy<Told>,
+    rules: Rc<RefCell<Rules>>,
+    saved: Saved,
+    folder: PathBuf,
+    /// The browser switches; the same for every view, as WebView2 requires.
+    switches: String,
+    /// Extensions are chosen at start: every view must agree.
+    extensions: bool,
+    current: usize,
+    next: usize,
+    panel: String,
+    full: bool,
+    memory: u64,
+    ready: bool,
+}
+
+fn rect(x: f64, y: f64, width: f64, height: f64) -> Rect {
+    Rect {
+        position: LogicalPosition::new(x, y).into(),
+        size: LogicalSize::new(width.max(0.0), height.max(0.0)).into(),
+    }
+}
+
+fn size(window: &Window) -> LogicalSize<f64> {
+    window.inner_size().to_logical(window.scale_factor())
+}
+
+fn host(url: &str) -> &str {
+    let rest = url.split_once("://").map_or(url, |(_, r)| r);
+    rest.split(['/', '?', '#']).next().unwrap_or_default()
+}
+
+fn switches(saved: &Saved) -> String {
+    // SmartScreen stays on: it warns of dangerous sites.
+    let mut out = String::from(
+        "--disable-features=msWebOOUI,msPdfOOUI --disable-background-networking \
+         --disable-sync --disable-domain-reliability --no-pings",
+    );
+    if saved.settings.save_memory {
+        out.push_str(" --renderer-process-limit=4");
+    }
+    if saved.settings.proxy_on
+        && let Some(proxy) = proxy_argument(&saved.settings.proxy)
+    {
+        out.push_str(" --proxy-server=");
+        out.push_str(&proxy);
+    }
+    out
+}
+
+fn extension_names(folder: &Path) -> Vec<String> {
+    let Ok(entries) = std::fs::read_dir(folder) else {
+        return Vec::new();
+    };
+    entries
+        .filter_map(Result::ok)
+        .filter_map(|entry| {
+            let text = std::fs::read_to_string(entry.path().join("manifest.json")).ok()?;
+            let manifest: serde_json::Value = serde_json::from_str(&text).ok()?;
+            let name = manifest["name"].as_str().unwrap_or_default();
+            Some(if name.is_empty() || name.starts_with("__MSG_") {
+                entry.file_name().to_string_lossy().into_owned()
+            } else {
+                name.to_string()
+            })
+        })
+        .collect()
+}
+
+fn open_folder(path: &Path) {
+    let _ = std::fs::create_dir_all(path);
+    // The person's own file manager; nothing to do if it cannot start.
+    let _ = std::process::Command::new("explorer").arg(path).spawn();
+}
+
+impl App {
+    fn index(&self, id: usize) -> Option<usize> {
+        self.tabs.iter().position(|t| t.id == id)
+    }
+
+    fn current(&self) -> usize {
+        self.index(self.current).unwrap_or(0)
+    }
+
+    fn page_view(&mut self, id: usize, private: bool) -> wry::Result<WebView> {
+        let (title, links, popup) = (self.proxy.clone(), self.proxy.clone(), self.proxy.clone());
+        let clean = self.saved.settings.clean_links;
+        let area = size(&self.window);
+        let mut builder = WebViewBuilder::new_with_web_context(&mut self.context)
+            .with_bounds(rect(0.0, TOP, area.width, area.height - TOP))
+            .with_visible(false)
+            .with_focused(false)
+            .with_incognito(private)
+            .with_additional_browser_args(self.switches.clone())
+            .with_browser_extensions_enabled(self.extensions)
+            .with_document_title_changed_handler(move |text| {
+                let _ = title.send_event(Told::Title(id, text));
+            })
+            .with_navigation_handler(move |url| match clean_link(&url) {
+                Some(better) if clean => {
+                    let _ = links.send_event(Told::Clean(id, better));
+                    false
+                }
+                _ => true,
+            })
+            .with_new_window_req_handler(move |url, features| {
+                // A small window a site opens (to sign in) must stay one to work.
+                if features.size.is_some() {
+                    return NewWindowResponse::Allow;
+                }
+                let _ = popup.send_event(Told::Popup(id, url));
+                NewWindowResponse::Deny
+            });
+        if self.saved.settings.do_not_track {
+            builder = builder.with_initialization_script_for_main_only(PRIVACY_SCRIPT, false);
+        }
+        if self.extensions {
+            let folder = self.folder.join("extensions");
+            if folder.is_dir() {
+                builder = builder.with_extensions_path(folder);
+            }
+        }
+        let view = builder.build_as_child(&self.window)?;
+        if let Err(e) = win::guard(&view, id, self.rules.clone(), self.proxy.clone()) {
+            eprintln!("featherfall: {e}");
+        }
+        Ok(view)
+    }
+
+    fn new_tab(&mut self, url: &str, private: bool) -> wry::Result<()> {
+        if self.tabs.len() >= TABS {
+            return Ok(());
+        }
+        let id = self.next;
+        self.next += 1;
+        self.tabs.push(Tab {
+            id,
+            url: String::new(),
+            last: String::new(),
+            title: String::new(),
+            private,
+            view: None,
+            asleep: false,
+            seen: Instant::now(),
+            blocked: 0,
+            reveal: None,
+        });
+        self.pick(id)?;
+        if !url.is_empty() {
+            self.visit(url, false)?;
+        }
+        Ok(())
+    }
+
+    /// Opens an address or a search in the current tab, with the star first if asked.
+    fn visit(&mut self, typed: &str, star: bool) -> wry::Result<()> {
+        if typed.trim().is_empty() {
+            return Ok(());
+        }
+        let mut url = to_url(typed, &self.saved.settings.search);
+        if self.saved.settings.clean_links {
+            url = clean_link(&url).unwrap_or(url);
+        }
+        let i = self.current();
+        if self.tabs[i].view.is_none() {
+            let (id, private) = (self.tabs[i].id, self.tabs[i].private);
+            self.tabs[i].view = Some(self.page_view(id, private)?);
+        }
+        let star = star && self.tabs[i].url.is_empty() && self.saved.settings.motion;
+        let tab = &mut self.tabs[i];
+        if let Some(view) = &tab.view {
+            win::wake(view);
+            view.load_url(&url)?;
+        }
+        tab.asleep = false;
+        tab.blocked = 0;
+        tab.title.clear();
+        tab.url.clone_from(&url);
+        tab.last = url;
+        tab.reveal = star.then(|| Instant::now() + STAR);
+        self.layout()
+    }
+
+    fn pick(&mut self, id: usize) -> wry::Result<()> {
+        let Some(at) = self.index(id) else {
+            return Ok(());
+        };
+        if let Some(old) = self.index(self.current) {
+            self.tabs[old].seen = Instant::now();
+            self.tabs[old].reveal = None;
+        }
+        self.current = id;
+        self.tabs[at].seen = Instant::now();
+        self.tabs[at].asleep = false;
+        if self.tabs[at].view.is_none() && !self.tabs[at].url.is_empty() {
+            // It was closed to save memory.
+            let (private, url) = (self.tabs[at].private, self.tabs[at].url.clone());
+            let view = self.page_view(id, private)?;
+            view.load_url(&url)?;
+            self.tabs[at].view = Some(view);
+        }
+        if let Some(view) = &self.tabs[at].view {
+            win::wake(view);
+        }
+        self.layout()
+    }
+
+    /// True if the window should close.
+    fn close(&mut self, id: usize) -> wry::Result<bool> {
+        let Some(at) = self.index(id) else {
+            return Ok(false);
+        };
+        self.tabs.remove(at);
+        if self.tabs.is_empty() {
+            return Ok(true);
+        }
+        if id == self.current {
+            let next = self.tabs[at.min(self.tabs.len() - 1)].id;
+            self.pick(next)?;
+        }
+        Ok(false)
+    }
+
+    /// Puts every view where it belongs.
+    fn layout(&self) -> wry::Result<()> {
+        let area = size(&self.window);
+        self.ui
+            .set_bounds(rect(0.0, 0.0, area.width, area.height))?;
+        for tab in &self.tabs {
+            let Some(view) = &tab.view else { continue };
+            let shown = tab.id == self.current && !tab.url.is_empty() && tab.reveal.is_none();
+            if shown {
+                let bounds = if self.full {
+                    rect(0.0, 0.0, area.width, area.height)
+                } else {
+                    let panel = if self.panel.is_empty() { 0.0 } else { PANEL };
+                    rect(0.0, TOP, area.width - panel, area.height - TOP)
+                };
+                view.set_bounds(bounds)?;
+            }
+            view.set_visible(shown)?;
+        }
+        Ok(())
+    }
+
+    /// Sends the browser's page what to show.
+    fn show(&self) -> wry::Result<()> {
+        if !self.ready {
+            return Ok(());
+        }
+        let tab = &self.tabs[self.current()];
+        let tabs: Vec<_> = self
+            .tabs
+            .iter()
+            .map(|t| {
+                json!({
+                    "id": t.id,
+                    "title": t.title,
+                    "host": host(&t.url),
+                    "asleep": t.asleep,
+                    "private": t.private,
+                    "current": t.id == self.current,
+                })
+            })
+            .collect();
+        let extensions = if self.panel == "extensions" {
+            extension_names(&self.folder.join("extensions"))
+        } else {
+            Vec::new()
+        };
+        let state = json!({
+            "page": !tab.url.is_empty() && tab.reveal.is_none(),
+            "tabs": tabs,
+            "url": tab.url,
+            "blocked": tab.blocked,
+            "memory": self.memory,
+            "shortcuts": self.saved.shortcuts,
+            "settings": self.saved.settings,
+            "panel": (!self.panel.is_empty()).then_some(&self.panel),
+            "extensions": extensions,
+        });
+        self.ui.evaluate_script(&format!("ff.apply({state})"))
+    }
+
+    fn send_background(&self) -> wry::Result<()> {
+        let picture = std::fs::read_to_string(self.folder.join("background.txt")).ok();
+        self.ui
+            .evaluate_script(&format!("ff.background({})", json!(picture)))
+    }
+
+    /// Writes what is kept between starts.
+    fn save(&mut self) {
+        self.saved.tabs = if self.saved.settings.restore_tabs {
+            self.tabs
+                .iter()
+                .filter(|t| !t.private && is_web(&t.url))
+                .map(|t| t.url.clone())
+                .collect()
+        } else {
+            Vec::new()
+        };
+        let _ = std::fs::create_dir_all(&self.folder);
+        if let Ok(text) = serde_json::to_string_pretty(&self.saved)
+            && let Err(e) = std::fs::write(self.folder.join("saved.json"), text)
+        {
+            eprintln!("featherfall: {e}");
+        }
+    }
+
+    fn apply_rules(&self) {
+        let s = &self.saved.settings;
+        let mut rules = self.rules.borrow_mut();
+        rules.block = s.blocker;
+        rules.cookie_popups = s.cookie_popups;
+        rules.refuse_permissions = s.block_permissions;
+        rules.do_not_track = s.do_not_track;
+    }
+
+    fn command(&mut self, command: &str, arg: &str) -> wry::Result<bool> {
+        let i = self.current();
+        match command {
+            "ready" => {
+                self.ready = true;
+                self.send_background()?;
+            }
+            "go" => {
+                self.visit(arg, true)?;
+                self.save();
+            }
+            "new" => self.new_tab("", self.tabs[i].private)?,
+            "private" => {
+                self.panel.clear();
+                self.new_tab("", true)?;
+            }
+            "pick" => {
+                if let Ok(id) = arg.parse() {
+                    self.pick(id)?;
+                }
+            }
+            "close" => {
+                let closed = self.close(arg.parse().unwrap_or(self.current))?;
+                self.save();
+                return Ok(closed);
+            }
+            "back" => {
+                let tab = &mut self.tabs[i];
+                match &tab.view {
+                    Some(view) if !tab.url.is_empty() && win::can_go_back(view) => {
+                        win::go_back(view);
+                    }
+                    _ => tab.url.clear(),
+                }
+                tab.reveal = None;
+                self.layout()?;
+            }
+            "forward" => {
+                let tab = &mut self.tabs[i];
+                if let Some(view) = &tab.view {
+                    if tab.url.is_empty() {
+                        tab.url.clone_from(&tab.last);
+                    } else {
+                        win::go_forward(view);
+                    }
+                }
+                self.layout()?;
+            }
+            "reload" => {
+                let tab = &mut self.tabs[i];
+                if let Some(view) = &tab.view
+                    && !tab.url.is_empty()
+                {
+                    tab.blocked = 0;
+                    view.reload()?;
+                }
+            }
+            "home" => {
+                self.tabs[i].url.clear();
+                self.tabs[i].reveal = None;
+                self.layout()?;
+            }
+            "add" => {
+                self.saved.add_shortcut(arg);
+                self.save();
+            }
+            "remove" => {
+                self.saved.remove_shortcut(arg);
+                self.save();
+            }
+            "panel" => {
+                self.panel = arg.to_string();
+                self.layout()?;
+                if !arg.is_empty() {
+                    self.ui.focus()?;
+                }
+            }
+            "background" => {
+                if arg.starts_with("data:image/") && arg.len() < 8_000_000 {
+                    let _ = std::fs::create_dir_all(&self.folder);
+                    if let Err(e) = std::fs::write(self.folder.join("background.txt"), arg) {
+                        eprintln!("featherfall: {e}");
+                    }
+                    self.send_background()?;
+                }
+            }
+            "nopicture" => {
+                // It may not be there.
+                let _ = std::fs::remove_file(self.folder.join("background.txt"));
+                self.send_background()?;
+            }
+            "clear" => {
+                if let Err(e) = win::clear(&self.ui, || {}) {
+                    eprintln!("featherfall: {e}");
+                }
+            }
+            "downloads" => {
+                if let Some(home) = std::env::var_os("USERPROFILE") {
+                    open_folder(&PathBuf::from(home).join("Downloads"));
+                }
+            }
+            "extfolder" => open_folder(&self.folder.join("extensions")),
+            "address" => {
+                self.ui.focus()?;
+                self.ui.evaluate_script(
+                    "(document.getElementById(document.getElementById('top').hidden?'where':'addr')).focus()",
+                )?;
+            }
+            _ => {
+                if let Some(name) = command.strip_prefix("set:") {
+                    self.saved.settings.set(name, arg);
+                    self.apply_rules();
+                    self.save();
+                }
+            }
+        }
+        Ok(false)
+    }
+
+    /// Returns true when the window should close.
+    fn told(&mut self, told: Told) -> wry::Result<bool> {
+        match told {
+            Told::Ui(message) => {
+                if let Ok((command, arg)) = serde_json::from_str::<(String, String)>(&message) {
+                    let close = self.command(&command, &arg)?;
+                    if close {
+                        return Ok(true);
+                    }
+                }
+            }
+            Told::Key(command) => return self.command(command, ""),
+            Told::Title(id, title) => {
+                if let Some(i) = self.index(id) {
+                    self.tabs[i].title = title;
+                }
+            }
+            Told::Address(id, url) => {
+                // Not while on the home sky, and not the empty page a view starts with.
+                if let Some(i) = self.index(id)
+                    && !self.tabs[i].url.is_empty()
+                    && is_web(&url)
+                {
+                    self.tabs[i].url.clone_from(&url);
+                    self.tabs[i].last = url;
+                    self.save();
+                }
+            }
+            Told::Clean(id, url) => {
+                if let Some(view) = self.index(id).and_then(|i| self.tabs[i].view.as_ref()) {
+                    view.load_url(&url)?;
+                }
+            }
+            Told::Popup(id, url) => {
+                let wanted = is_web(&url) && {
+                    let rules = self.rules.borrow();
+                    let page = self.index(id).map_or("", |i| &self.tabs[i].url);
+                    !(rules.block
+                        && rules
+                            .engine
+                            .as_ref()
+                            .is_some_and(|e| blocker::blocks(e, &url, page, "popup")))
+                };
+                if wanted {
+                    let private = self.index(id).is_some_and(|i| self.tabs[i].private);
+                    self.new_tab(&url, private)?;
+                }
+            }
+            Told::Blocked(id) => {
+                if let Some(i) = self.index(id) {
+                    self.tabs[i].blocked += 1;
+                    // A busy page blocks hundreds: the count follows at the next tick.
+                    return Ok(false);
+                }
+            }
+            Told::FullScreen(full) => {
+                self.full = full;
+                self.window
+                    .set_fullscreen(full.then_some(Fullscreen::Borderless(None)));
+                self.layout()?;
+            }
+            Told::Lists(engine) => self.rules.borrow_mut().engine = Some(*engine),
+            Told::Cleared => return Ok(true),
+            Told::Changed => {}
+        }
+        self.show()?;
+        Ok(false)
+    }
+
+    /// Once a second: the star, sleeping tabs and the memory number.
+    fn tick(&mut self, count: u32) -> wry::Result<()> {
+        let now = Instant::now();
+        let mut revealed = false;
+        for tab in &mut self.tabs {
+            if tab.reveal.is_some_and(|at| at <= now) {
+                tab.reveal = None;
+                revealed = true;
+            }
+        }
+        if revealed {
+            self.layout()?;
+            if let Some(view) = &self.tabs[self.current()].view {
+                view.focus()?;
+            }
+        }
+        let after = self.saved.settings.sleep_after;
+        for tab in &mut self.tabs {
+            if tab.id == self.current || after == 0 {
+                continue;
+            }
+            let idle = tab.seen.elapsed();
+            if let Some(view) = &tab.view {
+                if !tab.asleep && idle >= Duration::from_secs(after) {
+                    tab.asleep = win::sleep(view);
+                } else if tab.asleep && idle >= DISCARD && !tab.url.is_empty() {
+                    tab.view = None;
+                }
+            }
+        }
+        if count.is_multiple_of(3) {
+            self.memory = win::memory(&self.ui) / (1024 * 1024);
+        }
+        self.show()
+    }
+}
+
+fn start(events: &EventLoop<Told>) -> Result<App, Box<dyn std::error::Error>> {
+    let local = std::env::var_os("LOCALAPPDATA").ok_or("LOCALAPPDATA is not set")?;
+    let folder = PathBuf::from(local).join("Featherfall");
+    let saved: Saved = std::fs::read_to_string(folder.join("saved.json"))
+        .ok()
+        .and_then(|text| serde_json::from_str(&text).ok())
+        .unwrap_or_default();
+    if saved.settings.clear_on_close {
+        // Also here, in case the last run ended without closing properly.
+        let _ = std::fs::remove_dir_all(folder.join("web"));
+    }
+
+    // Resource 1 is the icon build.rs puts into the program.
+    let icon = tao::window::Icon::from_resource(1, None).ok();
+    let window = WindowBuilder::new()
+        .with_title("Featherfall")
+        .with_inner_size(LogicalSize::new(1280.0, 860.0))
+        .with_min_inner_size(LogicalSize::new(760.0, 520.0))
+        .with_window_icon(icon.clone())
+        .with_taskbar_icon(icon)
+        .build(events)?;
+    let proxy = events.create_proxy();
+    let mut context = WebContext::new(Some(folder.join("web")));
+    let switches = switches(&saved);
+    let extensions = saved.settings.extensions;
+    let messages = proxy.clone();
+    let area = size(&window);
+    // Made first, so every page view lies on top of it.
+    let ui = WebViewBuilder::new_with_web_context(&mut context)
+        .with_bounds(rect(0.0, 0.0, area.width, area.height))
+        .with_additional_browser_args(switches.clone())
+        .with_browser_extensions_enabled(extensions)
+        .with_background_color((13, 17, 48, 255))
+        .with_html(UI)
+        // The browser's own page goes nowhere else.
+        .with_navigation_handler(|url| url.starts_with("data:") || url.starts_with("about:"))
+        .with_new_window_req_handler(|_, _| NewWindowResponse::Deny)
+        .with_ipc_handler(move |request| {
+            let _ = messages.send_event(Told::Ui(request.into_body()));
+        })
+        .build_as_child(&window)?;
+    win::no_zoom(&ui);
+    win::shortcuts(&ui, proxy.clone())?;
+
+    let lists = folder.join("lists");
+    let engines = proxy.clone();
+    std::thread::spawn(move || {
+        let send = |folder: &Path| {
+            let _ = engines.send_event(Told::Lists(Box::new(blocker::build(folder))));
+        };
+        send(&lists);
+        if blocker::refresh(&lists) {
+            send(&lists);
+        }
+    });
+
+    let mut app = App {
+        tabs: Vec::new(),
+        ui,
+        window,
+        context,
+        proxy,
+        rules: Rc::default(),
+        saved,
+        folder,
+        switches,
+        extensions,
+        current: 0,
+        next: 1,
+        panel: String::new(),
+        full: false,
+        memory: 0,
+        ready: false,
+    };
+    app.apply_rules();
+    let mut open: Vec<String> = app.saved.tabs.clone();
+    open.extend(std::env::args().skip(1).filter(|a| !a.starts_with("--")));
+    if open.is_empty() {
+        app.new_tab("", false)?;
+    }
+    for url in open {
+        app.new_tab(&url, false)?;
+    }
+    // For the pictures the build takes of the program.
+    if let Some(panel) = std::env::args().find_map(|a| a.strip_prefix("--panel=").map(String::from))
+    {
+        app.command("panel", &panel)?;
+    }
+    Ok(app)
+}
+
+pub fn run() {
+    let events: EventLoop<Told> = EventLoopBuilder::with_user_event().build();
+    let mut app = match start(&events) {
+        Ok(app) => app,
+        Err(e) => {
+            // There is no console: without WebView2 the program can only end.
+            eprintln!("featherfall: {e}");
+            std::process::exit(1);
+        }
+    };
+    let proxy = events.create_proxy();
+    let mut next_tick = Instant::now() + Duration::from_secs(1);
+    let mut ticks = 0;
+    let mut closing: Option<Instant> = None;
+    events.run(move |event, _, flow| {
+        let result = match event {
+            Event::UserEvent(told) => app.told(told),
+            Event::WindowEvent { event, .. } => match event {
+                WindowEvent::CloseRequested => Ok(true),
+                WindowEvent::Resized(_) | WindowEvent::ScaleFactorChanged { .. } => {
+                    app.layout().map(|()| false)
+                }
+                _ => Ok(false),
+            },
+            _ => Ok(false),
+        };
+        let mut close = match result {
+            Ok(close) => close,
+            Err(e) => {
+                eprintln!("featherfall: {e}");
+                false
+            }
+        };
+        if Instant::now() >= next_tick {
+            next_tick = Instant::now() + Duration::from_secs(1);
+            ticks += 1;
+            if let Err(e) = app.tick(ticks) {
+                eprintln!("featherfall: {e}");
+            }
+        }
+        if close && closing.is_none() {
+            app.save();
+            if app.saved.settings.clear_on_close {
+                // Wait for the data to be gone before ending.
+                let done = proxy.clone();
+                let cleared = win::clear(&app.ui, move || {
+                    let _ = done.send_event(Told::Cleared);
+                });
+                if cleared.is_ok() {
+                    app.window.set_visible(false);
+                    closing = Some(Instant::now() + Duration::from_secs(5));
+                    close = false;
+                }
+            }
+        } else if closing.is_some_and(|at| !close && Instant::now() >= at) {
+            close = true;
+        }
+        let reveal = app.tabs.iter().filter_map(|t| t.reveal).min();
+        if reveal.is_some_and(|at| at <= Instant::now())
+            && let Err(e) = app.tick(1)
+        {
+            eprintln!("featherfall: {e}");
+        }
+        let wait = app
+            .tabs
+            .iter()
+            .filter_map(|t| t.reveal)
+            .fold(next_tick, Instant::min);
+        *flow = if close {
+            ControlFlow::Exit
+        } else {
+            ControlFlow::WaitUntil(wait)
+        };
+    });
+}
