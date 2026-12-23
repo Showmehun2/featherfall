@@ -1,0 +1,77 @@
+# Run by hand only (Actions tab, or the API).
+name: Windows build
+
+on: workflow_dispatch
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Test
+        run: cargo test --release
+
+      - name: Build
+        run: cargo build --release
+        env:
+          # The program then needs no Visual C++ runtime installed.
+          RUSTFLAGS: -C target-feature=+crt-static
+
+      - name: Gather the download
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory dist | Out-Null
+          Copy-Item target/release/featherfall.exe, README.md, LICENSE-MIT, LICENSE-APACHE, NOTICE.md dist
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: featherfall-windows
+          path: dist
+
+      # Starts the program, takes pictures of the screen and adds up its memory.
+      - name: Try it
+        shell: pwsh
+        run: |
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          New-Item -ItemType Directory shots | Out-Null
+          function Shot($name) {
+            $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+            $img = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+            $g = [System.Drawing.Graphics]::FromImage($img)
+            $g.CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+            $img.Save("$PWD/shots/$name.png")
+            $g.Dispose(); $img.Dispose()
+          }
+          function Memory($name) {
+            $mine = Get-CimInstance Win32_PerfFormattedData_PerfProc_Process |
+              Where-Object { $_.Name -like 'featherfall*' -or $_.Name -like 'msedgewebview2*' }
+            $mb = [math]::Round(($mine | Measure-Object WorkingSetPrivate -Sum).Sum / 1MB)
+            "$name : $mb MB in $(@($mine).Count) processes" | Tee-Object -Append shots/memory.txt
+          }
+          function Try($name, [string[]]$with, $wait) {
+            $p = if ($with) { Start-Process dist/featherfall.exe -ArgumentList $with -PassThru }
+                 else { Start-Process dist/featherfall.exe -PassThru }
+            Start-Sleep $wait
+            Shot $name
+            Memory $name
+            if ($p.HasExited) { throw "$name : the program ended, code $($p.ExitCode)" }
+            $p.CloseMainWindow() | Out-Null
+            if (-not $p.WaitForExit(15000)) { $p.Kill() }
+            Start-Sleep 4
+          }
+          Try home @() 20
+          Try menu @('--panel=menu') 10
+          Try settings @('--panel=settings') 10
+          Try wikipedia @('https://en.wikipedia.org/wiki/Feather') 30
+          Try youtube @('https://www.youtube.com/') 30
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: shots
+          path: shots

@@ -176,20 +176,24 @@ fn keep(path: &Path, text: &str) -> bool {
     looks_right && replace(path, text.as_bytes()).is_ok() && old != text.as_bytes()
 }
 
-/// Downloads the lists that are missing or old. True if any changed.
-pub fn refresh(folder: &Path) -> bool {
-    let _ = std::fs::create_dir_all(folder);
-    let agent: ureq::Agent = ureq::Agent::config_builder()
+/// Downloads over the system's own TLS, checked against the system's certificates.
+pub fn agent() -> ureq::Agent {
+    ureq::Agent::config_builder()
         .tls_config(
             ureq::tls::TlsConfig::builder()
                 .provider(ureq::tls::TlsProvider::NativeTls)
                 .root_certs(ureq::tls::RootCerts::PlatformVerifier)
                 .build(),
         )
-        .https_only(true)
         .timeout_global(Some(Duration::from_secs(60)))
         .build()
-        .into();
+        .into()
+}
+
+/// Downloads the lists that are missing or old. True if any changed.
+pub fn refresh(folder: &Path) -> bool {
+    let _ = std::fs::create_dir_all(folder);
+    let agent = agent();
     let mut changed = false;
     for (file, url) in LISTS {
         let path = folder.join(file);
@@ -276,11 +280,9 @@ pub fn hiding_script(engine: &Engine, page: &str) -> Option<String> {
     )
 }
 
-#[allow(dead_code)] // For the CEF window.
 /// Run in a page, this gives the text that [`generic_hiding_script`] takes.
 pub const COLLECT_NAMES: &str = "(()=>{const c=new Set(),i=new Set();for(const e of document.querySelectorAll('[class],[id]')){e.classList.forEach(n=>c.add(n));const d=e.getAttribute('id');if(d)i.add(d)}return JSON.stringify({classes:[...c],ids:[...i]})})()";
 
-#[allow(dead_code)] // For the CEF window.
 /// The rules that apply to any site, for the class names and ids this page really has.
 pub fn generic_hiding_script(engine: &Engine, page: &str, names: &str) -> Option<String> {
     #[derive(serde::Deserialize)]

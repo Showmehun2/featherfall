@@ -10,10 +10,12 @@ use webview2_com::Microsoft::Web::WebView2::Win32::*;
 use webview2_com::{
     AcceleratorKeyPressedEventHandler, ClearBrowsingDataCompletedHandler,
     ContainsFullScreenElementChangedEventHandler, DOMContentLoadedEventHandler,
+    ExecuteScriptCompletedHandler, FaviconChangedEventHandler, GetFaviconCompletedHandler,
     HistoryChangedEventHandler, PermissionRequestedEventHandler, SourceChangedEventHandler,
     TrySuspendCompletedHandler, WebResourceRequestedEventHandler, take_pwstr,
 };
 use windows::Win32::Foundation::CloseHandle;
+use windows::Win32::System::Com::IStream;
 use windows::Win32::System::ProcessStatus::{
     GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS, PROCESS_MEMORY_COUNTERS_EX,
 };
@@ -24,6 +26,7 @@ use wry::{WebView, WebViewExtWindows};
 
 use crate::app::Told;
 use crate::blocker;
+use crate::icons;
 
 /// What every page view goes by. Changed by the settings while pages are open.
 #[derive(Default)]
@@ -122,19 +125,9 @@ pub fn guard(
 
         let r = rules.clone();
         web.cast::<ICoreWebView2_2>()?.add_DOMContentLoaded(
-            &DOMContentLoadedEventHandler::create(Box::new(move |sender, _| {
-                let Some(sender) = sender else {
-                    return Ok(());
-                };
-                let rules = r.borrow();
-                if rules.cookie_popups
-                    && let Some(engine) = &rules.engine
-                    && let Some(script) =
-                        blocker::hiding_script(engine, &text(|s| sender.Source(s)))
-                {
-                    sender.ExecuteScript(&HSTRING::from(script), None)?;
-                }
-                Ok(())
+            &DOMContentLoadedEventHandler::create(Box::new(move |sender, _| match sender {
+                Some(sender) => hide(&sender, &r),
+                None => Ok(()),
             })),
             &mut token,
         )?;
@@ -170,6 +163,20 @@ pub fn guard(
             &mut token,
         )?;
 
+        // Older WebView2 versions have no icons to give: the planet keeps its letter.
+        if let Ok(web) = web.cast::<ICoreWebView2_15>() {
+            let p = proxy.clone();
+            web.add_FaviconChanged(
+                &FaviconChangedEventHandler::create(Box::new(move |sender, _| {
+                    match sender.map(|s| s.cast::<ICoreWebView2_15>()) {
+                        Some(Ok(web)) => favicon(&web, id, p.clone()),
+                        _ => Ok(()),
+                    }
+                })),
+                &mut token,
+            )?;
+        }
+
         if let Ok(profile) = web
             .cast::<ICoreWebView2_13>()
             .and_then(|w| w.Profile())
@@ -181,6 +188,80 @@ pub fn guard(
         }
     }
     shortcuts(view, proxy)
+}
+
+/// Hides what the lists name for this page: first the rules for the site, then the rules
+/// for any site, for the class names and ids the page really has.
+fn hide(web: &ICoreWebView2, rules: &Rc<RefCell<Rules>>) -> windows_core::Result<()> {
+    let page = text(|s| unsafe { web.Source(s) });
+    {
+        let held = rules.borrow();
+        let (true, Some(engine)) = (held.cookie_popups, &held.engine) else {
+            return Ok(());
+        };
+        if let Some(script) = blocker::hiding_script(engine, &page) {
+            unsafe { web.ExecuteScript(&HSTRING::from(script), None)? };
+        }
+    }
+    let (rules, again) = (rules.clone(), web.clone());
+    unsafe {
+        web.ExecuteScript(
+            &HSTRING::from(blocker::COLLECT_NAMES),
+            &ExecuteScriptCompletedHandler::create(Box::new(move |_, result| {
+                // The script's text answer arrives written as a JSON string.
+                let Ok(names) = serde_json::from_str::<String>(&result) else {
+                    return Ok(());
+                };
+                let held = rules.borrow();
+                if let Some(engine) = &held.engine
+                    && let Some(script) = blocker::generic_hiding_script(engine, &page, &names)
+                {
+                    again.ExecuteScript(&HSTRING::from(script), None)?;
+                }
+                Ok(())
+            })),
+        )
+    }
+}
+
+/// Takes the icon the page view already loaded.
+fn favicon(
+    web: &ICoreWebView2_15,
+    id: usize,
+    proxy: EventLoopProxy<Told>,
+) -> windows_core::Result<()> {
+    unsafe {
+        web.GetFavicon(
+            COREWEBVIEW2_FAVICON_IMAGE_FORMAT_PNG,
+            &GetFaviconCompletedHandler::create(Box::new(move |_, stream| {
+                if let Some(data) = stream.and_then(|s| icons::data_url(&read(&s))) {
+                    let _ = proxy.send_event(Told::PageIcon(id, data));
+                }
+                Ok(())
+            })),
+        )
+    }
+}
+
+/// A stream's bytes, up to a size no icon needs.
+fn read(stream: &IStream) -> Vec<u8> {
+    let mut out = Vec::new();
+    let mut part = [0u8; 4096];
+    while out.len() < 100_000 {
+        let mut got = 0;
+        let done = unsafe {
+            stream.Read(
+                part.as_mut_ptr().cast(),
+                part.len() as u32,
+                Some(&raw mut got),
+            )
+        };
+        if done.is_err() || got == 0 {
+            break;
+        }
+        out.extend_from_slice(&part[..(got as usize).min(part.len())]);
+    }
+    out
 }
 
 /// The browser's keys, which the page would otherwise keep to itself.

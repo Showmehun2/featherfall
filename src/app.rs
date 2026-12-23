@@ -15,7 +15,9 @@ use tao::window::{Fullscreen, Window, WindowBuilder};
 use wry::{NewWindowResponse, Rect, WebContext, WebView, WebViewBuilder, WebViewBuilderExtWindows};
 
 use crate::blocker;
+use crate::icons::{self, Icons};
 use crate::model::{Saved, TABS, clean_link, is_web, proxy_argument, to_url};
+use crate::privacy;
 use crate::win::{self, Rules};
 
 /// Height of the tabs and the address bar above a page. The browser's page uses the same.
@@ -41,6 +43,9 @@ pub enum Told {
     Key(&'static str),
     FullScreen(bool),
     Lists(Box<Engine>),
+    /// A page's icon, or one fetched for a shortcut.
+    PageIcon(usize, String),
+    SiteIcon(String, String),
     Cleared,
     Changed,
 }
@@ -81,6 +86,7 @@ struct App {
     full: bool,
     memory: u64,
     ready: bool,
+    icons: Icons,
 }
 
 fn rect(x: f64, y: f64, width: f64, height: f64) -> Rect {
@@ -100,21 +106,43 @@ fn host(url: &str) -> &str {
 }
 
 fn switches(saved: &Saved) -> String {
-    // SmartScreen stays on: it warns of dangerous sites.
-    let mut out = String::from(
-        "--disable-features=msWebOOUI,msPdfOOUI --disable-background-networking \
-         --disable-sync --disable-domain-reliability --no-pings",
-    );
-    if saved.settings.save_memory {
-        out.push_str(" --renderer-process-limit=4");
+    let proxy = saved
+        .settings
+        .proxy_on
+        .then(|| proxy_argument(&saved.settings.proxy))
+        .flatten();
+    let options = privacy::Options {
+        proxy_on: proxy.is_some(),
+    };
+    let mut out = String::new();
+    for (name, value) in privacy::switches(options) {
+        out.push_str("--");
+        out.push_str(name);
+        if let Some(value) = value {
+            out.push('=');
+            out.push_str(&value);
+        }
+        // Chromium heeds only one list of features: Edge's own two join ours.
+        if name == "disable-features" {
+            out.push_str(",msWebOOUI,msPdfOOUI");
+        }
+        out.push(' ');
     }
-    if saved.settings.proxy_on
-        && let Some(proxy) = proxy_argument(&saved.settings.proxy)
-    {
-        out.push_str(" --proxy-server=");
+    // SmartScreen stays on: it warns of dangerous sites.
+    if saved.settings.save_memory {
+        out.push_str("--renderer-process-limit=4 ");
+    }
+    if let Some(proxy) = proxy {
+        out.push_str("--proxy-server=");
         out.push_str(&proxy);
     }
     out
+}
+
+/// The name an icon is kept under.
+fn icon_key(site: &str) -> &str {
+    let host = host(site);
+    host.strip_prefix("www.").unwrap_or(host)
 }
 
 fn extension_names(folder: &Path) -> Vec<String> {
@@ -337,7 +365,15 @@ impl App {
         } else {
             Vec::new()
         };
+        let icons: serde_json::Map<String, serde_json::Value> = self
+            .tabs
+            .iter()
+            .map(|t| host(&t.url))
+            .chain(self.saved.shortcuts.iter().map(String::as_str))
+            .filter_map(|name| Some((name.to_string(), json!(self.icons.get(icon_key(name))?))))
+            .collect();
         let state = json!({
+            "icons": icons,
             "page": !tab.url.is_empty() && tab.reveal.is_none(),
             "tabs": tabs,
             "url": tab.url,
@@ -448,8 +484,22 @@ impl App {
                 self.layout()?;
             }
             "add" => {
+                let before = self.saved.shortcuts.len();
                 self.saved.add_shortcut(arg);
                 self.save();
+                // Not past a proxy: the request would show the person's own address.
+                if self.saved.shortcuts.len() > before
+                    && !self.saved.settings.proxy_on
+                    && let Some(site) = self.saved.shortcuts.last().cloned()
+                    && self.icons.get(icon_key(&site)).is_none()
+                {
+                    let proxy = self.proxy.clone();
+                    std::thread::spawn(move || {
+                        if let Some(data) = icons::fetch(&site) {
+                            let _ = proxy.send_event(Told::SiteIcon(site, data));
+                        }
+                    });
+                }
             }
             "remove" => {
                 self.saved.remove_shortcut(arg);
@@ -477,6 +527,7 @@ impl App {
                 self.send_background()?;
             }
             "clear" => {
+                self.icons.clear();
                 if let Err(e) = win::clear(&self.ui, || {}) {
                     eprintln!("featherfall: {e}");
                 }
@@ -567,6 +618,15 @@ impl App {
             }
             Told::Lists(engine) => self.rules.borrow_mut().engine = Some(*engine),
             Told::Cleared => return Ok(true),
+            Told::PageIcon(id, data) => {
+                if let Some(i) = self.index(id)
+                    && !self.tabs[i].private
+                {
+                    let key = icon_key(&self.tabs[i].url).to_string();
+                    self.icons.keep(&key, &data);
+                }
+            }
+            Told::SiteIcon(site, data) => self.icons.keep(icon_key(&site), &data),
             Told::Changed => {}
         }
         self.show()?;
@@ -683,7 +743,9 @@ fn start(events: &EventLoop<Told>) -> Result<App, Box<dyn std::error::Error>> {
         full: false,
         memory: 0,
         ready: false,
+        icons: Icons::default(),
     };
+    app.icons = Icons::load(app.folder.join("icons.json"));
     app.apply_rules();
     let mut open: Vec<String> = app.saved.tabs.clone();
     open.extend(std::env::args().skip(1).filter(|a| !a.starts_with("--")));
@@ -744,6 +806,7 @@ pub fn run() {
         if close && closing.is_none() {
             app.save();
             if app.saved.settings.clear_on_close {
+                app.icons.clear();
                 // Wait for the data to be gone before ending.
                 let done = proxy.clone();
                 let cleared = win::clear(&app.ui, move || {
