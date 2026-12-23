@@ -1,4 +1,4 @@
-# Run by hand only (Actions tab, or the API).
+# Temporary: start-up measurement.
 name: Windows build
 
 on: workflow_dispatch
@@ -12,93 +12,18 @@ jobs:
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
-
-      - name: Test
-        run: cargo test --release
-
-      - name: Build
-        run: cargo build --release
+        with:
+          fetch-depth: 0
+      - name: Build both
         env:
-          # The program then needs no Visual C++ runtime installed.
           RUSTFLAGS: -C target-feature=+crt-static
-
-      - name: Gather the download
-        shell: pwsh
         run: |
-          New-Item -ItemType Directory dist | Out-Null
-          Copy-Item target/release/featherfall.exe, README.md, LICENSE-MIT, LICENSE-APACHE, NOTICE.md dist
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: featherfall-windows
-          path: dist
-
-      # Starts the program, takes pictures of the screen and adds up its memory.
-      - name: Try it
-        shell: pwsh
-        run: |
-          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
-          New-Item -ItemType Directory shots | Out-Null
-          function Shot($name) {
-            $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
-            $img = New-Object System.Drawing.Bitmap $b.Width, $b.Height
-            $g = [System.Drawing.Graphics]::FromImage($img)
-            $g.CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
-            $img.Save("$PWD/shots/$name.png")
-            $g.Dispose(); $img.Dispose()
-          }
-          function Memory($name) {
-            $mine = Get-CimInstance Win32_PerfFormattedData_PerfProc_Process |
-              Where-Object { $_.Name -like 'featherfall*' -or $_.Name -like 'msedgewebview2*' }
-            $mb = [math]::Round(($mine | Measure-Object WorkingSetPrivate -Sum).Sum / 1MB)
-            "$name : $mb MB in $(@($mine).Count) processes" | Tee-Object -Append shots/memory.txt
-          }
-          function Visit($name, [string[]]$with, $wait) {
-            $p = if ($with) { Start-Process dist/featherfall.exe -ArgumentList $with -PassThru }
-                 else { Start-Process dist/featherfall.exe -PassThru }
-            Start-Sleep $wait
-            Shot $name
-            Memory $name
-            if ($p.HasExited) { throw "$name : the program ended, code $($p.ExitCode)" }
-            $p.CloseMainWindow() | Out-Null
-            if (-not $p.WaitForExit(15000)) { $p.Kill() }
-            Start-Sleep 4
-          }
-          Visit home @() 20
-          Visit menu @('--panel=menu') 10
-          Visit settings @('--panel=settings') 10
-          Visit wikipedia @('https://en.wikipedia.org/wiki/Feather') 30
-          Visit youtube @('https://www.youtube.com/') 30
-          # Five tabs: all awake at first, then the four unseen ones asleep.
-          $five = 'Feather','Bird','Sky','Star','Moon' | ForEach-Object { "https://en.wikipedia.org/wiki/$_" }
-          $p = Start-Process dist/featherfall.exe -ArgumentList $five -PassThru
-          Start-Sleep 20
-          Memory 'five tabs, awake'
-          Start-Sleep 60
-          Memory 'five tabs, four asleep'
-          Shot five
-          $p.CloseMainWindow() | Out-Null
-          if (-not $p.WaitForExit(15000)) { $p.Kill() }
-
-      # A second program that tests may drive; the download above has no such door.
-      - name: Drive it
-        if: always()
-        shell: pwsh
-        run: |
-          cargo build --release --features test-hooks
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          npm install --prefix "$env:RUNNER_TEMP/pw" --no-save playwright-core@1.56.1
-          $env:NODE_PATH = "$env:RUNNER_TEMP/pw/node_modules"
-          node tests/windows/e2e.js target/release/featherfall.exe shots/e2e
-
-      # The download itself, with no debugger: do unseen tabs really stop?
-      - name: Sleeping tabs
-        if: always()
-        shell: pwsh
-        run: node tests/windows/sleep.js dist/featherfall.exe
-
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: shots
-          path: shots
+          cargo build --release
+          cp target/release/featherfall.exe after.exe
+          git checkout fed86b0 -- src
+          touch src/*.rs
+          cargo build --release
+          cp target/release/featherfall.exe before.exe
+        shell: bash
+      - name: Measure
+        run: node tests/windows/startup.js
