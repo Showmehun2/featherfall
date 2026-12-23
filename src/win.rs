@@ -12,11 +12,11 @@ use webview2_com::Microsoft::Web::WebView2::Win32::*;
 use webview2_com::{
     AcceleratorKeyPressedEventHandler, ClearBrowsingDataCompletedHandler,
     ContainsFullScreenElementChangedEventHandler, DOMContentLoadedEventHandler,
-    ExecuteScriptCompletedHandler, FaviconChangedEventHandler, GetFaviconCompletedHandler,
-    HistoryChangedEventHandler, NavigationStartingEventHandler, NewWindowRequestedEventHandler,
-    PermissionRequestedEventHandler, ProcessFailedEventHandler, SourceChangedEventHandler,
-    TrySuspendCompletedHandler, WebResourceRequestedEventHandler, WindowCloseRequestedEventHandler,
-    take_pwstr,
+    ExecuteScriptCompletedHandler, FaviconChangedEventHandler, FocusChangedEventHandler,
+    GetFaviconCompletedHandler, HistoryChangedEventHandler, NavigationStartingEventHandler,
+    NewWindowRequestedEventHandler, PermissionRequestedEventHandler, ProcessFailedEventHandler,
+    SourceChangedEventHandler, TrySuspendCompletedHandler, WebResourceRequestedEventHandler,
+    WindowCloseRequestedEventHandler, take_pwstr,
 };
 use windows::Win32::Foundation::CloseHandle;
 use windows::Win32::System::Com::IStream;
@@ -440,6 +440,24 @@ pub fn shortcuts(view: &WebView, proxy: EventLoopProxy<Told>) -> windows_core::R
                 };
                 args.SetHandled(true)?;
                 let _ = proxy.send_event(Told::Key(command));
+                Ok(())
+            })),
+            &mut token,
+        )
+    }
+}
+
+/// Tells the window which kind of view has the keyboard.
+pub fn focus_told(
+    view: &WebView,
+    ui: bool,
+    proxy: EventLoopProxy<Told>,
+) -> windows_core::Result<()> {
+    let mut token = 0;
+    unsafe {
+        view.controller().add_GotFocus(
+            &FocusChangedEventHandler::create(Box::new(move |_, _| {
+                let _ = proxy.send_event(Told::Focused(ui));
                 Ok(())
             })),
             &mut token,

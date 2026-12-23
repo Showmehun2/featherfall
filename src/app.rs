@@ -56,6 +56,8 @@ pub enum Told {
     /// A page closed itself.
     Close(usize),
     Blocked(usize),
+    /// A view got the keyboard: the browser's own page, or else a site's.
+    Focused(bool),
     Key(&'static str),
     FullScreen(usize, bool),
     Lists(Box<Engine>),
@@ -118,6 +120,8 @@ struct App {
     full: bool,
     memory: u64,
     ready: bool,
+    /// Whether the browser's own page had the keyboard last.
+    ui_focused: bool,
     icons: Icons,
     sites: Sites,
     closed: Closed,
@@ -275,6 +279,9 @@ impl App {
         }
         if self.index(id).is_some_and(|i| self.tabs[i].muted) {
             win_extras::mute(&view, true);
+        }
+        if let Err(e) = win::focus_told(&view, false, self.proxy.clone()) {
+            eprintln!("featherfall: {e}");
         }
         if let Err(e) = win::watch(&view, id, self.proxy.clone()) {
             eprintln!("featherfall: {e}");
@@ -498,6 +505,18 @@ impl App {
         match &tab.view {
             Some(view) if !tab.url.is_empty() && tab.reveal.is_none() => view.focus(),
             _ => self.ui.focus(),
+        }
+    }
+
+    /// Windows gives a returning window the keyboard, but not the view that had it: typing
+    /// and the browser's keys would go nowhere.
+    fn focus_again(&self) -> wry::Result<()> {
+        if self.tabs.is_empty() {
+            Ok(())
+        } else if self.ui_focused || !self.panel.is_empty() {
+            self.ui.focus()
+        } else {
+            self.focus_current()
         }
     }
 
@@ -1160,6 +1179,10 @@ impl App {
                 }
             }
             Told::Failed(id, what) => self.failed(id, what)?,
+            Told::Focused(ui) => {
+                self.ui_focused = ui;
+                return Ok(false);
+            }
         }
         self.show()?;
         Ok(false)
@@ -1248,6 +1271,7 @@ fn ui_view(
     win_extras::no_engine_keys(&ui);
     win::shortcuts(&ui, proxy.clone())?;
     win::watch(&ui, 0, proxy.clone())?;
+    win::focus_told(&ui, true, proxy.clone())?;
     Ok(ui)
 }
 
@@ -1336,6 +1360,7 @@ fn start(events: &EventLoop<Told>) -> Result<App, Box<dyn std::error::Error>> {
         full: false,
         memory: 0,
         ready: false,
+        ui_focused: true,
         icons: Icons::default(),
         sites: Sites::default(),
         closed: Closed::default(),
@@ -1401,6 +1426,7 @@ pub fn run() {
             Event::UserEvent(told) => app.told(told),
             Event::WindowEvent { event, .. } => match event {
                 WindowEvent::CloseRequested => Ok(true),
+                WindowEvent::Focused(true) => app.focus_again().map(|()| false),
                 WindowEvent::Resized(_) | WindowEvent::ScaleFactorChanged { .. } => {
                     app.layout().map(|()| false)
                 }
