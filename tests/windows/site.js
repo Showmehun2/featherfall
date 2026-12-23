@@ -1,0 +1,40 @@
+// The local website the tests visit.
+const http = require('http');
+
+function site() {
+  const seen = [];
+  const pings = {};
+  // A page that asks for trackers, itself and from a frame of another origin, and calls home
+  // once a second (so that a sleeping tab can be told from a waking one).
+  const server = http.createServer((req, res) => {
+    const url = new URL(req.url, 'http://x');
+    seen.push({ path: url.pathname, search: url.search, headers: req.headers });
+    if (url.pathname === '/ping') {
+      const id = url.searchParams.get('id');
+      pings[id] = (pings[id] || 0) + 1;
+      return res.writeHead(204, { 'cache-control': 'no-store' }).end();
+    }
+    if (url.pathname.endsWith('.js')) {
+      return res.writeHead(200, { 'content-type': 'text/javascript', 'cache-control': 'no-store' }).end('');
+    }
+    res.writeHead(200, { 'content-type': 'text/html', 'cache-control': 'no-store' });
+    if (url.pathname === '/frame') return res.end('<script src="/ff-tracker.js?frame"></script>frame');
+    if (url.pathname === '/plain') return res.end('<title>plain</title>plain');
+    const id = (url.searchParams.get('id') || '0').replace(/\W/g, '');
+    const other = `http://localhost:${server.address().port}`;
+    res.end(`<!doctype html><title>Test ${id}</title><h1>Test page ${id}</h1>
+<script>window.loaded={};
+for (const [name, src] of [['own','/ff-tracker.js'],
+    ['ga','https://www.google-analytics.com/analytics.js'],
+    ['ads','https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js']]) {
+  const s = document.createElement('script'); s.src = src;
+  s.onload = () => loaded[name] = 'loaded'; s.onerror = () => loaded[name] = 'failed';
+  document.head.append(s);
+}
+setInterval(() => fetch('/ping?id=${id}').catch(() => {}), 1000);</script>
+<iframe src="${other}/frame"></iframe>`);
+  });
+  return { server, seen, pings };
+}
+
+module.exports = { site };

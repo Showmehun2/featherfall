@@ -693,8 +693,14 @@ fn start(events: &EventLoop<Told>) -> Result<App, Box<dyn std::error::Error>> {
 
     // Resource 1 is the icon build.rs puts into the program.
     let icon = tao::window::Icon::from_resource(1, None).ok();
+    // A screen too small for the window gets it maximized, or its bottom bar is cut off.
+    let small = events.primary_monitor().is_some_and(|m| {
+        let screen = m.size().to_logical::<f64>(m.scale_factor());
+        screen.width < 1320.0 || screen.height < 940.0
+    });
     let window = WindowBuilder::new()
         .with_title("Featherfall")
+        .with_maximized(small)
         .with_inner_size(LogicalSize::new(1280.0, 860.0))
         .with_min_inner_size(LogicalSize::new(760.0, 520.0))
         .with_window_icon(icon.clone())

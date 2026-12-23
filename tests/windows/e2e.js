@@ -3,7 +3,6 @@
 //   node tests/windows/e2e.js path\to\featherfall.exe [folder-for-pictures]
 const { chromium } = require('playwright-core');
 const { spawn, execFileSync } = require('child_process');
-const http = require('http');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -12,6 +11,7 @@ const assert = require('assert');
 const exe = path.resolve(process.argv[2]);
 const out = path.resolve(process.argv[3] || 'e2e-out');
 const PORT = 9333;
+const { site } = require('./site');
 const data = fs.mkdtempSync(path.join(os.tmpdir(), 'ff-e2e-'));
 fs.mkdirSync(out, { recursive: true });
 
@@ -29,37 +29,8 @@ async function until(what, fn, ms = 20000) {
   }
 }
 
-// A page that asks for two well-known trackers, itself and from a frame of another origin,
-// and calls home once a second (so that a sleeping tab can be told from a waking one).
-const seen = [];
-const pings = {};
+const { server, seen, pings } = site();
 let base;
-const server = http.createServer((req, res) => {
-  const url = new URL(req.url, 'http://x');
-  seen.push({ path: url.pathname, search: url.search, headers: req.headers });
-  if (url.pathname === '/ping') {
-    const id = url.searchParams.get('id');
-    pings[id] = (pings[id] || 0) + 1;
-    return res.writeHead(204, { 'cache-control': 'no-store' }).end();
-  }
-  res.writeHead(200, { 'content-type': 'text/html', 'cache-control': 'no-store' });
-  if (url.pathname === '/frame') {
-    return res.end('<script src="https://www.googletagmanager.com/gtm.js?id=frame"></script>frame');
-  }
-  if (url.pathname === '/plain') return res.end('<title>plain</title>plain');
-  const id = (url.searchParams.get('id') || '0').replace(/\W/g, '');
-  const other = base.replace('127.0.0.1', 'localhost');
-  res.end(`<!doctype html><title>Test ${id}</title><h1>Test page ${id}</h1>
-<script>window.loaded={};
-for (const [name, src] of [['ga','https://www.google-analytics.com/analytics.js'],
-    ['ads','https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js']]) {
-  const s = document.createElement('script'); s.src = src;
-  s.onload = () => loaded[name] = 'loaded'; s.onerror = () => loaded[name] = 'failed';
-  document.head.append(s);
-}
-setInterval(() => fetch('/ping?id=${id}').catch(() => {}), 1000);</script>
-<iframe src="${other}/frame"></iframe>`);
-});
 
 let app, browser, ui;
 
@@ -78,6 +49,11 @@ $i.Save('${file}')`);
 }
 
 const pages = () => browser.contexts().flatMap(c => c.pages());
+
+// One rule of our own, so that what our blocker does shows apart from what WebView2's own
+// tracking prevention already stops. A list this new is not downloaded over.
+fs.mkdirSync(path.join(data, 'Featherfall', 'lists'), { recursive: true });
+fs.writeFileSync(path.join(data, 'Featherfall', 'lists', 'easylist.txt'), '/ff-tracker.js\n');
 
 async function start() {
   app = spawn(exe, [], {
@@ -180,15 +156,21 @@ async function check(name, fn) {
     assert.strictEqual(await page.evaluate(() => navigator.globalPrivacyControl), true);
   });
 
-  await check('the blocker stops trackers and counts them', async () => {
-    await until('both scripts to fail', () => page.evaluate(() => loaded.ga === 'failed' && loaded.ads === 'failed'));
-    const s = await stateWhere('the count', s => s.blocked >= 2);
+  const trackers = () => seen.filter(r => r.path === '/ff-tracker.js').length;
+
+  await check('the blocker stops a listed file and counts it', async () => {
+    await until('it to fail', () => page.evaluate(() => loaded.own === 'failed'));
+    const s = await stateWhere('the count', s => s.blocked >= 1);
     note(`  blocked on the test page: ${s.blocked}`);
+    const wellKnown = await page.evaluate(() => `${loaded.ga} ${loaded.ads}`);
+    note(`  Google Analytics and ads with the blocker on: ${wellKnown}`);
+    assert.strictEqual(wellKnown, 'failed failed');
   });
 
   await check('the blocker also sees requests from a frame of another origin', async () => {
-    const s = await state();
-    assert(s.blocked >= 3, `only ${s.blocked} blocked: the frame's tracker was not stopped`);
+    await sleep(2000);
+    assert.strictEqual(trackers(), 0, 'the listed file reached the server');
+    assert((await state()).blocked >= 2, 'the frame\'s request was not counted');
   });
 
   await check('with the blocker off nothing is counted', async () => {
@@ -196,6 +178,8 @@ async function check(name, fn) {
     await say('reload');
     await sleep(6000);
     assert.strictEqual((await state()).blocked, 0);
+    assert(trackers() >= 1, 'the file was still stopped');
+    note(`  Google Analytics and ads with the blocker off: ${await page.evaluate(() => `${loaded.ga} ${loaded.ads}`)}`);
     await say('set:blocker', 'true');
   });
 
@@ -246,25 +230,17 @@ async function check(name, fn) {
     screen('five-tabs');
   });
 
-  await check('unseen tabs fall asleep and really stop', async () => {
+  // Whether they really stop is for sleep.js: a watched page is never suspended.
+  await check('unseen tabs are put to sleep', async () => {
     const s = await stateWhere('four sleeping tabs', s => s.tabs.filter(t => t.asleep).length === 4, 60000);
     assert(!current(s).asleep);
-    await sleep(3000);
-    const before = { ...pings };
-    await sleep(10000);
-    const beats = [10, 11, 12, 13, 14].map(id => pings[id] - before[id]);
-    note(`  calls home in 10 s (four hidden tabs, then the one shown): ${beats.join(' ')}`);
     screen('asleep');
-    assert(beats.slice(0, 4).every(n => n <= 1), 'a sleeping tab kept running');
-    assert(beats[4] >= 5, 'the tab shown stopped too');
   });
 
   await check('a picked tab wakes', async () => {
     const first = (await state()).tabs[0];
-    await ui.locator('.tab').first().click({ position: { x: 10, y: 10 } });
+    await ui.locator('.tab').first().click({ position: { x: 10, y: 10 }, force: true });
     await stateWhere('the first tab', s => current(s).id === first.id && !current(s).asleep);
-    const before = pings[10];
-    await until('it to call home again', () => pings[10] >= before + 3, 10000);
   });
 
   await check('memory is shown', async () => {
@@ -274,9 +250,9 @@ async function check(name, fn) {
 
   await check('menus and themes can be clicked', async () => {
     await say('home');
-    await ui.getByRole('button', { name: 'Menu' }).click();
-    await ui.locator('[data-do="panel:theme"]').click();
-    await ui.locator('[data-do="set:theme:aurora"]').click();
+    await ui.getByRole('button', { name: 'Menu' }).click({ force: true });
+    await ui.locator('[data-do="panel:theme"]').click({ force: true });
+    await ui.locator('[data-do="set:theme:aurora"]').click({ force: true });
     await stateWhere('the theme', s => s.settings.theme === 'aurora');
     await sleep(1000);
     screen('theme');

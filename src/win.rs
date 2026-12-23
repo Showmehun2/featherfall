@@ -18,6 +18,7 @@ use windows::Win32::Foundation::CloseHandle;
 use windows::Win32::System::Com::IStream;
 use windows::Win32::System::ProcessStatus::{
     GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS, PROCESS_MEMORY_COUNTERS_EX,
+    PROCESS_MEMORY_COUNTERS_EX2,
 };
 use windows::Win32::System::Threading::{OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION};
 use windows::Win32::UI::Input::KeyboardAndMouse::{GetKeyState, VK_CONTROL, VK_SHIFT};
@@ -366,24 +367,38 @@ pub fn memory(view: &WebView) -> u64 {
     total
 }
 
-/// The private memory of one process, or 0 if Windows will not say.
+/// The private memory of one process that is really in RAM (what Task Manager shows), or 0
+/// if Windows will not say.
 fn process_memory(pid: u32) -> u64 {
     unsafe {
         let Ok(process) = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) else {
             return 0;
         };
-        let mut counters = PROCESS_MEMORY_COUNTERS_EX::default();
-        let size = size_of::<PROCESS_MEMORY_COUNTERS_EX>() as u32;
-        let got = GetProcessMemoryInfo(
+        let mut new = PROCESS_MEMORY_COUNTERS_EX2::default();
+        let mut bytes = 0;
+        if GetProcessMemoryInfo(
             process,
-            (&raw mut counters).cast::<PROCESS_MEMORY_COUNTERS>(),
-            size,
-        );
-        let _ = CloseHandle(process);
-        match got {
-            Ok(()) => counters.PrivateUsage as u64,
-            Err(_) => 0,
+            (&raw mut new).cast::<PROCESS_MEMORY_COUNTERS>(),
+            size_of::<PROCESS_MEMORY_COUNTERS_EX2>() as u32,
+        )
+        .is_ok()
+        {
+            bytes = new.PrivateWorkingSetSize;
+        } else {
+            // Older Windows 10: count what is set aside, which reads higher.
+            let mut old = PROCESS_MEMORY_COUNTERS_EX::default();
+            if GetProcessMemoryInfo(
+                process,
+                (&raw mut old).cast::<PROCESS_MEMORY_COUNTERS>(),
+                size_of::<PROCESS_MEMORY_COUNTERS_EX>() as u32,
+            )
+            .is_ok()
+            {
+                bytes = old.PrivateUsage;
+            }
         }
+        let _ = CloseHandle(process);
+        bytes as u64
     }
 }
 
