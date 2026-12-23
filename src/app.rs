@@ -437,11 +437,10 @@ impl App {
                     // Before the view has gone anywhere, so that it keeps its opener.
                     popup.accept(&view);
                     if let Some(tab) = self.tabs.last_mut() {
-                        tab.url = if popup.url.is_empty() {
-                            "about:blank".into()
-                        } else {
-                            popup.url.clone()
-                        };
+                        // Not the address asked for: until it arrives (it may never, with
+                        // a "204" answer) the opener can write into the blank page, which
+                        // must not carry another site's name.
+                        tab.url = "about:blank".into();
                         tab.view = Some(view);
                     }
                     self.pick(id)?;
@@ -669,15 +668,11 @@ impl App {
 
     /// Writes what is kept between starts.
     fn save(&mut self) {
-        self.saved.tabs = if self.saved.settings.restore_tabs {
-            self.tabs
-                .iter()
-                .filter(|t| !t.private && is_web(&t.url))
-                .map(|t| t.url.clone())
-                .collect()
-        } else {
-            Vec::new()
-        };
+        let open = self.tabs.iter().filter(|t| !t.private);
+        self.saved.tabs = self
+            .saved
+            .settings
+            .tabs_to_keep(open.map(|t| t.url.as_str()));
         let _ = std::fs::create_dir_all(&self.folder);
         if let Ok(text) = serde_json::to_string_pretty(&self.saved)
             && let Err(e) = recover::save(&self.folder.join("saved.json"), &text)
@@ -1378,6 +1373,11 @@ fn start(events: &EventLoop<Told>) -> Result<App, Box<dyn std::error::Error>> {
     }
     app.icons = Icons::load(app.folder.join("icons.json"));
     app.sites = Sites::load(app.folder.join("sites.json"));
+    if app.saved.settings.clear_on_close {
+        // What tells where someone has been, if the last run did not get to wipe it.
+        app.icons.clear();
+        app.sites.forget_zoom();
+    }
     app.apply_rules();
     for site in &app.saved.shortcuts {
         app.fetch_icon(site.clone());

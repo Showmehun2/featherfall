@@ -31,7 +31,11 @@ pub fn handed_over(folder: &Path) -> Vec<String> {
         if std::fs::remove_file(&path).is_ok() {
             urls.extend(
                 text.lines()
-                    .filter(|l| crate::model::is_web(l) || l.starts_with("file://"))
+                    // Windows passes an address as it was written, capitals and all.
+                    .filter(|l| {
+                        let lower = l.to_ascii_lowercase();
+                        crate::model::is_web(&lower) || lower.starts_with("file://")
+                    })
                     .map(String::from),
             );
         }
@@ -82,9 +86,9 @@ mod tests {
     #[test]
     fn a_second_start_hands_its_address_over_once() {
         let folder = std::env::temp_dir().join(format!("ff-inbox-{}", std::process::id()));
-        let urls = ["https://a.example/".to_string(), "javascript:x".to_string()];
+        let urls = ["HTTPS://a.example/".to_string(), "javascript:x".to_string()];
         hand_over(&folder, &urls).unwrap();
-        assert_eq!(handed_over(&folder), ["https://a.example/"]);
+        assert_eq!(handed_over(&folder), ["HTTPS://a.example/"]);
         assert!(handed_over(&folder).is_empty());
         std::fs::remove_dir_all(folder).unwrap();
     }

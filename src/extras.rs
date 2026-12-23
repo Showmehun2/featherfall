@@ -87,7 +87,8 @@ pub struct Closed(Vec<String>);
 
 impl Closed {
     pub fn keep(&mut self, url: &str, private: bool) {
-        if private || url.is_empty() {
+        // A blank window cannot come back: its address would be searched for.
+        if private || url.is_empty() || url.starts_with("about:") {
             return;
         }
         if self.0.len() == CLOSED {
@@ -283,5 +284,12 @@ mod tests {
         sites.set_zoom("c", f64::INFINITY);
         assert_eq!(sites.zoom("c"), 1.0);
         let _ = std::fs::remove_file(file);
+    }
+
+    #[test]
+    fn blank_windows_are_not_reopened() {
+        let mut closed = Closed::default();
+        closed.keep("about:blank", false);
+        assert_eq!(closed.take(), None);
     }
 }

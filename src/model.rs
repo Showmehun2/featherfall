@@ -98,6 +98,15 @@ pub const ENGINES: [(&str, &str); 5] = [
 ];
 
 impl Settings {
+    /// Which of the open addresses are written down for the next start. None when everything
+    /// is to be forgotten on close, whatever "reopen tabs" says.
+    pub fn tabs_to_keep<'a>(&self, open: impl Iterator<Item = &'a str>) -> Vec<String> {
+        if !self.restore_tabs || self.clear_on_close {
+            return Vec::new();
+        }
+        open.filter(|url| is_web(url)).map(String::from).collect()
+    }
+
     /// Changes one setting by name. Unknown names and values are ignored.
     pub fn set(&mut self, name: &str, value: &str) {
         let flag = match name {
@@ -601,6 +610,17 @@ mod tests {
         assert_eq!(s.own_bar, "#20265a");
         s.set("theme", "own");
         assert_eq!(s.theme, "own");
+    }
+
+    #[test]
+    fn forgetting_on_close_keeps_no_tabs() {
+        let mut s = Settings::default();
+        let open = ["https://a.example/", "about:blank", ""];
+        assert!(s.tabs_to_keep(open.into_iter()).is_empty());
+        s.restore_tabs = true;
+        assert_eq!(s.tabs_to_keep(open.into_iter()), ["https://a.example/"]);
+        s.clear_on_close = true;
+        assert!(s.tabs_to_keep(open.into_iter()).is_empty());
     }
 
     #[test]

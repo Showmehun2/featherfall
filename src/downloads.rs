@@ -236,7 +236,11 @@ pub mod webview {
         let path = unsafe {
             let _ = download.BytesReceived(&mut received);
             let _ = download.TotalBytesToReceive(&mut total);
-            let _ = download.State(&mut state);
+            // A download whose engine has died answers nothing: it failed, or it would
+            // count as running for ever and keep its tab awake.
+            if download.State(&mut state).is_err() {
+                state = COREWEBVIEW2_DOWNLOAD_STATE_INTERRUPTED;
+            }
             let _ = download.InterruptReason(&mut reason);
             let _ = download.CanResume(&mut can);
             match download.ResultFilePath(&mut path) {
