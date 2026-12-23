@@ -35,6 +35,7 @@ function site() {
     if (url.pathname === '/opener') {
       return res.end(`<title>opener</title><script>window.got=[];addEventListener('message',e=>got.push(e.data));
 window.open('/popup?unasked');</script>
+<a id="nothing" href="#" onclick="window.open('/nothing');return false">nothing</a>
 <button onclick="window.open('/popup','signin','width=400,height=500')">Sign in</button>
 <a id="small" href="/files/small.txt">small</a> <a id="slow" href="/files/slow.txt">slow</a>`);
     }
@@ -42,6 +43,7 @@ window.open('/popup?unasked');</script>
       return res.end(`<title>popup</title>popup<script>setTimeout(()=>{opener&&opener.postMessage('signed in','*');
 setTimeout(()=>window.close(),500)},2500)</script>`);
     }
+    if (url.pathname === '/nothing') return res.writeHead(204).end();
     if (url.pathname === '/plain') return res.end('<title>plain</title>plain');
     const id = (url.searchParams.get('id') || '0').replace(/\W/g, '');
     const other = `http://localhost:${server.address().port}`;

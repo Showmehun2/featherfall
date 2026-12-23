@@ -183,7 +183,7 @@ fn switches(saved: &Saved) -> String {
     }
     // SmartScreen stays on: it warns of dangerous sites.
     if saved.settings.save_memory {
-        out.push_str("--renderer-process-limit=4 ");
+        out.push_str("--renderer-process-limit=4 --js-flags=--optimize-for-size ");
     }
     if let Some(proxy) = proxy {
         out.push_str("--proxy-server=");

@@ -268,6 +268,15 @@ async function check(name, fn) {
   });
   await oneTab();
 
+  await check('a popup that never loads stays about:blank, not the address asked for', async () => {
+    const opener = await open(`${base}/opener?nothing`, '?nothing');
+    await opener.click('#nothing');
+    await stateWhere('the popup tab', s => s.tabs.length === 2);
+    await sleep(2000);
+    assert.strictEqual((await state()).url, 'about:blank');
+  });
+  await oneTab();
+
   await check('a download is listed with its progress and can be cancelled', async () => {
     const p = await open(`${base}/opener?dl`, '?dl');
     await p.click('#small');
