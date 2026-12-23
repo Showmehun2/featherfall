@@ -30,6 +30,7 @@ function site() {
     if (url.pathname.endsWith('.js')) {
       return res.writeHead(200, { 'content-type': 'text/javascript', 'cache-control': 'no-store' }).end('');
     }
+    if (url.pathname === '/nothing') return res.writeHead(204).end();
     res.writeHead(200, { 'content-type': 'text/html', 'cache-control': 'no-store' });
     if (url.pathname === '/frame') return res.end('<script src="/ff-tracker.js?frame"></script>frame');
     if (url.pathname === '/opener') {
@@ -43,7 +44,6 @@ window.open('/popup?unasked');</script>
       return res.end(`<title>popup</title>popup<script>setTimeout(()=>{opener&&opener.postMessage('signed in','*');
 setTimeout(()=>window.close(),500)},2500)</script>`);
     }
-    if (url.pathname === '/nothing') return res.writeHead(204).end();
     if (url.pathname === '/plain') return res.end('<title>plain</title>plain');
     const id = (url.searchParams.get('id') || '0').replace(/\W/g, '');
     const other = `http://localhost:${server.address().port}`;
