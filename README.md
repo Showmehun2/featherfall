@@ -47,6 +47,8 @@ If yours does not,
 - An ad and tracker blocker using Brave's [adblock-rust](https://github.com/brave/adblock-rust),
   and hiding of many cookie pop-ups.
 - Camera, microphone, location and notification requests are refused unless you turn that off.
+- The engine's own strict tracking protection is on too, and works even with the blocker off.
+  If a site breaks, turn it off under Privacy.
 - Tracking additions such as `utm_…` and `fbclid` are cut off links.
 - A downloads list with progress, pause, cancel and "show in folder". It is never written to disk,
   nothing opens by itself, and Edge's own warnings about dangerous files stay.

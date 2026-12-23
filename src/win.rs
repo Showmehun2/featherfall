@@ -48,6 +48,7 @@ pub struct Rules {
     pub block: bool,
     pub cookie_popups: bool,
     pub refuse_permissions: bool,
+    pub strict_tracking: bool,
     pub do_not_track: bool,
     /// Sites where the blocker was turned off.
     pub off: HashSet<String>,
@@ -322,18 +323,30 @@ pub fn guard(
                 &mut token,
             )?;
         }
+    }
+    set_tracking(view, rules.borrow().strict_tracking)?;
+    shortcuts(view, proxy)
+}
 
-        if let Ok(profile) = web
+/// Sets how hard the engine itself blocks trackers. It holds for the view's whole profile.
+/// Older WebView2 versions cannot be told.
+pub fn set_tracking(view: &WebView, strict: bool) -> windows_core::Result<()> {
+    let level = if strict {
+        COREWEBVIEW2_TRACKING_PREVENTION_LEVEL_STRICT
+    } else {
+        COREWEBVIEW2_TRACKING_PREVENTION_LEVEL_NONE
+    };
+    unsafe {
+        if let Ok(profile) = view
+            .webview()
             .cast::<ICoreWebView2_13>()
             .and_then(|w| w.Profile())
             .and_then(|p| p.cast::<ICoreWebView2Profile3>())
         {
-            profile.SetPreferredTrackingPreventionLevel(
-                COREWEBVIEW2_TRACKING_PREVENTION_LEVEL_STRICT,
-            )?;
+            profile.SetPreferredTrackingPreventionLevel(level)?;
         }
     }
-    shortcuts(view, proxy)
+    Ok(())
 }
 
 /// Hides what the lists name for this page: first the rules for the site, then the rules

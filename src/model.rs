@@ -17,6 +17,9 @@ pub struct Settings {
     pub blocker: bool,
     pub cookie_popups: bool,
     pub block_permissions: bool,
+    /// The engine's own blocking of trackers at its strictest. It works even with our
+    /// blocker off.
+    pub strict_tracking: bool,
     pub do_not_track: bool,
     pub clean_links: bool,
     /// Seconds out of sight before a tab sleeps; 0 is never.
@@ -50,6 +53,7 @@ impl Default for Settings {
             blocker: true,
             cookie_popups: true,
             block_permissions: true,
+            strict_tracking: true,
             do_not_track: true,
             clean_links: true,
             sleep_after: 30,
@@ -113,6 +117,7 @@ impl Settings {
             "blocker" => &mut self.blocker,
             "cookie_popups" => &mut self.cookie_popups,
             "block_permissions" => &mut self.block_permissions,
+            "strict_tracking" => &mut self.strict_tracking,
             "do_not_track" => &mut self.do_not_track,
             "clean_links" => &mut self.clean_links,
             "stars" => &mut self.stars,

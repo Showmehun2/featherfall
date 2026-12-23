@@ -296,6 +296,13 @@ impl App {
         rules.off = self.sites.off(false);
         rules.off_private = self.sites.off(true);
         rules.clean_links = s.clean_links;
+        rules.strict_tracking = s.strict_tracking;
+        // Views already open follow too.
+        for view in self.tabs.iter().filter_map(|t| t.view.as_ref()) {
+            if let Err(e) = win::set_tracking(view, s.strict_tracking) {
+                eprintln!("featherfall: {e}");
+            }
+        }
     }
 }
 

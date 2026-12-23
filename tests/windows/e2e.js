@@ -219,7 +219,17 @@ async function check(name, fn) {
     assert.strictEqual((await state()).blocked, 0);
     assert(trackers() >= 1, 'the file was still stopped');
     note(`  Google Analytics and ads with the blocker off: ${await page.evaluate(() => `${loaded.ga} ${loaded.ads}`)}`);
+  });
+
+  await check('with strict tracking protection off too, the engine lets them load', async () => {
+    await say('set:strict_tracking', 'false');
+    await say('reload');
+    await sleep(6000);
+    const got = await page.evaluate(() => `${loaded.ga} ${loaded.ads}`);
+    note(`  Google Analytics and ads with both off: ${got}`);
+    await say('set:strict_tracking', 'true');
     await say('set:blocker', 'true');
+    assert.strictEqual(got, 'loaded loaded');
   });
 
   await check('tracking additions are cut off links', async () => {

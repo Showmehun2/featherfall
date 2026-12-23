@@ -94,6 +94,7 @@ lets you pick the sky and bar colours; very light ones are darkened so text stay
 | Hide cookie pop-ups | Hides many cookie boxes |
 | Ask sites not to track me | Asks sites not to track you. They may ignore it |
 | Refuse camera, microphone, location, notifications | Says no to these requests |
+| Strict tracking protection | The engine's own tracker blocking, even with the blocker off. Turn it off if a site breaks |
 | Cut tracking off links | Removes things like `utm_…` and `fbclid` |
 | Forget everything on close | Wipes cookies, cache, history, site icons and zoom when you close. Bookmarks stay |
 | Clear browsing data now | Wipes them now |
