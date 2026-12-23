@@ -5,13 +5,25 @@ search bar is a cloud. Pages are shown by Microsoft's
 [WebView2](https://learn.microsoft.com/en-us/microsoft-edge/webview2/), the Chromium-based engine
 of Edge. The browser is written in Rust, its own screens in HTML and CSS.
 
-Featherfall is young. Parts are still being built, and it has had little testing on a real PC.
+Featherfall is young. It is tried automatically on a Windows build machine, but has had little use
+on a real PC.
 
 ## Get it
 
-**Download:** open the **Actions** tab, pick the newest successful "Windows build" and take
-`featherfall-windows` under **Artifacts** (you need to be signed in to GitHub). It is not signed,
-so Windows may warn you before the first start.
+**Download:** open the **Actions** tab of this repository (you need to be signed in to GitHub),
+pick a workflow, open its newest successful run and take the file under **Artifacts**:
+
+| Workflow | Artifact | What you get |
+|---|---|---|
+| Windows installer | `featherfall-setup` | `FeatherfallSetup.exe`, installs for your user only, no administrator rights |
+| Windows build | `featherfall-windows` | `featherfall.exe`, runs without installing |
+
+The workflows are run by hand, so the newest build may be older than the newest code. Nothing is
+signed, so Windows may warn you before the first start.
+
+The installer adds Start menu and desktop shortcuts (the desktop one can be left out) and an
+uninstaller, which asks before deleting your data. It lists Featherfall as a browser in Windows
+but never makes it the default: you choose that in Windows' settings.
 
 **Or build it yourself** (Windows, a recent
 [Rust](https://rustup.rs) and the Visual Studio C++ build tools):
@@ -26,11 +38,11 @@ If yours does not,
 
 ## What it does
 
-- A home sky with up to nine shortcut planets. Add your own, or remove one. Planets show each
-  website's own icon, asked from that site only.
+- A home sky with up to nine shortcut planets. Add, remove, rename or drag them. Planets show
+  each website's own icon, asked from that site only.
 - H.264 video and AAC sound play, as in Edge.
 - The engine is Microsoft's WebView2 Runtime, which Microsoft keeps updated.
-- The blocker can be turned off for one site (menu, Privacy).
+- The blocker can be turned off for one site: click the shield above the page.
 - Tabs, private tabs, back and forward. Tabs you do not look at go to sleep.
 - An ad and tracker blocker using Brave's [adblock-rust](https://github.com/brave/adblock-rust),
   and hiding of many cookie pop-ups.
@@ -38,7 +50,13 @@ If yours does not,
 - Tracking additions such as `utm_…` and `fbclid` are cut off links.
 - A downloads list with progress, pause, cancel and "show in folder". It is never written to disk,
   nothing opens by itself, and Edge's own warnings about dangerous files stay.
-- Six themes, or your own picture as the background.
+- Six themes, your own colours, or your own picture as the background.
+- Customise: highlight colour, corner roundness, planet size, stars, shooting star, a clock.
+- Bookmarks and history, searchable and kept only on your PC, offered as you type an address.
+- Import bookmarks from another browser's exported HTML file; save and load your settings.
+- Find in page, zoom per site, mute a tab, reopen a closed tab, full screen.
+- Can open links and `.html` files as your default browser. A second start opens them in the
+  window already running.
 - A choice of search engine (DuckDuckGo to start with), a proxy setting, and "forget everything
   on close".
 - A live memory number in the bar.
@@ -53,6 +71,12 @@ If yours does not,
 - **Featherfall does not update itself.** The engine is updated by Microsoft; Featherfall's own
   code, and any extension you added, you update by hand.
 - Windows only.
+
+## Memory
+
+Measured once on a Windows build machine (private memory of all processes; your PC will differ):
+about 80 MB on the home screen, 160 MB with one Wikipedia page, 335 MB with the YouTube front
+page. Five Wikipedia tabs took about 500 MB awake and 225 MB with four of them asleep.
 
 ## Keys
 
@@ -82,9 +106,11 @@ the next start and load when you open them.
 ## Where your data lives
 
 Everything is in `%LOCALAPPDATA%\Featherfall` on your own PC: settings and shortcuts
-(`saved.json`), bookmarks and history (`library.json`; private tabs are never written there), your background picture, the downloaded filter lists (`lists`), extensions you
-put there (`extensions`) and what websites store, such as cookies and cache. Close the browser
-and delete the folder to start over. Downloads go where Windows keeps your downloads.
+(`saved.json` and a backup), bookmarks and history (`library.json`; private tabs are never
+written there), site icons, zoom and per-site blocker choices, your background picture, the
+downloaded filter lists (`lists`), extensions you put there (`extensions`) and what websites
+store, such as cookies and cache. Close the browser and delete the folder to start over.
+Downloads go where Windows keeps your downloads, and so does a saved settings file.
 
 ## Privacy
 
@@ -95,7 +121,10 @@ and delete the folder to start over. Downloads go where Windows keeps your downl
   reaches Microsoft.
 - It fetches filter lists from `easylist.to` and `secure.fanboy.co.nz` every few days. Those
   servers see your internet address, like any site you visit.
-- What you type as a search goes to the search engine you chose.
+- What you type as a search goes to the search engine you chose. Address suggestions come only
+  from your own bookmarks and history.
+- At start, each shortcut site without a saved icon is asked for it, so those sites see your
+  internet address (or your proxy's) even before you open them.
 - Saved cookies are encrypted on disk by the engine, tied to your Windows account. That does not
   protect them from programs running as you. Settings, shortcuts and other data are not
   encrypted by Featherfall.

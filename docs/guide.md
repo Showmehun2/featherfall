@@ -1,8 +1,15 @@
 # How to use Featherfall
 
-The pictures come from the browser's screens running in a test stand-in, so sizes, numbers and
-addresses in them are examples. Featherfall is young: much of it has had little testing on a
-real PC.
+The pictures come from the browser's screens running in a test stand-in: sizes and numbers in
+them are examples, web pages are blank, and planets show letters where the real program shows
+site icons. Featherfall is young and has had little use on a real PC.
+
+## Installing
+
+Run `FeatherfallSetup.exe` (no administrator rights needed) or just start `featherfall.exe`.
+[The README](../README.md#get-it) says where to get them. The installer never changes your
+default browser; tick the box on its last page, or use Windows' **Default apps** settings, to
+choose Featherfall yourself.
 
 ## The home sky
 
@@ -13,6 +20,8 @@ real PC.
 - **Planets** are your shortcuts. Click one to open the site. Up to 9.
 - **Add** (the small planet with +): type a site, like `reddit.com`, and press Enter.
 - **Delete a shortcut:** move the mouse over its planet and click the ×.
+- **Move a shortcut:** drag its planet onto another one's place. **Right-click** a planet to
+  rename or reorder.
 - **Bottom bar:** back, reload, forward, the shield (how many things were blocked on the page),
   the memory in use, and ••• (the menu).
 
@@ -31,7 +40,9 @@ real PC.
   are offered. Use the arrow keys and Enter, or click one. Nothing you type is sent anywhere to
   make these offers.
 - **☆** bookmarks the page. ★ means it is bookmarked; click again to remove it.
-- The **shield** counts blocked requests. The number beside the chip is memory in use.
+- The **shield** counts blocked requests. Click it to turn the blocker off or on for this site;
+  it turns red and dashed when off.
+- The number beside the chip is memory in use.
 
 ## The menu (•••)
 
@@ -42,6 +53,7 @@ real PC.
 | New private tab | Opens a tab that keeps no history and is not reopened later |
 | Ad and tracker blocker | Turns blocking on or off everywhere |
 | Theme | Picks the sky |
+| Customise | Colours, corners, planet size, stars, clock |
 | Privacy | Privacy switches |
 | Settings | Search engine, sleeping, looks, memory, proxy |
 | Extensions | Runs your own unpacked extensions |
@@ -55,7 +67,21 @@ Press Esc or click outside to close the menu.
 
 ![Themes](img/theme.jpg)
 
-Starry night, Aurora, Moonlit sea, Sunset, Fireflies and Cherry blossom.
+Starry night, Aurora, Moonlit sea, Sunset, Fireflies and Cherry blossom. **Your own colours**
+lets you pick the sky and bar colours; very light ones are darkened so text stays readable.
+
+### Customise
+
+![Customise](img/customise.jpg) ![Arrange shortcuts](img/shortcuts.jpg)
+
+| Row | What it does |
+|---|---|
+| Highlight colour | Your own accent colour; **Use the theme's colour** takes it back |
+| Corners | From square to fully round |
+| Planet size | 70% to 130% |
+| Stars, Shooting star | Turn them off or on. Without the shooting star pages open at once |
+| Clock | A clock on the home sky (off to start with) |
+| Arrange shortcuts | Rename a planet (leave empty for the usual name) or move it earlier or later |
 
 ### Privacy
 
@@ -66,10 +92,10 @@ Starry night, Aurora, Moonlit sea, Sunset, Fireflies and Cherry blossom.
 | Ad and tracker blocker | Blocks ads and trackers |
 | Block on this site | Shown on a page. Turn **Off** if a site breaks; the page reloads |
 | Hide cookie pop-ups | Hides many cookie boxes |
-| Say "do not track me" | Asks sites not to track you. They may ignore it |
-| Refuse camera, microphone, location, notices | Says no to these requests |
+| Ask sites not to track me | Asks sites not to track you. They may ignore it |
+| Refuse camera, microphone, location, notifications | Says no to these requests |
 | Cut tracking off links | Removes things like `utm_…` and `fbclid` |
-| Forget everything on close | Wipes cookies, cache and history when you close. Bookmarks stay |
+| Forget everything on close | Wipes cookies, cache, history, site icons and zoom when you close. Bookmarks stay |
 | Clear browsing data now | Wipes them now |
 
 No browser setting makes you invisible. Sites still see your internet address unless you use a
@@ -83,13 +109,23 @@ proxy.
 |---|---|
 | Search with | DuckDuckGo, Brave Search, Startpage, Google or Bing |
 | Sleep unused tabs | After 30 seconds, 1 minute, 5 minutes, or never |
-| Round buttons | Off makes corners square |
 | Animations | Off stops the moving things |
-| Use less memory | Lets pages share fewer processes |
+| Use fewer processes (less memory) | Lets pages share fewer processes |
 | Reopen tabs next time | Opens your tabs again at the next start (not private ones) |
-| Proxy | Sends traffic through the proxy you type below, as `host:port` or `socks5://host:port` |
+| Proxy | Sends traffic through the proxy you type below, as `host:port` or `socks5://host:port`. It cannot be turned on without an address |
+| Import and export | See below |
 
-**Use less memory** and the proxy settings work after you close and start the browser again.
+**Use fewer processes** and the proxy settings work after you close and start the browser again.
+
+### Import and export
+
+![Import and export](img/move.jpg)
+
+- **Import bookmarks:** first export bookmarks to an HTML file from your other browser, then
+  pick that file. Folders are not kept, and there is room for 1000 bookmarks.
+- **Save my settings to a file:** writes `featherfall-settings.json` to your Downloads folder.
+- **Load settings from a file:** reads such a file. Proxy and extensions are never saved or
+  loaded this way. A file can switch protections off, so load only your own.
 
 ### Extensions
 
@@ -142,6 +178,12 @@ Closing the whole browser stops downloads that are still running.
 | Ctrl+Shift+S | Save a picture of the visible page to Downloads (also in the menu) |
 | F11 | Full screen |
 | Esc | Close the menu |
+
+## If something goes wrong
+
+A page that crashes shows **This page stopped working** with a Reload button. If the WebView2
+Runtime is missing, a message offers Microsoft's download page. Starting Featherfall a second
+time brings up the window already open.
 
 ## Where your things are kept
 
