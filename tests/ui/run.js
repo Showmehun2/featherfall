@@ -436,6 +436,35 @@ function fakeApp() {
   await page.keyboard.press('Escape');
   await wait(100);
 
+  // Keyboard focus is not lost when things are drawn again.
+  await page.setViewportSize({ width: 1280, height: 860 });
+  await page.evaluate(() => { window.app.command('home', ''); window.app.command('panel', ''); });
+  await wait(800);
+  const focused = () => page.evaluate(() => { const e = document.activeElement;
+    return e.getAttribute('aria-label') || e.dataset.do || e.id || e.tagName; });
+  const key = async (sel, k = 'Enter') => { if (sel) await page.focus(sel); await page.keyboard.press(k); await wait(150); };
+  await key('#bottom [data-do="panel:menu"]');
+  assert.equal(await focused(), 'private', 'an opened menu takes focus');
+  assert.equal(await page.getAttribute('#panel', 'aria-label'), 'Menu');
+  await key('#panel [data-do="panel:privacy"]');
+  assert.equal(await focused(), 'Back');
+  await key('#panel [data-do^="set:cookie_popups"]');
+  assert.match(await focused(), /^set:cookie_popups/, 'a changed switch keeps focus');
+  assert.equal(await page.getAttribute('#panel [data-do^="set:cookie_popups"]', 'role'), 'switch');
+  await key(null, 'Escape');
+  assert.equal(await focused(), 'Menu', 'closing gives focus back');
+  await page.focus('#tabs .t');
+  await page.evaluate(() => { window.app.S.tabs[0].title = 'Renamed'; window.app.S.tabs[0].private = true; window.app.show(); });
+  assert.match(await focused(), /^Renamed(, asleep)?, private$/);
+  await page.focus('#planets [data-url="youtube.com"] .ball');
+  await page.evaluate(() => { window.app.S.shortcuts = window.app.S.shortcuts.slice().reverse(); window.app.show(); });
+  assert.equal(await focused(), 'Open YouTube');
+  await page.evaluate(() => { window.app.S.shortcuts = window.app.S.shortcuts.slice(0, 3); window.app.show(); });
+  await wait(1500);
+  await key('#planets [data-do="add"]');
+  await key(null, 'Escape');
+  assert.equal(await focused(), 'Add a site', 'Escape returns to Add');
+
   assert.deepStrictEqual(errors, []);
   console.log('all checks passed');
   await browser.close();
