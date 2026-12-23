@@ -122,11 +122,12 @@ body.home .panel{bottom:24px} body.browsing .panel{top:136px}
 .panel p{margin:6px 12px;font-size:13px;color:#4a5188}
 .panel ul{margin:4px 12px;padding-left:18px}
 .tab .lock{flex:none;font-size:13px}
+.tab .snd{flex:none;width:24px;height:24px;border-radius:50%;font-size:13px}.tab .snd:hover{background:rgba(127,140,220,.35)}
 input{user-select:text}
 .row{box-sizing:border-box} .ram{white-space:nowrap}
 /* A crowded rail: each tab keeps its icon, the open one keeps its cross as well. */
 #tabs .tab{container-type:inline-size} #tabs .tab.on{min-width:80px}
-@container (max-width:110px){.tab .lock,.tab .moon,.tab .zz{display:none}}
+@container (max-width:110px){.tab .snd,.tab .lock,.tab .moon,.tab .zz{display:none}}
 @container (max-width:64px){.tab .x{display:none} .tab .t{font-size:0}}
 /* The home layer is a full 1280x800 sheet: only the things on it take clicks, not the sheet itself. */
 #stage{pointer-events:none} #cloud,#adder,#bottom .bar,.planet{pointer-events:auto}
@@ -222,7 +223,7 @@ let drawn='',seenIds=null;
 function drawTabs(){const key=JSON.stringify(S.tabs);if(key===drawn)return;drawn=key;const bar=$('#tabs');bar.textContent='';
  for(const t of S.tabs){const info=t.host?site(t.host):{name:'New tab',col:'#6a74c9',logo:PLUS};
   const el=document.createElement('div');el.className='tab'+(t.current?' on':'')+(t.asleep?' asleep':'');el.dataset.do='pick:'+t.id;
-  el.innerHTML=`<span class="mini" style="background:${info.col}"><svg width="12" height="12" viewBox="0 0 24 24" aria-hidden="true">${info.logo}</svg></span><button class="t" role="tab" aria-selected="${t.current}" data-do="pick:${t.id}"></button>${t.private?'<span class="lock" title="Private tab">🕶</span>':''}${t.asleep?moon:''}<button class="x" aria-label="Close tab" data-do="close:${t.id}">×</button>`;
+  el.innerHTML=`<span class="mini" style="background:${info.col}"><svg width="12" height="12" viewBox="0 0 24 24" aria-hidden="true">${info.logo}</svg></span><button class="t" role="tab" aria-selected="${t.current}" data-do="pick:${t.id}"></button>${t.private?'<span class="lock" title="Private tab">🕶</span>':''}${t.muted||t.sound?`<button class="snd" aria-label="${t.muted?'Unmute tab':'Mute tab'}" title="${t.muted?'Unmute':'Mute'} (Ctrl+M)" data-do="mute:${t.id}">${t.muted?'🔇':'🔊'}</button>`:''}${t.asleep?moon:''}<button class="x" aria-label="Close tab" data-do="close:${t.id}">×</button>`;
   el.querySelector('.t').textContent=t.title||info.name;if(t.host)el.querySelector('.mini').dataset.icon=t.host;el.title=t.asleep?(t.title||info.name)+' is asleep. Click to wake it.':t.title||info.name;bar.append(el);
   if(seenIds&&!seenIds.includes(t.id))anim(el,[{width:'0px',opacity:0,transform:'translateY(-30px)'},{width:el.offsetWidth+'px',opacity:1,transform:'none'}],{duration:420,easing:'cubic-bezier(.2,.9,.3,1.25)'});}
  seenIds=S.tabs.map(t=>t.id);
@@ -240,7 +241,7 @@ const toggle=(label,name)=>row(label,S.settings[name]?'On':'Off',`set:${name}:${
 const back=(t,to='menu')=>row('‹ '+t,'','panel:'+to);
 let panelKey='';
 function drawPanel(){const el=$('#panel'),v=S.panel,s=S.settings;el.hidden=!v;
- const key=JSON.stringify([v,s,S.extensions]);if(!v){panelKey='';return}
+ const key=JSON.stringify([v,s,S.extensions,S.page,S.url,S.siteOff]);if(!v){panelKey='';return}
  const mem=el.querySelector('.mem');if(mem)mem.textContent=(S.memory||'…')+' MB';if(key===panelKey)return;
  const same=panelKey.startsWith(JSON.stringify([v]).slice(0,-1)+','),top=same?el.scrollTop:0,
   focus=same&&el.contains(document.activeElement)?document.activeElement.closest('[data-do]'):null,
@@ -248,7 +249,7 @@ function drawPanel(){const el=$('#panel'),v=S.panel,s=S.settings;el.hidden=!v;
  panelKey=key;let h='';
  if(v==='menu')h=row('New private tab','🕶','private')+toggle('Ad and tracker blocker','blocker')+row('Theme','›','panel:theme')+row('Privacy','›','panel:privacy')+row('Settings','›','panel:settings')+row('Extensions','›','panel:extensions')+row('Background picture','›','panel:picture')+row('Downloads','›','downloads')+`<div class="row"><span>Memory</span><b class="mem">${S.memory||'…'} MB</b></div>`;
  else if(v==='theme')h=back('Theme')+Object.entries(THEMES).map(([k,[name,c]])=>row(`<span class="dot" style="background:${c}"></span> ${name}`,s.theme===k?'✓':'','set:theme:'+k)).join('');
- else if(v==='privacy')h=back('Privacy')+toggle('Ad and tracker blocker','blocker')+toggle('Hide cookie pop-ups','cookie_popups')+toggle('Say "do not track me"','do_not_track')+toggle('Refuse camera, microphone, location, notices','block_permissions')+toggle('Cut tracking off links','clean_links')+toggle('Forget everything on close','clear_on_close')+row('Clear browsing data now','','clear')+'<p>Cookies are stored encrypted by Windows. Sites still see your internet address unless you use a proxy.</p>';
+ else if(v==='privacy')h=back('Privacy')+toggle('Ad and tracker blocker','blocker')+(S.page&&s.blocker?row('Block on this site',S.siteOff?'Off':'On','site'):'')+toggle('Hide cookie pop-ups','cookie_popups')+toggle('Say "do not track me"','do_not_track')+toggle('Refuse camera, microphone, location, notices','block_permissions')+toggle('Cut tracking off links','clean_links')+toggle('Forget everything on close','clear_on_close')+row('Clear browsing data now','','clear')+'<p>Cookies are stored encrypted by Windows. Sites still see your internet address unless you use a proxy.</p>';
  else if(v==='settings')h=back('Settings')+row('Search with',ENGINES[s.search]+' ›','panel:search')+row('Sleep unused tabs',SLEEP[s.sleep_after]+' ›','panel:sleep')+toggle('Round buttons','round')+toggle('Animations','motion')+toggle('Use less memory','save_memory')+toggle('Reopen tabs next time','restore_tabs')+toggle('Proxy','proxy_on')+`<form id="proxy"><input type="text" aria-label="Proxy address" placeholder="Proxy: host:port or socks5://host:port" value=""></form><p>Memory and proxy settings start working after a restart.</p>`;
  else if(v==='search')h=back('Search with','settings')+Object.entries(ENGINES).map(([k,name])=>row(name,s.search===k?'✓':'','set:search:'+k)).join('');
  else if(v==='sleep')h=back('Sleep after','settings')+Object.entries(SLEEP).map(([k,name])=>row(name,String(s.sleep_after)===k?'✓':'','set:sleep_after:'+k)).join('');

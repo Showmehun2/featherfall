@@ -2,6 +2,7 @@
 //! and counting memory.
 
 use std::cell::RefCell;
+use std::collections::HashSet;
 use std::rc::Rc;
 
 use adblock::Engine;
@@ -20,12 +21,13 @@ use windows::Win32::System::ProcessStatus::{
     GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS, PROCESS_MEMORY_COUNTERS_EX,
 };
 use windows::Win32::System::Threading::{OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION};
-use windows::Win32::UI::Input::KeyboardAndMouse::{GetKeyState, VK_CONTROL, VK_SHIFT};
+use windows::Win32::UI::Input::KeyboardAndMouse::{GetKeyState, VK_CONTROL, VK_MENU, VK_SHIFT};
 use windows_core::{HSTRING, Interface, PWSTR, w};
 use wry::{WebView, WebViewExtWindows};
 
 use crate::app::Told;
 use crate::blocker;
+use crate::extras;
 use crate::icons;
 
 /// What every page view goes by. Changed by the settings while pages are open.
@@ -36,6 +38,15 @@ pub struct Rules {
     pub cookie_popups: bool,
     pub refuse_permissions: bool,
     pub do_not_track: bool,
+    /// Sites where the blocker was turned off.
+    pub off: HashSet<String>,
+}
+
+impl Rules {
+    /// Whether the blocker is off for the site of this page.
+    pub fn is_off(&self, page: &str) -> bool {
+        self.off.contains(crate::app::icon_key(page))
+    }
 }
 
 /// Reads a string WebView2 hands out.
@@ -91,6 +102,7 @@ pub fn guard(
                 let own = url.split('#').next() == page.split('#').next();
                 if rules.block
                     && !own
+                    && !rules.is_off(&page)
                     && rules
                         .engine
                         .as_ref()
@@ -196,6 +208,9 @@ fn hide(web: &ICoreWebView2, rules: &Rc<RefCell<Rules>>) -> windows_core::Result
     let page = text(|s| unsafe { web.Source(s) });
     {
         let held = rules.borrow();
+        if held.is_off(&page) {
+            return Ok(());
+        }
         let (true, Some(engine)) = (held.cookie_popups, &held.engine) else {
             return Ok(());
         };
@@ -277,18 +292,13 @@ pub fn shortcuts(view: &WebView, proxy: EventLoopProxy<Told>) -> windows_core::R
                 args.KeyEventKind(&mut event)?;
                 let mut key = 0;
                 args.VirtualKey(&mut key)?;
-                if event != COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN
-                    || GetKeyState(i32::from(VK_CONTROL.0)) >= 0
-                {
+                if event != COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN {
                     return Ok(());
                 }
-                let shift = GetKeyState(i32::from(VK_SHIFT.0)) < 0;
-                let command = match (key as u8, shift) {
-                    (b'T', false) => "new",
-                    (b'W', false) => "close",
-                    (b'L', false) => "address",
-                    (b'P', true) => "private",
-                    _ => return Ok(()),
+                let down = |key: u16| GetKeyState(i32::from(key)) < 0;
+                let (ctrl, shift, alt) = (down(VK_CONTROL.0), down(VK_SHIFT.0), down(VK_MENU.0));
+                let Some(command) = extras::key(key, ctrl, shift, alt) else {
+                    return Ok(());
                 };
                 args.SetHandled(true)?;
                 let _ = proxy.send_event(Told::Key(command));

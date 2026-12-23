@@ -29,8 +29,8 @@ function fakeApp() {
     window.ff.apply(JSON.parse(JSON.stringify({
       page: !!t.url && !t.reveal,
       tabs: S.tabs.map((x) => ({ id: x.id, title: x.title, host: x.url.replace(/^.*?:\/\//, '').split(/[/?#]/)[0],
-        asleep: x.asleep, private: x.private, current: x.id === S.current })),
-      icons: S.icons, url: t.url, blocked: t.url ? 7 : 0, memory: S.memory, shortcuts: S.shortcuts, settings: S.settings,
+        asleep: x.asleep, muted: x.muted, sound: x.sound, private: x.private, current: x.id === S.current })),
+      icons: S.icons, siteOff: !!S.siteOff, url: t.url, blocked: t.url ? 7 : 0, memory: S.memory, shortcuts: S.shortcuts, settings: S.settings,
       panel: S.panel || null, extensions: S.panel === 'extensions' ? S.extensions : [],
     })));
   };
@@ -54,7 +54,9 @@ function fakeApp() {
     else if (cmd === 'add') {
       let s = arg.trim().toLowerCase().replace(/^https?:\/\//, '').replace(/^www\./, '').replace(/\/+$/, '');
       if (s && !/\s/.test(s)) { if (!s.includes('.')) s += '.com'; if (S.shortcuts.length < 9 && !S.shortcuts.includes(s)) S.shortcuts.push(s); }
-    } else if (cmd === 'remove') S.shortcuts = S.shortcuts.filter((s) => s !== arg);
+    } else if (cmd === 'mute') { const x = S.tabs.find((y) => y.id === +arg); x.muted = !x.muted; }
+    else if (cmd === 'site') S.siteOff = !S.siteOff;
+    else if (cmd === 'remove') S.shortcuts = S.shortcuts.filter((s) => s !== arg);
     else if (cmd === 'panel') S.panel = arg;
     else if (cmd === 'background') { S.picture = arg; window.ff.background(arg); }
     else if (cmd === 'nopicture') window.ff.background(null);
@@ -337,6 +339,18 @@ function fakeApp() {
   await page.setViewportSize({ width: 760, height: 520 });
   await wait(600);
   assert.equal(await page.evaluate(() => document.querySelector('#tabs .tab').offsetWidth), 190);
+
+  // A tab that makes sound can be muted from the tab itself.
+  await page.evaluate(() => { window.app.S.tabs[0].sound = true; window.app.show(); });
+  await press('#tabs .snd');
+  assert.deepStrictEqual(await last(), ['mute', String(await page.evaluate(() => window.app.S.tabs[0].id))]);
+  assert.equal(await page.getAttribute('#tabs .snd', 'aria-label'), 'Unmute tab');
+  // The blocker can be turned off for the site shown.
+  await page.evaluate(() => { window.app.command('go', 'https://example.com/'); window.app.command('panel', 'privacy'); });
+  await wait(1800);
+  await press('#panel [data-do="site"]');
+  assert.deepStrictEqual(await last(), ['site', '']);
+  assert.match(await page.textContent('#panel [data-do="site"]'), /Off/);
 
   assert.deepStrictEqual(errors, []);
   console.log('all checks passed');

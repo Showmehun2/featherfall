@@ -1,0 +1,243 @@
+//! Keys, zoom, closed tabs and what is chosen for single sites. Nothing here needs a window.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::PathBuf;
+
+use serde::{Deserialize, Serialize};
+
+/// Most closed tabs that can be brought back.
+const CLOSED: usize = 20;
+/// The zoom steps, as other browsers have them.
+const ZOOMS: [f64; 15] = [
+    0.25, 0.33, 0.5, 0.67, 0.75, 0.9, 1.0, 1.1, 1.25, 1.5, 1.75, 2.0, 2.5, 3.0, 4.0,
+];
+
+/// What a key press means to the browser, from its Windows virtual key code. `None` leaves
+/// the key to the page, which keeps its own find, print and so on.
+pub fn key(code: u32, ctrl: bool, shift: bool, alt: bool) -> Option<&'static str> {
+    // Ctrl with Alt is AltGr, which types characters on many keyboards.
+    if alt {
+        return None;
+    }
+    const F5: u32 = 0x74;
+    const F11: u32 = 0x7A;
+    const TAB: u32 = 0x09;
+    match code {
+        F5 => return Some("reload"),
+        F11 => return Some("fullscreen"),
+        _ => {}
+    }
+    if !ctrl {
+        return None;
+    }
+    Some(match (code, shift) {
+        (TAB, false) => "next",
+        (TAB, true) => "prev",
+        // '+' and '-' on the main row and on the number pad.
+        (0xBB | 0x6B, _) => "zoom_in",
+        (0xBD | 0x6D, _) => "zoom_out",
+        (0x30 | 0x60, false) => "zoom_reset",
+        (0x31..=0x39, false) => [
+            "tab1", "tab2", "tab3", "tab4", "tab5", "tab6", "tab7", "tab8", "tab9",
+        ][(code - 0x31) as usize],
+        _ => match (u8::try_from(code).ok()?, shift) {
+            (b'T', false) => "new",
+            (b'T', true) => "reopen",
+            (b'W', false) => "close",
+            (b'L', false) => "address",
+            (b'P', true) => "private",
+            (b'R', false) => "reload",
+            (b'M', false) => "mute",
+            _ => return None,
+        },
+    })
+}
+
+/// Which tab, counted from 0, a tab command leads to. `tab9` is always the last one.
+pub fn tab_target(command: &str, current: usize, count: usize) -> Option<usize> {
+    if count == 0 {
+        return None;
+    }
+    match command {
+        "next" => Some((current + 1) % count),
+        "prev" => Some((current + count - 1) % count),
+        "tab9" => Some(count - 1),
+        _ => {
+            let n: usize = command.strip_prefix("tab")?.parse().ok()?;
+            (1..=count).contains(&n).then(|| n - 1)
+        }
+    }
+}
+
+/// The next zoom step up or down; any other command goes back to the normal size.
+pub fn zoom_step(now: f64, command: &str) -> f64 {
+    let found = match command {
+        "zoom_in" => ZOOMS.iter().find(|z| **z > now + 0.001),
+        "zoom_out" => ZOOMS.iter().rev().find(|z| **z < now - 0.001),
+        _ => return 1.0,
+    };
+    found.copied().unwrap_or(now)
+}
+
+/// The addresses of closed tabs, newest last. Kept only in memory.
+#[derive(Default)]
+pub struct Closed(Vec<String>);
+
+impl Closed {
+    pub fn keep(&mut self, url: &str, private: bool) {
+        if private || url.is_empty() {
+            return;
+        }
+        if self.0.len() == CLOSED {
+            self.0.remove(0);
+        }
+        self.0.push(url.into());
+    }
+
+    pub fn take(&mut self) -> Option<String> {
+        self.0.pop()
+    }
+
+    pub fn clear(&mut self) {
+        self.0.clear();
+    }
+}
+
+#[derive(Default, Serialize, Deserialize)]
+#[serde(default)]
+struct Chosen {
+    zoom: BTreeMap<String, f64>,
+    unblocked: BTreeSet<String>,
+}
+
+/// Each site's zoom and whether the blocker is off there. Choices made in private tabs last
+/// until the browser closes and are never written down.
+#[derive(Default)]
+pub struct Sites {
+    kept: Chosen,
+    unsaved: BTreeSet<String>,
+    file: PathBuf,
+}
+
+impl Sites {
+    pub fn load(file: PathBuf) -> Self {
+        let kept = std::fs::read_to_string(&file)
+            .ok()
+            .and_then(|text| serde_json::from_str(&text).ok())
+            .unwrap_or_default();
+        Self {
+            kept,
+            unsaved: BTreeSet::new(),
+            file,
+        }
+    }
+
+    fn save(&self) {
+        if let Ok(text) = serde_json::to_string(&self.kept)
+            && let Err(e) = std::fs::write(&self.file, text)
+        {
+            eprintln!("featherfall: {e}");
+        }
+    }
+
+    pub fn zoom(&self, site: &str) -> f64 {
+        self.kept.zoom.get(site).copied().unwrap_or(1.0)
+    }
+
+    pub fn set_zoom(&mut self, site: &str, zoom: f64) {
+        if site.is_empty() || (self.zoom(site) - zoom).abs() < 0.001 {
+            return;
+        }
+        if (zoom - 1.0).abs() < 0.001 {
+            self.kept.zoom.remove(site);
+        } else {
+            self.kept.zoom.insert(site.into(), zoom);
+        }
+        self.save();
+    }
+
+    /// The zoom levels tell where someone has been: they go with the browsing data.
+    pub fn forget_zoom(&mut self) {
+        self.kept.zoom.clear();
+        self.save();
+    }
+
+    pub fn is_off(&self, site: &str) -> bool {
+        self.kept.unblocked.contains(site) || self.unsaved.contains(site)
+    }
+
+    /// Turns the blocker off for a site, or back on.
+    pub fn toggle(&mut self, site: &str, private: bool) {
+        if site.is_empty() {
+            return;
+        }
+        if self.is_off(site) {
+            self.unsaved.remove(site);
+            if self.kept.unblocked.remove(site) {
+                self.save();
+            }
+        } else if private {
+            self.unsaved.insert(site.into());
+        } else {
+            self.kept.unblocked.insert(site.into());
+            self.save();
+        }
+    }
+
+    pub fn off(&self) -> impl Iterator<Item = &String> {
+        self.kept.unblocked.iter().chain(&self.unsaved)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn keys_leave_altgr_and_the_pages_own_keys_alone() {
+        assert_eq!(key(u32::from(b'T'), true, false, false), Some("new"));
+        assert_eq!(key(u32::from(b'T'), true, true, false), Some("reopen"));
+        assert_eq!(key(0x09, true, true, false), Some("prev"));
+        assert_eq!(key(0x33, true, false, false), Some("tab3"));
+        assert_eq!(key(0x7A, false, false, false), Some("fullscreen"));
+        assert_eq!(key(u32::from(b'F'), true, false, false), None);
+        assert_eq!(key(u32::from(b'W'), true, false, true), None);
+        assert_eq!(key(u32::from(b'T'), false, false, false), None);
+    }
+
+    #[test]
+    fn tab_keys_wrap_and_stay_in_range() {
+        assert_eq!(tab_target("next", 2, 3), Some(0));
+        assert_eq!(tab_target("prev", 0, 3), Some(2));
+        assert_eq!(tab_target("tab2", 0, 3), Some(1));
+        assert_eq!(tab_target("tab5", 0, 3), None);
+        assert_eq!(tab_target("tab9", 0, 3), Some(2));
+    }
+
+    #[test]
+    fn zoom_moves_by_steps_and_stops_at_the_ends() {
+        assert_eq!(zoom_step(1.0, "zoom_in"), 1.1);
+        assert_eq!(zoom_step(1.0, "zoom_out"), 0.9);
+        assert_eq!(zoom_step(4.0, "zoom_in"), 4.0);
+        assert_eq!(zoom_step(2.0, "zoom_reset"), 1.0);
+    }
+
+    #[test]
+    fn private_tabs_leave_nothing_behind() {
+        let mut closed = Closed::default();
+        closed.keep("https://secret.example", true);
+        assert_eq!(closed.take(), None);
+
+        let file = std::env::temp_dir().join(format!("ff-sites-{}.json", std::process::id()));
+        let _ = std::fs::remove_file(&file);
+        let mut sites = Sites::load(file.clone());
+        sites.toggle("open.example", false);
+        sites.toggle("secret.example", true);
+        sites.set_zoom("open.example", 1.5);
+        assert!(sites.is_off("secret.example"));
+        let again = Sites::load(file.clone());
+        assert!(again.is_off("open.example") && !again.is_off("secret.example"));
+        assert_eq!(again.zoom("open.example"), 1.5);
+        let _ = std::fs::remove_file(file);
+    }
+}

@@ -15,10 +15,12 @@ use tao::window::{Fullscreen, Window, WindowBuilder};
 use wry::{NewWindowResponse, Rect, WebContext, WebView, WebViewBuilder, WebViewBuilderExtWindows};
 
 use crate::blocker;
+use crate::extras::{self, Closed, Sites};
 use crate::icons::{self, Icons};
 use crate::model::{Saved, TABS, clean_link, is_web, proxy_argument, to_url};
 use crate::privacy;
 use crate::win::{self, Rules};
+use crate::win_extras;
 
 /// Height of the tabs and the address bar above a page. The browser's page uses the same.
 const TOP: f64 = 134.0;
@@ -48,6 +50,9 @@ pub enum Told {
     SiteIcon(String, String),
     Cleared,
     Changed,
+    Zoomed(usize, f64),
+    /// Whether a tab makes sound.
+    Sound(usize, bool),
 }
 
 struct Tab {
@@ -64,6 +69,8 @@ struct Tab {
     blocked: u32,
     /// Set while the star flies.
     reveal: Option<Instant>,
+    muted: bool,
+    sound: bool,
 }
 
 struct App {
@@ -87,6 +94,10 @@ struct App {
     memory: u64,
     ready: bool,
     icons: Icons,
+    sites: Sites,
+    closed: Closed,
+    /// Full screen asked for with F11; `full` is a page's own.
+    wide: bool,
 }
 
 fn rect(x: f64, y: f64, width: f64, height: f64) -> Rect {
@@ -139,8 +150,8 @@ fn switches(saved: &Saved) -> String {
     out
 }
 
-/// The name an icon is kept under.
-fn icon_key(site: &str) -> &str {
+/// The name a site's icon and choices are kept under.
+pub fn icon_key(site: &str) -> &str {
     let host = host(site);
     host.strip_prefix("www.").unwrap_or(host)
 }
@@ -221,6 +232,12 @@ impl App {
         if let Err(e) = win::guard(&view, id, self.rules.clone(), self.proxy.clone()) {
             eprintln!("featherfall: {e}");
         }
+        if let Err(e) = win_extras::watch(&view, id, self.proxy.clone()) {
+            eprintln!("featherfall: {e}");
+        }
+        if self.index(id).is_some_and(|i| self.tabs[i].muted) {
+            win_extras::mute(&view, true);
+        }
         Ok(view)
     }
 
@@ -241,6 +258,8 @@ impl App {
             seen: Instant::now(),
             blocked: 0,
             reveal: None,
+            muted: false,
+            sound: false,
         });
         self.pick(id)?;
         if !url.is_empty() {
@@ -275,6 +294,7 @@ impl App {
         tab.url.clone_from(&url);
         tab.last = url;
         tab.reveal = star.then(|| Instant::now() + STAR);
+        self.zoom_to_site(i);
         self.layout()
     }
 
@@ -295,6 +315,7 @@ impl App {
             let view = self.page_view(id, private)?;
             view.load_url(&url)?;
             self.tabs[at].view = Some(view);
+            self.zoom_to_site(at);
         }
         if let Some(view) = &self.tabs[at].view {
             win::wake(view);
@@ -307,7 +328,8 @@ impl App {
         let Some(at) = self.index(id) else {
             return Ok(false);
         };
-        self.tabs.remove(at);
+        let gone = self.tabs.remove(at);
+        self.closed.keep(&gone.url, gone.private);
         if self.tabs.is_empty() {
             return Ok(true);
         }
@@ -316,6 +338,22 @@ impl App {
             self.pick(next)?;
         }
         Ok(false)
+    }
+
+    fn fill_screen(&self) {
+        let fill = self.full || self.wide;
+        self.window
+            .set_fullscreen(fill.then_some(Fullscreen::Borderless(None)));
+    }
+
+    /// Gives a page the size chosen for its site. Private tabs keep the normal one.
+    fn zoom_to_site(&self, i: usize) {
+        let tab = &self.tabs[i];
+        if let Some(view) = &tab.view
+            && !tab.private
+        {
+            win_extras::set_zoom(view, self.sites.zoom(icon_key(&tab.url)));
+        }
     }
 
     /// Puts every view where it belongs.
@@ -357,6 +395,8 @@ impl App {
                     "asleep": t.asleep,
                     "private": t.private,
                     "current": t.id == self.current,
+                    "muted": t.muted,
+                    "sound": t.sound,
                 })
             })
             .collect();
@@ -374,6 +414,7 @@ impl App {
             .collect();
         let state = json!({
             "icons": icons,
+            "siteOff": self.sites.is_off(icon_key(&tab.url)),
             "page": !tab.url.is_empty() && tab.reveal.is_none(),
             "tabs": tabs,
             "url": tab.url,
@@ -419,6 +460,7 @@ impl App {
         rules.cookie_popups = s.cookie_popups;
         rules.refuse_permissions = s.block_permissions;
         rules.do_not_track = s.do_not_track;
+        rules.off = self.sites.off().cloned().collect();
     }
 
     fn command(&mut self, command: &str, arg: &str) -> wry::Result<bool> {
@@ -478,6 +520,52 @@ impl App {
                     view.reload()?;
                 }
             }
+            "reopen" => {
+                // A full row keeps the address for later.
+                if self.tabs.len() < TABS
+                    && let Some(url) = self.closed.take()
+                {
+                    self.new_tab(&url, false)?;
+                    self.save();
+                }
+            }
+            "mute" => {
+                let at = arg.parse().ok().and_then(|id| self.index(id)).unwrap_or(i);
+                let tab = &mut self.tabs[at];
+                tab.muted = !tab.muted;
+                if let Some(view) = &tab.view {
+                    win_extras::mute(view, tab.muted);
+                }
+            }
+            "fullscreen" => {
+                self.wide = !self.wide;
+                self.fill_screen();
+            }
+            "zoom_in" | "zoom_out" | "zoom_reset" => {
+                let tab = &self.tabs[i];
+                if let Some(view) = &tab.view
+                    && !tab.url.is_empty()
+                {
+                    let zoom = extras::zoom_step(win_extras::zoom(view), command);
+                    win_extras::set_zoom(view, zoom);
+                    if !tab.private {
+                        self.sites.set_zoom(icon_key(&tab.url), zoom);
+                    }
+                }
+            }
+            "site" => {
+                let private = self.tabs[i].private;
+                let site = icon_key(&self.tabs[i].url).to_string();
+                self.sites.toggle(&site, private);
+                self.apply_rules();
+                return self.command("reload", "");
+            }
+            "next" | "prev" | "tab1" | "tab2" | "tab3" | "tab4" | "tab5" | "tab6" | "tab7"
+            | "tab8" | "tab9" => {
+                if let Some(at) = extras::tab_target(command, i, self.tabs.len()) {
+                    self.pick(self.tabs[at].id)?;
+                }
+            }
             "home" => {
                 self.tabs[i].url.clear();
                 self.tabs[i].reveal = None;
@@ -528,6 +616,8 @@ impl App {
             }
             "clear" => {
                 self.icons.clear();
+                self.sites.forget_zoom();
+                self.closed.clear();
                 if let Err(e) = win::clear(&self.ui, || {}) {
                     eprintln!("featherfall: {e}");
                 }
@@ -578,8 +668,12 @@ impl App {
                     && !self.tabs[i].url.is_empty()
                     && is_web(&url)
                 {
+                    let moved = icon_key(&self.tabs[i].url) != icon_key(&url);
                     self.tabs[i].url.clone_from(&url);
                     self.tabs[i].last = url;
+                    if moved {
+                        self.zoom_to_site(i);
+                    }
                     self.save();
                 }
             }
@@ -593,6 +687,7 @@ impl App {
                     let rules = self.rules.borrow();
                     let page = self.index(id).map_or("", |i| &self.tabs[i].url);
                     !(rules.block
+                        && !rules.is_off(page)
                         && rules
                             .engine
                             .as_ref()
@@ -612,8 +707,7 @@ impl App {
             }
             Told::FullScreen(full) => {
                 self.full = full;
-                self.window
-                    .set_fullscreen(full.then_some(Fullscreen::Borderless(None)));
+                self.fill_screen();
                 self.layout()?;
             }
             Told::Lists(engine) => self.rules.borrow_mut().engine = Some(*engine),
@@ -628,6 +722,18 @@ impl App {
             }
             Told::SiteIcon(site, data) => self.icons.keep(icon_key(&site), &data),
             Told::Changed => {}
+            Told::Zoomed(id, factor) => {
+                if let Some(i) = self.index(id)
+                    && !self.tabs[i].private
+                {
+                    self.sites.set_zoom(icon_key(&self.tabs[i].url), factor);
+                }
+            }
+            Told::Sound(id, sound) => {
+                if let Some(i) = self.index(id) {
+                    self.tabs[i].sound = sound;
+                }
+            }
         }
         self.show()?;
         Ok(false)
@@ -660,6 +766,7 @@ impl App {
                     tab.asleep = win::sleep(view);
                 } else if tab.asleep && idle >= DISCARD && !tab.url.is_empty() {
                     tab.view = None;
+                    tab.sound = false;
                 }
             }
         }
@@ -712,6 +819,7 @@ fn start(events: &EventLoop<Told>) -> Result<App, Box<dyn std::error::Error>> {
         })
         .build_as_child(&window)?;
     win::no_zoom(&ui);
+    win_extras::no_engine_keys(&ui);
     win::shortcuts(&ui, proxy.clone())?;
 
     let lists = folder.join("lists");
@@ -744,8 +852,12 @@ fn start(events: &EventLoop<Told>) -> Result<App, Box<dyn std::error::Error>> {
         memory: 0,
         ready: false,
         icons: Icons::default(),
+        sites: Sites::default(),
+        closed: Closed::default(),
+        wide: false,
     };
     app.icons = Icons::load(app.folder.join("icons.json"));
+    app.sites = Sites::load(app.folder.join("sites.json"));
     app.apply_rules();
     let mut open: Vec<String> = app.saved.tabs.clone();
     open.extend(std::env::args().skip(1).filter(|a| !a.starts_with("--")));
@@ -807,6 +919,7 @@ pub fn run() {
             app.save();
             if app.saved.settings.clear_on_close {
                 app.icons.clear();
+                app.sites.forget_zoom();
                 // Wait for the data to be gone before ending.
                 let done = proxy.clone();
                 let cleared = win::clear(&app.ui, move || {

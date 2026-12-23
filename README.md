@@ -30,6 +30,7 @@ If yours does not,
   website's own icon, asked from that site only.
 - H.264 video and AAC sound play, as in Edge.
 - The engine is Microsoft's WebView2 Runtime, which Microsoft keeps updated.
+- The blocker can be turned off for one site (menu, Privacy).
 - Tabs, private tabs, back and forward. Tabs you do not look at go to sleep.
 - An ad and tracker blocker using Brave's [adblock-rust](https://github.com/brave/adblock-rust),
   and hiding of many cookie pop-ups.
@@ -59,6 +60,14 @@ If yours does not,
 | Ctrl+W | Close tab |
 | Ctrl+L | Type an address |
 | Ctrl+Shift+P | New private tab |
+| Ctrl+Shift+T | Bring back a closed tab (never a private one) |
+| Ctrl+Tab, Ctrl+Shift+Tab | Next or previous tab |
+| Ctrl+1 to Ctrl+8, Ctrl+9 | That tab, or the last one |
+| Ctrl+M | Mute or unmute the tab |
+| Ctrl+R, F5 | Reload |
+| Ctrl +, Ctrl -, Ctrl 0 | Zoom, remembered for each site |
+| F11 | Full screen |
+| Ctrl+F | Find in the page (click the page first) |
 | Esc | Close the menu |
 
 ## Where your data lives

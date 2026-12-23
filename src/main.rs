@@ -5,6 +5,7 @@
 #![cfg_attr(not(windows), allow(dead_code))]
 
 mod blocker;
+mod extras;
 mod icons;
 mod model;
 mod privacy;
@@ -13,6 +14,8 @@ mod privacy;
 mod app;
 #[cfg(windows)]
 mod win;
+#[cfg(windows)]
+mod win_extras;
 
 #[cfg(windows)]
 fn main() {
