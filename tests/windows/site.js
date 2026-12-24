@@ -44,6 +44,7 @@ window.open('/popup?unasked');</script>
       return res.end(`<title>popup</title>popup<script>setTimeout(()=>{opener&&opener.postMessage('signed in','*');
 setTimeout(()=>window.close(),500)},2500)</script>`);
     }
+    if (url.pathname === '/article') return res.end('<!doctype html><title>article</title><article><h1>A feather</h1>' + '<p>A feather falls slowly through the quiet air and lands.</p>'.repeat(8) + '</article><video></video>');
     if (url.pathname === '/plain') return res.end('<title>plain</title>plain');
     const id = (url.searchParams.get('id') || '0').replace(/\W/g, '');
     const other = `http://localhost:${server.address().port}`;

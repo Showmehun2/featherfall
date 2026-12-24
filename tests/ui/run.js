@@ -14,6 +14,7 @@ function fakeApp() {
     settings: { theme: 'night', search: 'duckduckgo', blocker: true, cookie_popups: true, block_permissions: true, strict_tracking: true,
       do_not_track: true, clean_links: true, sleep_after: 30, round: true, motion: true, save_memory: true,
       restore_tabs: false, clear_on_close: false, extensions: false, proxy_on: false, proxy: '', corners: 32, planet_size: 100,
+      vertical_tabs: false, dark_pages: false, update_check: true, language: 'en',
       accent: '', own_sky: '#0d1130', own_bar: '#20265a', stars: true, shooting_star: true, clock: false },
     names: {},
     shortcuts: ['youtube.com', 'tiktok.com', 'instagram.com', 'roblox.com', 'wikipedia.org'],
@@ -31,7 +32,8 @@ function fakeApp() {
     window.ff.apply(JSON.parse(JSON.stringify({
       page: !!t.url && !t.reveal,
       tabs: S.tabs.map((x) => ({ id: x.id, title: x.title, host: x.url.replace(/^.*?:\/\//, '').split(/[/?#]/)[0],
-        asleep: x.asleep, muted: x.muted, sound: x.sound, private: x.private, pinned: !!x.pinned, current: x.id === S.current })),
+        asleep: x.asleep, muted: x.muted, sound: x.sound, private: x.private, pinned: !!x.pinned, group: x.group || '', split: S.split === x.id, current: x.id === S.current })),
+      groups: S.groups || {}, update: S.update || null, qr: S.panel === 'qr' && t.url ? { size: 3, path: 'M0 0h1v1h-1z' } : null,
       bookmarked: S.marks.some((m) => m.url === t.url),
       icons: S.icons, names: S.names, siteOff: !!S.siteOff, url: t.url, blocked: t.url ? 7 : 0, memory: S.memory, shortcuts: S.shortcuts, settings: S.settings,
       panel: S.panel || null, downloads: S.panel === 'downloads' ? S.downloads || [] : [], extensions: S.panel === 'extensions' ? S.extensions : [],
@@ -77,6 +79,9 @@ function fakeApp() {
     } else if (cmd === 'pip' || cmd === 'screenshot') { S.panel = '';
     } else if (cmd === 'mute') { const x = S.tabs.find((y) => y.id === +arg); x.muted = !x.muted; }
     else if (cmd === 'site') S.siteOff = !S.siteOff;
+    else if (cmd === 'split') { S.split = arg ? +arg : 0; S.panel = ''; }
+    else if (cmd === 'group') tab().group = arg;
+    else if (cmd === 'groupname') (S.groups ||= {})[tab().group] = arg;
     else if (cmd === 'move' || cmd === 'rename') {
       const i = arg.indexOf(' '), site = arg.slice(0, i), rest = arg.slice(i + 1), from = S.shortcuts.indexOf(site);
       if (from < 0) return show();
@@ -608,6 +613,42 @@ function fakeApp() {
   await page.click('#tabs .tab.pin', { button: 'right' });
   await wait(300);
   assert.equal(await count('#tabs .tab.pin'), 0);
+
+  // Groups, split screen, QR code, tabs down the side and Hungarian.
+  await page.setViewportSize({ width: 1280, height: 860 });
+  await page.evaluate(() => { window.app.command('new', ''); window.app.command('go', 'https://a.example/'); window.app.command('new', ''); window.app.command('go', 'https://b.example/'); });
+  await wait(1900);
+  await page.evaluate(() => window.app.command('panel', 'group'));
+  await press('#panel [data-do="group:green"]');
+  await page.fill('#gname', 'School');
+  await page.press('#gname', 'Enter');
+  await wait(200);
+  assert.equal(await page.textContent('#tabs .gname'), 'School');
+  await page.evaluate(() => window.app.command('panel', 'split'));
+  await press('#panel [data-do^="split:"]');
+  assert.equal(await count('#tabs .tab.split'), 1);
+  await page.evaluate(() => window.app.command('panel', 'qr'));
+  await wait(400);
+  assert.equal(await count('#panel svg.qr path'), 1);
+  await shot('qr');
+  await page.evaluate(() => { window.app.command('set:vertical_tabs', 'true'); window.app.command('set:language', 'hu'); window.app.command('panel', 'menu'); });
+  await wait(1400);
+  const rail = await page.locator('#tabs').boundingBox();
+  assert(rail.width < 230 && rail.height > 700, 'the tabs stand down the side');
+  assert((await page.textContent('#panel')).includes('Olvasó nézet'));
+  await shot('vertical-hu');
+  await page.evaluate(() => window.app.command('panel', 'settings'));
+  await wait(400);
+  assert((await page.textContent('#panel')).includes('Lapok oldalt'));
+  await shot('settings-hu');
+  await page.evaluate(() => window.app.command('set:language', 'en'));
+  await wait(300);
+  assert((await page.textContent('#panel')).includes('Tabs down the side'), 'English comes back');
+  assert.equal(await page.getAttribute('#tabs>.ib', 'aria-label'), 'New tab');
+  await page.evaluate(() => { window.app.S.update = '9.9.9'; window.app.command('panel', 'menu'); });
+  await wait(300);
+  await press('#panel [data-do="getupdate"]');
+  assert.deepStrictEqual(await last(), ['getupdate', '']);
 
   assert.deepStrictEqual(errors, []);
   console.log('all checks passed');

@@ -190,3 +190,19 @@ time brings up the window already open.
 
 In `%LOCALAPPDATA%\Featherfall` on your PC. Close the browser and delete that folder to start
 over. Downloads go to your normal Downloads folder.
+
+## Groups, split screen and other extras
+
+All of these are in the menu (•••).
+
+| Entry | What it does |
+|---|---|
+| Tab group | Gives the current tab a colour and a name. Tabs of one colour stand together. Groups are forgotten when the browser closes |
+| Split screen | Shows another open tab beside this one. "Close split screen" ends it |
+| Reader view | Only the article's text. Choose it again to leave |
+| Video speed | Faster, slower or normal. Videos embedded from other sites are not reached |
+| QR code for this page | Point a phone camera at it |
+
+Under **Settings**: tabs down the side, darken bright websites (after a restart), check for new
+versions, and language (English or Hungarian).
+

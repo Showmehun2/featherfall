@@ -70,6 +70,7 @@ impl App {
             muted: false,
             sound: false,
             pinned: false,
+            group: "",
         });
         id
     }
@@ -159,6 +160,10 @@ impl App {
             self.tabs[old].seen = Instant::now();
             self.tabs[old].reveal = None;
         }
+        // Picking the tab beside swaps the two.
+        if self.split == Some(id) {
+            self.split = Some(self.current);
+        }
         self.current = id;
         self.drop = 0.0;
         self.tabs[at].seen = Instant::now();
@@ -237,6 +242,9 @@ impl App {
             self.leave_full_screen();
         }
         let tab = self.tabs.remove(at);
+        if self.split == Some(id) {
+            self.split = None;
+        }
         self.closed.keep(&tab.url, tab.private);
         if tab.private && !self.tabs.iter().any(|t| t.private) {
             self.sites.forget_private();

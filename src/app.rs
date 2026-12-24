@@ -18,6 +18,7 @@ use wry::{
     WebViewBuilderExtWindows, WebViewExtWindows,
 };
 
+use crate::addons;
 use crate::blocker;
 use crate::downloads::{self, webview};
 use crate::extras::{self, Closed, Sites};
@@ -35,11 +36,15 @@ use crate::win_extras;
 
 mod commands;
 mod events;
+mod extra;
 mod screen;
 mod tabs;
 
 /// Height of the tabs and the address bar above a page. The browser's page uses the same.
 const TOP: f64 = 134.0;
+/// Width the tabs take when they stand down the left side, and the height then left above.
+const SIDE: f64 = 220.0;
+const SIDE_TOP: f64 = 76.0;
 /// Width the menu takes from a page while it is open.
 const PANEL: f64 = 344.0;
 /// How long the shooting star flies before the page shows.
@@ -78,6 +83,8 @@ pub enum Told {
     Sound(usize, bool),
     /// An address or file a second start left for us.
     Handed(String),
+    /// A newer version is out.
+    Update(String),
     /// A view's process ended; 0 is the browser's own page.
     Failed(usize, Failed),
 }
@@ -99,6 +106,8 @@ struct Tab {
     muted: bool,
     sound: bool,
     pinned: bool,
+    /// The colour of its group; empty for none.
+    group: &'static str,
 }
 
 struct App {
@@ -140,6 +149,12 @@ struct App {
     query: String,
     /// Room the address suggestions take from the top of a page.
     drop: f64,
+    /// The tab shown beside the current one.
+    split: Option<usize>,
+    /// Names of the tab groups, by colour.
+    group_names: std::collections::BTreeMap<String, String>,
+    /// The newer version that is out, if one is.
+    update: Option<String>,
     restarts: Restarts,
     /// Held as long as the browser runs, so that only one runs on this data.
     _lock: std::fs::File,
@@ -191,6 +206,9 @@ fn switches(saved: &Saved) -> String {
     // SmartScreen stays on: it warns of dangerous sites.
     if saved.settings.save_memory {
         out.push_str("--renderer-process-limit=4 --js-flags=--optimize-for-size ");
+    }
+    if saved.settings.dark_pages {
+        out.push_str("--enable-features=WebContentsForceDark ");
     }
     if let Some(proxy) = proxy {
         out.push_str("--proxy-server=");
@@ -391,6 +409,15 @@ fn start(events: &EventLoop<Told>) -> Result<App, Box<dyn std::error::Error>> {
     let extensions = saved.settings.extensions;
     let ui = ui_view(&mut context, &window, &switches, extensions, &proxy)?;
 
+    // Not in the program built for the tests.
+    if saved.settings.update_check && !cfg!(feature = "test-hooks") {
+        let (news, through) = (proxy.clone(), proxy_of(&saved));
+        std::thread::spawn(move || {
+            if let Some(version) = addons::check_for_update(through.as_deref()) {
+                let _ = news.send_event(Told::Update(version));
+            }
+        });
+    }
     let lists = folder.join("lists");
     let started_proxy = proxy_of(&saved);
     let through = started_proxy.clone();
@@ -434,6 +461,9 @@ fn start(events: &EventLoop<Told>) -> Result<App, Box<dyn std::error::Error>> {
         library: Library::default(),
         query: String::new(),
         drop: 0.0,
+        split: None,
+        group_names: Default::default(),
+        update: None,
         restarts: Restarts::default(),
         _lock: lock,
     };

@@ -80,6 +80,16 @@ Measured once on a Windows build machine (private memory of all processes; your 
 about 80 MB on the home screen, 160 MB with one Wikipedia page, 335 MB with the YouTube front
 page. Five Wikipedia tabs took about 500 MB awake and 225 MB with four of them asleep.
 
+## More
+
+- Tabs along the top or down the left side, coloured tab groups, and two pages side by side.
+- Reader view, faster or slower video, and a QR code to open a page on a phone (made on your
+  PC; the address is sent nowhere).
+- Bright websites can be darkened (after a restart).
+- English or Hungarian.
+- At start it asks GitHub whether a newer version has been released, and says so in the menu.
+  Nothing is downloaded or installed by itself. You can turn this off under Settings.
+
 ## Keys
 
 | Keys | Does |
@@ -90,6 +100,8 @@ page. Five Wikipedia tabs took about 500 MB awake and 225 MB with four of them a
 | Ctrl+D | Bookmark the page |
 | Ctrl+H | History |
 | Ctrl+Shift+P | New private tab |
+| Ctrl+Shift+R | Reader view |
+| Ctrl+Shift+. and Ctrl+Shift+, | Video faster and slower |
 | Ctrl+Shift+T | Bring back a closed tab (never a private one) |
 | Ctrl+Tab, Ctrl+Shift+Tab | Next or previous tab |
 | Ctrl+1 to Ctrl+8, Ctrl+9 | That tab, or the last one |

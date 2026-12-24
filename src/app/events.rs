@@ -116,6 +116,7 @@ impl App {
                     self.downloads.add(tab, private, progress, handle);
                 }
             }
+            Told::Update(version) => self.update = Some(version),
             Told::Handed(url) => {
                 self.new_tab(&url, false)?;
                 self.save();
@@ -159,7 +160,11 @@ impl App {
         let after = self.saved.settings.sleep_after;
         for tab in &mut self.tabs {
             // A tab that is downloading stays awake.
-            if tab.id == self.current || after == 0 || self.downloads.busy(tab.id) {
+            if tab.id == self.current
+                || Some(tab.id) == self.split
+                || after == 0
+                || self.downloads.busy(tab.id)
+            {
                 continue;
             }
             let idle = tab.seen.elapsed();

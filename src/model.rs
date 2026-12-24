@@ -22,6 +22,14 @@ pub struct Settings {
     pub strict_tracking: bool,
     pub do_not_track: bool,
     pub clean_links: bool,
+    /// Tabs down the left side instead of along the top.
+    pub vertical_tabs: bool,
+    /// The engine darkens bright websites; takes a restart.
+    pub dark_pages: bool,
+    /// Ask GitHub at start whether a newer version is out.
+    pub update_check: bool,
+    /// Language of the browser's own screens: "en" or "hu".
+    pub language: String,
     /// Seconds out of sight before a tab sleeps; 0 is never.
     pub sleep_after: u64,
     /// Roundness of the corners, in pixels.
@@ -56,6 +64,10 @@ impl Default for Settings {
             strict_tracking: true,
             do_not_track: true,
             clean_links: true,
+            vertical_tabs: false,
+            dark_pages: false,
+            update_check: true,
+            language: "en".into(),
             sleep_after: 30,
             corners: 32,
             planet_size: 100,
@@ -120,6 +132,15 @@ impl Settings {
             "strict_tracking" => &mut self.strict_tracking,
             "do_not_track" => &mut self.do_not_track,
             "clean_links" => &mut self.clean_links,
+            "vertical_tabs" => &mut self.vertical_tabs,
+            "dark_pages" => &mut self.dark_pages,
+            "update_check" => &mut self.update_check,
+            "language" => {
+                if matches!(value, "en" | "hu") {
+                    self.language = value.into();
+                }
+                return;
+            }
             "stars" => &mut self.stars,
             "shooting_star" => &mut self.shooting_star,
             "clock" => &mut self.clock,

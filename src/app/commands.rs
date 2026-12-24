@@ -125,6 +125,20 @@ impl App {
                 }
             }
             "screenshot" => self.screenshot()?,
+            "split" => self.split_with(arg.parse().ok())?,
+            "group" => self.group(arg),
+            "groupname" => self.name_group(arg),
+            "reader" => {
+                self.close_menu()?;
+                self.run_in_page(addons::READER)?;
+            }
+            "faster" => self.run_in_page(&addons::speed_script(0.25))?,
+            "slower" => self.run_in_page(&addons::speed_script(-0.25))?,
+            "normalspeed" => self.run_in_page(&addons::speed_script(0.0))?,
+            "getupdate" => {
+                self.close_menu()?;
+                self.new_tab(addons::RELEASES, false)?;
+            }
             "find" => {
                 let tab = &self.tabs[i];
                 if let Some(view) = &tab.view
@@ -300,6 +314,8 @@ impl App {
                     self.saved.settings.set(name, arg);
                     self.apply_rules();
                     self.save();
+                    // Where the tabs stand changes where the page goes.
+                    self.layout()?;
                 }
             }
         }

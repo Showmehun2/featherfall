@@ -33,6 +33,9 @@ pub fn key(code: u32, ctrl: bool, shift: bool, alt: bool) -> Option<&'static str
     Some(match (code, shift) {
         (TAB, false) => "next",
         (TAB, true) => "prev",
+        // The keys with > and < on them.
+        (0xBE, true) => "faster",
+        (0xBC, true) => "slower",
         // '+' and '-' on the main row and on the number pad.
         (0xBB | 0x6B, _) => "zoom_in",
         (0xBD | 0x6D, _) => "zoom_out",
@@ -48,6 +51,7 @@ pub fn key(code: u32, ctrl: bool, shift: bool, alt: bool) -> Option<&'static str
             (b'P', true) => "private",
             (b'R', false) => "reload",
             (b'M', false) => "mute",
+            (b'R', true) => "reader",
             (b'U', true) => "pip",
             (b'S', true) => "screenshot",
             (b'D', false) => "bookmark",

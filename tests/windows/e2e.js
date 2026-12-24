@@ -497,6 +497,45 @@ $h=[ff.front]::GetForegroundWindow(); (Get-Process | Where-Object MainWindowHand
     proxy.close();
   });
 
+  await check('split screen, reader view, video speed, QR code and tabs down the side', async () => {
+    await oneTab();
+    await say('set:blocker', 'true');
+    const article = await open(`${base}/article`, '/article');
+    await say('reader');
+    await until('the reader', () => article.evaluate(() => !!document.getElementById('ff-reader')));
+    await say('reader');
+    await until('the page again', () => article.evaluate(() => !document.getElementById('ff-reader')));
+    await say('faster');
+    await until('a faster video', () => article.evaluate(() => document.querySelector('video').playbackRate === 1.25));
+    await say('normalspeed');
+    await until('normal speed', () => article.evaluate(() => document.querySelector('video').playbackRate === 1));
+    await say('panel', 'qr');
+    await stateWhere('a code', s => s.qr && s.qr.size > 20);
+    await say('panel', '');
+    const first = (await state()).tabs[0].id;
+    await say('group', 'green');
+    await say('groupname', 'School');
+    await stateWhere('the group', s => s.groups.green === 'School' && s.tabs[0].group === 'green');
+    const whole = await article.evaluate(() => innerWidth);
+    await say('new');
+    const second = await open(`${base}/plain`, '/plain');
+    await say('split', String(first));
+    await until('two pages side by side', async () =>
+      await second.evaluate(() => innerWidth) < whole * 0.6 && await article.evaluate(() => document.visibilityState === 'visible'));
+    screen('split');
+    await say('split', '');
+    await until('one page again', () => second.evaluate(() => innerWidth).then(w => w > whole * 0.9));
+    await say('set:vertical_tabs', 'true');
+    await until('room for the tabs on the left', () => second.evaluate(() => innerWidth).then(w => w < whole - 150));
+    await say('set:language', 'hu');
+    await say('panel', 'menu');
+    await sleep(1500);
+    screen('vertical-hungarian');
+    await say('panel', '');
+    await say('set:language', 'en');
+    await say('set:vertical_tabs', 'false');
+  });
+
   await check('closing the last tab with "forget on close" ends cleanly', async () => {
     await oneTab();
     await say('set:clear_on_close', 'true');

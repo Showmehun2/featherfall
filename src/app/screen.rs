@@ -74,22 +74,39 @@ impl App {
         let area = size(&self.window);
         self.ui
             .set_bounds(rect(0.0, 0.0, area.width, area.height))?;
+        let beside = self.beside();
         for tab in &self.tabs {
             let Some(view) = &tab.view else { continue };
-            let shown = tab.id == self.current && !tab.url.is_empty() && tab.reveal.is_none();
+            let here = tab.id == self.current && !tab.url.is_empty() && tab.reveal.is_none();
+            let there = beside == Some(tab.id) && self.tabs[self.current()].reveal.is_none();
+            let shown = here || (there && !self.full);
             if shown {
+                let side = if self.saved.settings.vertical_tabs {
+                    SIDE
+                } else {
+                    0.0
+                };
                 let bounds = if self.full {
                     rect(0.0, 0.0, area.width, area.height)
                 } else {
                     let panel = if self.panel.is_empty() { 0.0 } else { PANEL };
-                    let top = TOP + self.drop;
-                    rect(0.0, top, area.width - panel, area.height - top)
+                    let top = self.drop + if side > 0.0 { SIDE_TOP } else { TOP };
+                    let mut width = area.width - panel - side;
+                    let mut left = side;
+                    if beside.is_some() {
+                        // A thin gap between the two.
+                        width = (width - 4.0) / 2.0;
+                        if there {
+                            left += width + 4.0;
+                        }
+                    }
+                    rect(left, top, width, area.height - top)
                 };
                 view.set_bounds(bounds)?;
             }
             view.set_visible(shown)?;
             // A page nobody looks at may give memory back.
-            let level = if tab.id == self.current {
+            let level = if tab.id == self.current || there {
                 MemoryUsageLevel::Normal
             } else {
                 MemoryUsageLevel::Low
@@ -119,6 +136,8 @@ impl App {
                     "muted": t.muted,
                     "sound": t.sound,
                     "pinned": t.pinned,
+                    "group": t.group,
+                    "split": self.split == Some(t.id),
                 })
             })
             .collect();
@@ -139,7 +158,14 @@ impl App {
         } else {
             Vec::new()
         };
+        let qr = (self.panel == "qr" && !tab.url.is_empty())
+            .then(|| addons::qr(&tab.url))
+            .flatten()
+            .map(|(size, path)| json!({ "size": size, "path": path }));
         let state = json!({
+            "qr": qr,
+            "groups": self.group_names,
+            "update": self.update,
             "downloads": downloads,
             "icons": icons,
             "siteOff": self.sites.is_off(icon_key(&tab.url), tab.private),

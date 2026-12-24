@@ -4,6 +4,7 @@
 // What only the window uses is unused where there is no window.
 #![cfg_attr(not(windows), allow(dead_code))]
 
+mod addons;
 mod blocker;
 mod downloads;
 mod extras;
