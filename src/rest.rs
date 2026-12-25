@@ -11,12 +11,14 @@ pub fn close_now(idle: Duration, after: u64, load: u32) -> bool {
     after > 0 && (idle >= Duration::from_secs(after) || load >= FULL)
 }
 
-/// How long a tab is out of sight before its memory is handed back. It keeps running.
-pub const TRIM: Duration = Duration::from_secs(5);
+/// How long a tab is out of sight when it is asked for memory back. It keeps running. The
+/// second time is for pages still loading at the first.
+const TRIMS: [Duration; 2] = [Duration::from_secs(5), Duration::from_secs(15)];
 
-/// Whether an unseen tab is told to use little memory now. `busy` is playing or downloading.
-pub fn trim_now(idle: Duration, already: bool, busy: bool) -> bool {
-    !already && !busy && idle >= TRIM
+/// Whether an unseen tab is asked now, having been asked `done` times. `busy` is playing or
+/// downloading.
+pub fn trim_now(idle: Duration, done: u8, busy: bool) -> bool {
+    !busy && TRIMS.get(usize::from(done)).is_some_and(|&at| idle >= at)
 }
 
 /// The script every page starts with, answering to the event `name`.
@@ -44,13 +46,16 @@ mod tests {
     }
 
     #[test]
-    fn an_unseen_tab_hands_memory_back_after_a_few_seconds() {
+    fn an_unseen_tab_hands_memory_back_twice() {
         let secs = Duration::from_secs;
-        assert!(!trim_now(secs(4), false, false));
-        assert!(trim_now(secs(5), false, false));
-        // Once is enough, and a tab that is playing or downloading is left alone.
-        assert!(!trim_now(secs(60), true, false));
-        assert!(!trim_now(secs(60), false, true));
+        assert!(!trim_now(secs(4), 0, false));
+        assert!(trim_now(secs(5), 0, false));
+        // Again once a slow page has had time to finish loading, and then no more.
+        assert!(!trim_now(secs(14), 1, false));
+        assert!(trim_now(secs(15), 1, false));
+        assert!(!trim_now(secs(600), 2, false));
+        // A tab that is playing or downloading is left alone.
+        assert!(!trim_now(secs(60), 0, true));
     }
 
     #[test]

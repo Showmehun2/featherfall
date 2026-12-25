@@ -1,8 +1,6 @@
-// What the browser costs in memory on real Windows, process by process.
-//   node tools/ram/windows.js path\to\featherfall.exe [name=other.exe[@setting=value,...] ...]
-// With only a program built with `--features test-hooks`, it is measured once for each way
-// below. With named programs after it, those are compared instead, each with the browser
-// settings named after `@`.
+// What the browser costs in memory on real Windows, process by process: programs compared.
+//   node tools/ram/windows.js name=path\to\featherfall.exe[@setting=value,...] ...
+// Each gets the browser settings named after `@`, and is measured with each set of pages below.
 // "MB" is what the processes have in memory to themselves, as Task Manager shows it; "held"
 // is all they have asked Windows to keep, wherever it is now (memory, compressed or disk).
 const { spawn, execFileSync } = require('child_process');
@@ -10,19 +8,10 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 
-// Ways to have tabs that were just left use less. `set` are browser settings, `env` is read by
-// the tests' program.
-const VARIANTS = {
-  now: {},
-  'low again after 5 s': { env: { FEATHERFALL_TEST_TRIM: 'again' } },
-  'suspend and resume after 5 s': { env: { FEATHERFALL_TEST_TRIM: 'suspend' } },
-  'sleep after 5 s': { set: { sleep_after: 5 } },
-};
 const SETS = {
   wikipedia: ['Feather', 'Bird', 'Sky', 'Star', 'Moon'].map((p) => `https://en.wikipedia.org/wiki/${p}`),
   'busy sites': ['https://www.youtube.com/', 'https://www.instagram.com/', 'https://www.tiktok.com/', 'https://www.roblox.com/', 'https://en.wikipedia.org/wiki/Bird'],
 };
-let pages = SETS.wikipedia;
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const shell = (script) => execFileSync('powershell', ['-NoProfile', '-Command', script], { encoding: 'utf8', maxBuffer: 16 << 20 }).trim();
@@ -55,12 +44,12 @@ const handleOf = (pid) => shell(`(Get-Process -Id ${pid}).MainWindowHandle`);
 const window_ = (handle, how) => shell(`Add-Type -Namespace W -Name U -MemberDefinition '[DllImport("user32.dll")] public static extern bool ShowWindowAsync(System.IntPtr h, int n);';
   [W.U]::ShowWindowAsync([IntPtr]${handle}, ${how}) | Out-Null`);
 
-async function run(exe, env, data, steps, settings = {}) {
+async function run(exe, pages, data, steps, settings = {}) {
   // A fresh profile each time; the blocker's lists stay.
   fs.rmSync(path.join(data, 'Featherfall', 'web'), { recursive: true, force: true });
   fs.mkdirSync(path.join(data, 'Featherfall'), { recursive: true });
   fs.writeFileSync(path.join(data, 'Featherfall', 'saved.json'), JSON.stringify({ settings }));
-  const app = spawn(exe, pages, { env: { ...process.env, ...env, LOCALAPPDATA: data }, stdio: 'ignore' });
+  const app = spawn(exe, pages, { env: { ...process.env, LOCALAPPDATA: data }, stdio: 'ignore' });
   const gone = new Promise((r) => app.on('exit', r));
   try {
     return await steps(app.pid);
@@ -72,9 +61,8 @@ async function run(exe, env, data, steps, settings = {}) {
   }
 }
 
-// `short` stops once the tabs sleep.
-async function measure(exe, env, data, settings, short) {
-  return run(exe, env, data, async (pid) => {
+async function measure(exe, pages, data, settings) {
+  return run(exe, pages, data, async (pid) => {
     const out = {};
     const take = (name) => { const list = processes(pid); out[name] = { mb: total(list), held: total(list, 'held'), processes: list.length, breakdown: breakdown(list) }; return list; };
     await sleep(25000);
@@ -82,7 +70,6 @@ async function measure(exe, env, data, settings, short) {
     out.line = list.find((p) => p.type === 'browser')?.line || '';
     await sleep(50000);
     take('asleep');
-    if (short) return out;
     const handle = handleOf(pid);
     window_(handle, 6); // minimize
     await sleep(45000);
@@ -95,26 +82,25 @@ async function measure(exe, env, data, settings, short) {
 }
 
 (async () => {
-  const [first, ...others] = process.argv.slice(2);
-  const experiment = !others.length;
-  const runs = experiment
-    ? Object.keys(SETS).flatMap((site) => Object.entries(VARIANTS).map(([name, v]) => [`${site}: ${name}`, path.resolve(first), v.env || {}, v.set || {}, SETS[site]]))
-    : others.map((o) => {
-      const at = o.indexOf('='), [exe, set] = o.slice(at + 1).split('@');
-      const settings = (set ? set.split(',') : []).map((s) => { const [k, v] = s.split('='); return [k, JSON.parse(v)]; });
-      return [o.slice(0, at), path.resolve(exe), {}, Object.fromEntries(settings), SETS.wikipedia];
-    });
+  const programs = process.argv.slice(2).map((arg) => {
+    const at = arg.indexOf('='), [exe, set] = arg.slice(at + 1).split('@');
+    const settings = (set ? set.split(',') : []).map((s) => { const [k, v] = s.split('='); return [k, JSON.parse(v)]; });
+    return { name: arg.slice(0, at), exe: path.resolve(exe), settings: Object.fromEntries(settings) };
+  });
   const data = fs.mkdtempSync(path.join(os.tmpdir(), 'ff-ram-'));
   // Once first, so that the lists are there and the engine is saved.
-  await run(path.resolve(first), {}, data, () => sleep(60000));
+  await run(programs[0].exe, SETS.wikipedia, data, () => sleep(60000));
   const results = {};
-  for (const [name, exe, env, settings, set] of runs) {
-    pages = set;
-    const r = results[name] = await measure(exe, env, data, settings, experiment);
-    console.log(`\n== ${name}`);
-    for (const step of ['awake', 'asleep', 'minimized', 'back']) if (r[step]) console.log(`${step.padEnd(10)}${String(r[step].mb).padStart(5)} MB, ${String(r[step].held).padStart(5)} MB held, in ${r[step].processes}: ${r[step].breakdown}`);
+  let line = '';
+  for (const [set, pages] of Object.entries(SETS)) {
+    for (const { name, exe, settings } of programs) {
+      const r = results[`${set}: ${name}`] = await measure(exe, pages, data, settings);
+      line = r.line;
+      console.log(`\n== ${set}: ${name}`);
+      for (const step of ['awake', 'asleep', 'minimized', 'back']) console.log(`${step.padEnd(10)}${String(r[step].mb).padStart(5)} MB, ${String(r[step].held).padStart(5)} MB held, in ${r[step].processes}: ${r[step].breakdown}`);
+    }
   }
   // The switches the browser process really got, to see that they arrived.
-  console.log(`\n${results[runs.at(-1)[0]].line}`);
+  console.log(`\n${line}`);
   fs.writeFileSync('ram.json', JSON.stringify(results, null, 1));
 })();

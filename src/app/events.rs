@@ -163,7 +163,7 @@ impl App {
                 tab.seen = now;
                 tab.keep = None;
                 tab.asked = None;
-                tab.trimmed = false;
+                tab.trimmed = 0;
                 continue;
             }
             let idle = tab.seen.elapsed();
@@ -176,7 +176,7 @@ impl App {
                 )
             {
                 win::trim(view);
-                tab.trimmed = true;
+                tab.trimmed += 1;
             }
             // A tab that is downloading stays awake.
             if after == 0 || self.downloads.busy(tab.id) {
