@@ -28,8 +28,10 @@ pub struct On {
 }
 
 impl On {
-    pub fn any(self) -> bool {
-        self.ads || self.trackers || self.cookies
+    /// Whether requests are stopped at all. The list for cookie pop-ups alone stops none, so
+    /// that switching both blockers off holds at once, before its engine is built.
+    pub fn stops(self) -> bool {
+        self.ads || self.trackers
     }
 }
 
@@ -417,6 +419,13 @@ mod tests {
         trackers: true,
         cookies: true,
     };
+
+    #[test]
+    fn with_both_blockers_off_nothing_is_stopped_at_once() {
+        // The engine of before stays until the new one is built.
+        assert!(!COOKIES.stops());
+        assert!(ADS.stops() && TRACKERS.stops() && ALL.stops());
+    }
 
     #[test]
     fn ads_and_trackers_each_have_their_own_switch() {
