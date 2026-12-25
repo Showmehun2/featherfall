@@ -118,7 +118,10 @@ impl App {
             }
             Told::Update(release) => {
                 self.release = Some(release);
-                self.getting = "";
+                // A fetch that is under way goes on; a second one would write over it.
+                if self.getting != "getting" {
+                    self.getting = "";
+                }
             }
             Told::Got(file) => {
                 if self.got_update(file) {
