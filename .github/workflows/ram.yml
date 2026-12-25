@@ -1,54 +1,32 @@
-# Run by hand only. Measures memory on real Windows, three times over on three machines: the
-# program of a given commit against this one (tools/ram/windows.js).
+# Temporary, on the branch measure-firefox only: what Firefox holds on its home page on
+# Windows, beside Featherfall (tools/ram/firefox.js).
 name: Memory
 
 on:
   workflow_dispatch:
-    inputs:
-      against:
-        description: Full commit to compare with
-        type: string
-        required: true
-      vary:
-        description: Also measure this build with a setting changed, as name=value (dark_sites=false)
-        type: string
-        required: false
 
 permissions:
   contents: read
 
 jobs:
-  measure:
+  firefox:
     runs-on: windows-latest
     timeout-minutes: 60
-    strategy:
-      fail-fast: false
-      matrix:
-        round: [1, 2, 3]
     steps:
       - uses: actions/checkout@v4
 
-      - name: Before and after
+      - name: Firefox and Featherfall on their home pages
         shell: bash
         run: |
           cargo build --release
-          cp target/release/featherfall.exe after.exe
-          git fetch --depth=1 origin "$AGAINST"
-          git worktree add ../before FETCH_HEAD
-          CARGO_TARGET_DIR="$PWD/target" cargo build --release --manifest-path ../before/Cargo.toml
-          cp target/release/featherfall.exe before.exe
-          # Each round starts with another program: what is measured later tends to read higher.
-          programs=(before=before.exe after=after.exe)
-          if [ -n "$VARY" ]; then programs+=("vary=after.exe@$VARY"); fi
-          first=$(( ROUND % ${#programs[@]} ))
-          node tools/ram/windows.js "${programs[@]:first}" "${programs[@]:0:first}"
+          node tools/ram/firefox.js target/release/featherfall.exe
         env:
           RUSTFLAGS: -C target-feature=+crt-static
-          AGAINST: ${{ inputs.against }}
-          VARY: ${{ inputs.vary }}
-          ROUND: ${{ matrix.round }}
 
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
-          name: ram-${{ matrix.round }}
-          path: ram.json
+          name: ff-ram
+          path: |
+            ff-ram.json
+            ff-shots
