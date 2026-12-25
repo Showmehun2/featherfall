@@ -24,6 +24,33 @@ table gives the steady part: every process that is not showing a web page.
 **No new switch is used.** What saves memory is what the browser does with tabs and windows
 nobody looks at.
 
+### Version 0.2.0 against 0.3.0
+
+Same machine, same five tabs, medians of three runs. "Held" is everything the processes have
+asked Windows to keep, wherever it is now (memory, compressed or disk).
+
+| five tabs | 0.2.0 | 0.3.0 | 0.2.0 held | 0.3.0 held |
+|---|---|---|---|---|
+| just opened, all awake | 402 MB | 473 MB | 483 MB | 581 MB |
+| four asleep | 253 MB | 215 MB | 435 MB | 496 MB |
+| four asleep for 5 minutes (0.3.0 has closed them) | 253 MB | 206 MB | 435 MB | 258 MB |
+| window minimized | 230 MB | 113 MB | 429 MB | 490 MB |
+
+The five minute row of 0.3.0 was measured with the wait set to 40 seconds. 0.2.0 closed
+sleeping tabs after 20 minutes.
+
+What changed:
+
+- **Tabs no longer share processes.** A sleeping tab that shares one with the page in front
+  cannot give its memory back. The price is more memory while tabs are still awake, and more
+  held while they sleep. The old behaviour is under Settings, "Tabs share processes": with it,
+  four asleep took 271 MB.
+- **A sleeping tab is closed after 5 minutes**, or at once when the computer is nearly out of
+  memory. It loads again when picked, and its Back history is gone. Tabs with typed text or a
+  long video part of the way are kept.
+- **A minimized window** hands memory back, and after 30 seconds the page in front and the
+  browser's own page sleep too. Windows fetches it again on return.
+
 ## Research for a CEF browser
 
 > Research from when a CEF engine was being considered. Featherfall uses WebView2.

@@ -78,9 +78,10 @@ If yours does not,
 
 ## Memory
 
-Measured once on a Windows build machine (private memory of all processes; your PC will differ):
-about 80 MB on the home screen, 160 MB with one Wikipedia page, 335 MB with the YouTube front
-page. Five Wikipedia tabs took about 500 MB awake and 225 MB with four of them asleep.
+Measured on a Windows build machine (private memory of all processes; your PC will differ):
+about 80 MB on the home screen, 160 MB with one Wikipedia page, 280 MB with the YouTube front
+page. Five Wikipedia tabs took about 475 MB awake, 215 MB with four of them asleep and 110 MB
+with the window minimized. See [docs/ram.md](docs/ram.md).
 
 ## More
 
