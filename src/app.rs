@@ -385,7 +385,7 @@ impl App {
         let s = &self.saved.settings;
         let mut rules = self.rules.borrow_mut();
         let on = switched_on(s);
-        rules.block = on.any();
+        rules.block = on.stops();
         rules.hide = on.ads || on.cookies;
         if self.lists_on.replace(on) != on {
             // Another engine, of just what is switched on now.
