@@ -137,6 +137,9 @@ struct App {
     context: WebContext,
     proxy: EventLoopProxy<Told>,
     rules: Rc<RefCell<Rules>>,
+    /// Asks for another blocker engine; `lists_on` is what the last one asked for has in it.
+    lists: std::sync::mpsc::Sender<Option<blocker::On>>,
+    lists_on: std::cell::Cell<blocker::On>,
     saved: Saved,
     folder: PathBuf,
     /// The browser switches; the same for every view, as WebView2 requires.
@@ -190,6 +193,15 @@ fn rect(x: f64, y: f64, width: f64, height: f64) -> Rect {
     Rect {
         position: LogicalPosition::new(x, y).into(),
         size: LogicalSize::new(width.max(0.0), height.max(0.0)).into(),
+    }
+}
+
+/// The blocker's three switches, as set.
+fn switched_on(s: &crate::model::Settings) -> blocker::On {
+    blocker::On {
+        ads: s.blocker,
+        trackers: s.trackers.unwrap_or(s.blocker),
+        cookies: s.cookie_popups,
     }
 }
 
@@ -347,8 +359,13 @@ impl App {
     fn apply_rules(&self) {
         let s = &self.saved.settings;
         let mut rules = self.rules.borrow_mut();
-        rules.block = s.blocker;
-        rules.cookie_popups = s.cookie_popups;
+        let on = switched_on(s);
+        rules.block = on.any();
+        rules.hide = on.ads || on.cookies;
+        if self.lists_on.replace(on) != on {
+            // Another engine, of just what is switched on now.
+            let _ = self.lists.send(Some(on));
+        }
         rules.refuse_permissions = s.block_permissions;
         rules.do_not_track = s.do_not_track;
         rules.off = self.sites.off(false);
@@ -436,7 +453,8 @@ fn start(events: &EventLoop<Told>) -> Result<App, Box<dyn std::error::Error>> {
         win::show_other();
         std::process::exit(0);
     }
-    let saved: Saved = recover::load(&folder.join("saved.json")).unwrap_or_default();
+    let mut saved: Saved = recover::load(&folder.join("saved.json")).unwrap_or_default();
+    saved.settings.upgrade();
     if saved.settings.clear_on_close {
         // Also here, in case the last run ended without closing properly.
         let _ = std::fs::remove_dir_all(folder.join("web"));
@@ -475,19 +493,17 @@ fn start(events: &EventLoop<Told>) -> Result<App, Box<dyn std::error::Error>> {
     // A setup file left from an update. One that still runs stays until the next start.
     let _ = std::fs::remove_dir_all(folder.join("update"));
 
-    let lists = folder.join("lists");
     let started_proxy = proxy_of(&saved);
-    let through = started_proxy.clone();
     let engines = proxy.clone();
-    std::thread::spawn(move || {
-        let send = |folder: &Path| {
-            let _ = engines.send_event(Told::Lists(Box::new(blocker::build(folder))));
-        };
-        send(&lists);
-        if blocker::refresh(&lists, through.as_deref()) {
-            send(&lists);
-        }
-    });
+    let on = switched_on(&saved.settings);
+    let lists = blocker::start(
+        folder.join("lists"),
+        started_proxy.clone(),
+        on,
+        move |engine| {
+            let _ = engines.send_event(Told::Lists(Box::new(engine)));
+        },
+    );
 
     let mut app = App {
         tabs: Vec::new(),
@@ -499,6 +515,8 @@ fn start(events: &EventLoop<Told>) -> Result<App, Box<dyn std::error::Error>> {
         context,
         proxy,
         rules: Rc::default(),
+        lists,
+        lists_on: std::cell::Cell::new(on),
         saved,
         folder,
         switches,

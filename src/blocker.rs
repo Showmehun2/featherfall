@@ -10,7 +10,8 @@
 use std::collections::HashSet;
 use std::hash::Hasher;
 use std::io::Read;
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::sync::mpsc::{Sender, channel};
 use std::time::{Duration, SystemTime};
 
 use adblock::Engine;
@@ -18,16 +19,44 @@ use adblock::lists::{FilterSet, ParseOptions};
 use adblock::request::Request;
 use adblock::resources::{MimeType, Resource, ResourceType};
 
-const LISTS: [(&str, &str); 3] = [
-    ("easylist.txt", "https://easylist.to/easylist/easylist.txt"),
-    (
-        "easyprivacy.txt",
-        "https://easylist.to/easylist/easyprivacy.txt",
-    ),
-    (
-        "cookies.txt",
-        "https://secure.fanboy.co.nz/fanboy-cookiemonster.txt",
-    ),
+/// Which of the three are switched on.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct On {
+    pub ads: bool,
+    pub trackers: bool,
+    pub cookies: bool,
+}
+
+impl On {
+    pub fn any(self) -> bool {
+        self.ads || self.trackers || self.cookies
+    }
+}
+
+/// One switch's filters: a public list and a few rules of our own.
+struct Part {
+    file: &'static str,
+    url: &'static str,
+    built_in: &'static str,
+}
+
+/// Ads, trackers, cookie pop-ups, in the order of [`On`].
+const PARTS: [Part; 3] = [
+    Part {
+        file: "easylist.txt",
+        url: "https://easylist.to/easylist/easylist.txt",
+        built_in: ADS_RULES,
+    },
+    Part {
+        file: "easyprivacy.txt",
+        url: "https://easylist.to/easylist/easyprivacy.txt",
+        built_in: TRACKER_RULES,
+    },
+    Part {
+        file: "cookies.txt",
+        url: "https://secure.fanboy.co.nz/fanboy-cookiemonster.txt",
+        built_in: "",
+    },
 ];
 const CACHE: &str = "engine.bin";
 const REFRESH: Duration = Duration::from_secs(4 * 24 * 60 * 60);
@@ -36,20 +65,22 @@ const SMALLEST_LIST: usize = 10_000;
 const LARGEST_LIST: u64 = 20 * 1024 * 1024;
 /// How many class names and ids of one page are looked up.
 const MOST_NAMES: usize = 20_000;
-const BUILT_IN: &str = "\
+const ADS_RULES: &str = "\
 ||doubleclick.net^
 ||googlesyndication.com^
 ||googleadservices.com^
+||adnxs.com^
+||criteo.com^$third-party
+||taboola.com^$third-party
+||outbrain.com^$third-party
+";
+const TRACKER_RULES: &str = "\
 ||google-analytics.com^
 ||googletagmanager.com^$third-party
 ||connect.facebook.net^$third-party
 ||analytics.tiktok.com^
 ||scorecardresearch.com^
 ||hotjar.com^$third-party
-||adnxs.com^
-||criteo.com^$third-party
-||taboola.com^$third-party
-||outbrain.com^$third-party
 *$removeparam=utm_source
 *$removeparam=utm_medium
 *$removeparam=utm_campaign
@@ -97,12 +128,47 @@ const STAND_INS: [(&str, &[&str], MimeType, &str); 6] = [
     ),
 ];
 
-/// The engine for the lists in `folder`: loaded from the saved file if the lists have not
-/// changed since, else built and saved.
-pub fn build(folder: &Path) -> Engine {
-    let stamp = stamp(folder);
+fn parts(on: On) -> impl Iterator<Item = &'static Part> {
+    PARTS
+        .iter()
+        .zip([on.ads, on.trackers, on.cookies])
+        .filter_map(|(part, wanted)| wanted.then_some(part))
+}
+
+/// Builds engines on a thread of its own: for `on` at once, then for whatever switches are
+/// sent, and again (sent `None`) once the lists have been downloaded anew.
+pub fn start(
+    folder: PathBuf,
+    proxy: Option<String>,
+    mut on: On,
+    built: impl Fn(Engine) + Send + 'static,
+) -> Sender<Option<On>> {
+    let (ask, asked) = channel::<Option<On>>();
+    let again = ask.clone();
+    std::thread::spawn(move || {
+        built(build(&folder, on));
+        let lists = folder.clone();
+        std::thread::spawn(move || {
+            if refresh(&lists, proxy.as_deref()) {
+                let _ = again.send(None);
+            }
+        });
+        while let Ok(first) = asked.recv() {
+            // Only what was asked for last is built.
+            let waiting = std::iter::once(first).chain(asked.try_iter());
+            on = waiting.flatten().last().unwrap_or(on);
+            built(build(&folder, on));
+        }
+    });
+    ask
+}
+
+/// The engine for what is switched on: loaded from the saved file if that was made of the
+/// same, else built from the lists in `folder` and saved.
+pub fn build(folder: &Path, on: On) -> Engine {
+    let stamp = stamp(folder, on);
     let mut engine = load(folder, &stamp).unwrap_or_else(|| {
-        let engine = compile(folder);
+        let engine = compile(folder, on);
         let mut saved = stamp.to_vec();
         saved.extend(engine.serialize());
         if replace(&folder.join(CACHE), &saved).is_err() {
@@ -111,7 +177,7 @@ pub fn build(folder: &Path) -> Engine {
         // A freshly built engine leaves the heap full of what building it needed. The saved
         // one is compact, so it takes the built one's place.
         drop((engine, saved));
-        load(folder, &stamp).unwrap_or_else(|| compile(folder))
+        load(folder, &stamp).unwrap_or_else(|| compile(folder, on))
     });
     // The stand-ins are not part of the saved file.
     engine.use_resources(STAND_INS.map(|(name, others, kind, content)| Resource {
@@ -125,11 +191,11 @@ pub fn build(folder: &Path) -> Engine {
     engine
 }
 
-fn compile(folder: &Path) -> Engine {
+fn compile(folder: &Path, on: On) -> Engine {
     let mut set = FilterSet::new(false);
-    set.add_filter_list(BUILT_IN.into(), ParseOptions::default());
-    for (file, _) in LISTS {
-        if let Ok(text) = std::fs::read_to_string(folder.join(file)) {
+    for part in parts(on) {
+        set.add_filter_list(part.built_in.into(), ParseOptions::default());
+        if let Ok(text) = std::fs::read_to_string(folder.join(part.file)) {
             set.add_filter_list(text, ParseOptions::default());
         }
     }
@@ -137,14 +203,14 @@ fn compile(folder: &Path) -> Engine {
 }
 
 /// Stands for everything the engine is made of. A new value means the saved file is stale.
-fn stamp(folder: &Path) -> [u8; 8] {
+fn stamp(folder: &Path, on: On) -> [u8; 8] {
     let mut hash = std::hash::DefaultHasher::new();
     hash.write(env!("CARGO_PKG_VERSION").as_bytes());
-    hash.write(BUILT_IN.as_bytes());
     let mut chunk = vec![0; 64 * 1024];
-    for (file, _) in LISTS {
-        hash.write(file.as_bytes());
-        let Ok(mut list) = std::fs::File::open(folder.join(file)) else {
+    for part in parts(on) {
+        hash.write(part.file.as_bytes());
+        hash.write(part.built_in.as_bytes());
+        let Ok(mut list) = std::fs::File::open(folder.join(part.file)) else {
             continue;
         };
         while let Ok(n @ 1..) = list.read(&mut chunk) {
@@ -208,7 +274,7 @@ pub fn refresh(folder: &Path, proxy: Option<&str>) -> bool {
         return false;
     };
     let mut changed = false;
-    for (file, url) in LISTS {
+    for Part { file, url, .. } in PARTS {
         let path = folder.join(file);
         let fresh = std::fs::metadata(&path)
             .and_then(|m| m.modified())
@@ -331,19 +397,59 @@ mod tests {
         dir
     }
 
+    const ADS: On = On {
+        ads: true,
+        trackers: false,
+        cookies: false,
+    };
+    const TRACKERS: On = On {
+        ads: false,
+        trackers: true,
+        cookies: false,
+    };
+    const COOKIES: On = On {
+        ads: false,
+        trackers: false,
+        cookies: true,
+    };
+    const ALL: On = On {
+        ads: true,
+        trackers: true,
+        cookies: true,
+    };
+
     #[test]
-    fn built_in_rules_block_trackers_and_leave_pages() {
-        let engine = build(Path::new("/nonexistent"));
-        let ad = "https://stats.g.doubleclick.net/x.js";
-        assert!(blocks(&engine, ad, PAGE, "script"));
-        let own = "https://example.com/app.js";
-        assert!(!blocks(&engine, own, PAGE, "script"));
-        assert!(!blocks(&engine, "not an address", PAGE, "script"));
+    fn ads_and_trackers_each_have_their_own_switch() {
+        let dir = folder("switches", "||ad.test^\n");
+        std::fs::write(dir.join("easyprivacy.txt"), "||tracker.test^\n").unwrap();
+        std::fs::write(dir.join("cookies.txt"), "||banner.test^\n").unwrap();
+        for (on, wanted) in [
+            (ADS, [true, false, false]),
+            (TRACKERS, [false, true, false]),
+            (COOKIES, [false, false, true]),
+            (ALL, [true, true, true]),
+            (On::default(), [false, false, false]),
+        ] {
+            let engine = build(&dir, on);
+            let blocked = |url: &str| blocks(&engine, url, PAGE, "script");
+            let listed = ["ad.test", "tracker.test", "banner.test"];
+            let found = listed.map(|host| blocked(&format!("https://{host}/a.js")));
+            assert_eq!(found, wanted, "{on:?}");
+            // Our own rules go with their switch too.
+            assert_eq!(blocked("https://stats.g.doubleclick.net/x.js"), on.ads);
+            assert_eq!(
+                blocked("https://www.google-analytics.com/a.js"),
+                on.trackers
+            );
+            assert!(!blocked("https://example.com/app.js"));
+            assert!(!blocked("not an address"));
+        }
+        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]
     fn tracking_parameters_are_removed() {
-        let engine = build(Path::new("/nonexistent"));
+        let engine = build(Path::new("/nonexistent"), TRACKERS);
         let url = "https://example.com/a?id=1&utm_source=x&fbclid=y";
         assert_eq!(
             decide(&engine, url, PAGE, "xmlhttprequest"),
@@ -360,7 +466,7 @@ mod tests {
              ||ads.test/v^$rewrite=abp-resource:blank-js\n\
              ||only.test^$redirect-rule=noopjs\n",
         );
-        let engine = build(&dir);
+        let engine = build(&dir, ALL);
         let stand_in =
             Verdict::Redirect("data:application/javascript;base64,KGZ1bmN0aW9uKCl7fSkoKTs=".into());
         for url in ["https://ads.test/a.js", "https://ads.test/v"] {
@@ -378,7 +484,7 @@ mod tests {
             "cosmetic",
             "example.com##.site-ad\n##.any-ad\n###any-box\n##.other\n##.a{color:red}\n",
         );
-        let engine = build(&dir);
+        let engine = build(&dir, ALL);
         let script = hiding_script(&engine, PAGE).unwrap();
         assert!(script.contains(".site-ad") && !script.contains(".any-ad"));
         let names = r#"{"classes":["any-ad","plain","a"],"ids":["any-box"]}"#;
@@ -395,18 +501,41 @@ mod tests {
         let blocked = |engine: &Engine, host: &str| {
             blocks(engine, &format!("https://{host}/a.js"), PAGE, "script")
         };
-        build(&dir);
-        assert!(load(&dir, &stamp(&dir)).is_some());
-        assert!(blocked(&build(&dir), "first.test"));
+        build(&dir, ALL);
+        assert!(load(&dir, &stamp(&dir, ALL)).is_some());
+        assert!(blocked(&build(&dir, ALL), "first.test"));
+        // Other switches make another engine.
+        assert!(load(&dir, &stamp(&dir, ADS)).is_none());
         std::fs::write(dir.join("easylist.txt"), "||second.test^\n").unwrap();
-        assert!(load(&dir, &stamp(&dir)).is_none());
-        assert!(blocked(&build(&dir), "second.test"));
+        assert!(load(&dir, &stamp(&dir, ALL)).is_none());
+        assert!(blocked(&build(&dir, ALL), "second.test"));
         // A damaged file is built again.
         let mut saved = std::fs::read(dir.join(CACHE)).unwrap();
         saved.truncate(saved.len() / 2);
         std::fs::write(dir.join(CACHE), saved).unwrap();
-        assert!(load(&dir, &stamp(&dir)).is_none());
-        assert!(blocked(&build(&dir), "second.test"));
+        assert!(load(&dir, &stamp(&dir, ALL)).is_none());
+        assert!(blocked(&build(&dir, ALL), "second.test"));
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn engines_are_built_for_what_is_asked_last() {
+        let dir = folder("worker", "||ad.test^\n");
+        let (built, made) = std::sync::mpsc::channel();
+        // A proxy that cannot be used: nothing is downloaded.
+        assert!(agent(Some("nonsense://")).is_none());
+        let ask = start(
+            dir.clone(),
+            Some("nonsense://".into()),
+            ADS,
+            move |engine| {
+                let _ = built.send(blocks(&engine, "https://ad.test/a.js", PAGE, "script"));
+            },
+        );
+        let wait = Duration::from_secs(20);
+        assert_eq!(made.recv_timeout(wait), Ok(true));
+        ask.send(Some(TRACKERS)).unwrap();
+        assert_eq!(made.recv_timeout(wait), Ok(false));
         std::fs::remove_dir_all(dir).unwrap();
     }
 
@@ -441,7 +570,7 @@ mod tests {
         let saved = dir.join(CACHE).exists();
         println!("before: {}", memory());
         let start = std::time::Instant::now();
-        let engine = build(&dir);
+        let engine = build(&dir, ALL);
         println!("saved engine: {saved}, ready in {:?}", start.elapsed());
         println!("after: {}", memory());
         println!(

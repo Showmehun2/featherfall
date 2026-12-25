@@ -14,7 +14,10 @@ pub const TABS: usize = 12;
 pub struct Settings {
     pub theme: String,
     pub search: String,
+    /// The ad blocker. `trackers` is the tracker blocker.
     pub blocker: bool,
+    /// `None` in a file of before there were two switches, until [`Settings::upgrade`].
+    pub trackers: Option<bool>,
     pub cookie_popups: bool,
     pub block_permissions: bool,
     /// The engine's own blocking of trackers at its strictest. It works even with our
@@ -66,6 +69,7 @@ impl Default for Settings {
             theme: "night".into(),
             search: "duckduckgo".into(),
             blocker: true,
+            trackers: None,
             cookie_popups: true,
             block_permissions: true,
             strict_tracking: true,
@@ -137,10 +141,16 @@ impl Settings {
         open.filter(|url| is_web(url)).map(String::from).collect()
     }
 
+    /// Fills what an older settings file does not say.
+    pub fn upgrade(&mut self) {
+        self.trackers.get_or_insert(self.blocker);
+    }
+
     /// Changes one setting by name. Unknown names and values are ignored.
     pub fn set(&mut self, name: &str, value: &str) {
         let flag = match name {
             "blocker" => &mut self.blocker,
+            "trackers" => self.trackers.get_or_insert(false),
             "cookie_popups" => &mut self.cookie_popups,
             "block_permissions" => &mut self.block_permissions,
             "strict_tracking" => &mut self.strict_tracking,
@@ -270,13 +280,26 @@ pub fn to_url(typed: &str, engine: &str) -> String {
     if !typed.contains(char::is_whitespace) && (name.contains('.') || name == "localhost") {
         return format!("https://{typed}");
     }
-    let base = ENGINES
+    search_url(typed, engine)
+}
+
+/// A search for `text` with the chosen engine, whatever the text looks like.
+pub fn search_url(text: &str, engine: &str) -> String {
+    format!("{}{}", search_base(engine), encode(text.trim()))
+}
+
+pub fn search_base(engine: &str) -> &'static str {
+    ENGINES
         .iter()
         .find(|e| e.0 == engine)
         .unwrap_or(&ENGINES[0])
-        .1;
-    let mut out = base.to_string();
-    for byte in typed.bytes() {
+        .1
+}
+
+/// Text as a part of an address.
+pub fn encode(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for byte in text.bytes() {
         match byte {
             b'a'..=b'z' | b'A'..=b'Z' | b'0'..=b'9' | b'-' | b'_' | b'.' => out.push(byte.into()),
             b' ' => out.push('+'),
@@ -546,6 +569,26 @@ mod tests {
         assert_eq!(saved.shortcuts.len(), SHORTCUTS);
         saved.remove_shortcut("reddit.com");
         assert_eq!(saved.shortcuts.len(), SHORTCUTS - 1);
+    }
+
+    #[test]
+    fn ads_and_trackers_start_from_the_one_switch_there_was() {
+        let old = |json: &str| {
+            let mut saved: Saved = serde_json::from_str(json).unwrap();
+            saved.settings.upgrade();
+            (saved.settings.blocker, saved.settings.trackers)
+        };
+        assert_eq!(
+            old(r#"{"settings":{"blocker":false}}"#),
+            (false, Some(false))
+        );
+        assert_eq!(old("{}"), (true, Some(true)));
+        let both = r#"{"settings":{"blocker":false,"trackers":true}}"#;
+        assert_eq!(old(both), (false, Some(true)));
+        let mut settings = Settings::default();
+        settings.upgrade();
+        settings.set("trackers", "false");
+        assert_eq!((settings.blocker, settings.trackers), (true, Some(false)));
     }
 
     #[test]

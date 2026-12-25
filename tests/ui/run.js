@@ -763,6 +763,32 @@ function fakeApp() {
   assert.strictEqual(await keeps(), false, 'a short clip');
   await site.close();
 
+  // The password manager's script, src/login.js: it reads a sign-in form and fills it, the
+  // latter only on the login's own site.
+  const login = own('login.js').trim().replace(/;$/, '');
+  const form = await browser.newPage();
+  await form.route('**/*', (route) => route.fulfill({ contentType: 'text/html', body: route.request().url().includes('/steps')
+    ? '<input id="search" type="search"><form><input id="mail" type="email" autocomplete="username"><button>Next</button></form>'
+    : '<input id="news" type="email" name="newsletter"><form id="f"><input id="user" name="login"><input id="hid" type="password" hidden><input id="pw" type="password"></form>' }));
+  const run = (data) => form.evaluate(`(${login})(${JSON.stringify(data)})`);
+  const values = () => form.evaluate(() => [...document.querySelectorAll('input')].map((e) => e.value));
+  await form.goto('https://www.example.com/sign-in');
+  assert.strictEqual(await run(null), null, 'nothing typed, nothing read');
+  assert.strictEqual(await run({ host: 'evil.test', user: 'me', password: 'pw' }), 'elsewhere');
+  assert.deepStrictEqual(await values(), ['', '', '', '']);
+  await form.evaluate(() => { window.told = []; for (const e of document.querySelectorAll('input')) e.addEventListener('input', () => window.told.push(e.id)); });
+  assert.strictEqual(await run({ host: 'example.com', user: 'me', password: 'pw' }), 'filled');
+  assert.deepStrictEqual(await values(), ['', 'me', '', 'pw'], 'the name before the password, not the newsletter box');
+  assert.deepStrictEqual(await form.evaluate(() => window.told), ['user', 'pw'], 'the page hears of it');
+  assert.deepStrictEqual(await run(null), { user: 'me', password: 'pw' });
+  // A form that asks for the name first.
+  await form.goto('https://example.com/steps');
+  assert.strictEqual(await run({ host: 'example.com', user: 'me', password: 'pw' }), 'name');
+  assert.deepStrictEqual(await values(), ['', 'me']);
+  await form.goto('http://example.com/sign-in');
+  assert.strictEqual(await run({ host: 'example.com', user: 'me', password: 'pw' }), 'elsewhere', 'never without https');
+  await form.close();
+
   assert.deepStrictEqual(errors, []);
   console.log('all checks passed');
   await browser.close();

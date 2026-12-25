@@ -17,10 +17,13 @@ mod model;
 mod privacy;
 mod recover;
 mod rest;
+mod suggest;
+mod translate;
 
 #[cfg(windows)]
 mod app;
 mod update;
+mod vault;
 #[cfg(windows)]
 mod win;
 #[cfg(windows)]

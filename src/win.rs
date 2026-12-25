@@ -55,7 +55,8 @@ use crate::recover::Failed;
 pub struct Rules {
     pub engine: Option<Engine>,
     pub block: bool,
-    pub cookie_popups: bool,
+    /// Whether what the lists name is hidden on pages: ads or cookie pop-ups.
+    pub hide: bool,
     pub refuse_permissions: bool,
     pub strict_tracking: bool,
     pub do_not_track: bool,
@@ -371,7 +372,7 @@ fn hide(
         if held.is_off(&page, private) {
             return Ok(());
         }
-        let (true, Some(engine)) = (held.cookie_popups, &held.engine) else {
+        let (true, Some(engine)) = (held.hide, &held.engine) else {
             return Ok(());
         };
         if let Some(script) = blocker::hiding_script(engine, &page) {

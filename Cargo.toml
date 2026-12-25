@@ -18,6 +18,11 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "0.11"
 ureq = { version = "3", default-features = false, features = ["native-tls", "platform-verifier", "gzip", "socks-proxy"] }
+# The password vault: a key from the master password, then authenticated encryption.
+argon2 = { version = "0.6", default-features = false, features = ["alloc", "zeroize"] }
+chacha20poly1305 = { version = "0.11", default-features = false, features = ["alloc", "zeroize"] }
+getrandom = "0.4"
+zeroize = "1"
 
 # The window and the web view are Windows-only for now. The rest builds and tests anywhere.
 [target.'cfg(windows)'.dependencies]
