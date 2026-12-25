@@ -10,6 +10,10 @@ impl App {
                 // The page may have changed itself; tell it again how things are.
                 self.sent.borrow_mut().clear();
                 if let Ok((command, arg)) = serde_json::from_str::<(String, String)>(&message) {
+                    // A page that has just begun has no icons yet.
+                    if command == "ready" {
+                        self.icons_sent.borrow_mut().clear();
+                    }
                     let close = self.command(&command, &arg)?;
                     if close {
                         return Ok(true);

@@ -139,6 +139,8 @@ struct App {
     ui: WebView,
     /// The state the page was last given.
     sent: RefCell<String>,
+    /// Which icons it was last given.
+    icons_sent: RefCell<String>,
     window: Window,
     context: WebContext,
     proxy: EventLoopProxy<Told>,
@@ -344,9 +346,10 @@ impl App {
         }
     }
 
-    /// Asks a site for its icon, through the proxy the pages use.
+    /// Asks a site for its icon, through the proxy the pages use, unless the one kept is
+    /// sharp already.
     fn fetch_icon(&self, site: String) {
-        if self.icons.get(icon_key(&site)).is_some() {
+        if self.icons.sharp(icon_key(&site)) {
             return;
         }
         let proxy = self.proxy.clone();
@@ -526,6 +529,7 @@ fn start(events: &EventLoop<Told>) -> Result<App, Box<dyn std::error::Error>> {
         downloads: Default::default(),
         ui,
         sent: RefCell::default(),
+        icons_sent: RefCell::default(),
         window,
         context,
         proxy,
@@ -570,7 +574,7 @@ fn start(events: &EventLoop<Told>) -> Result<App, Box<dyn std::error::Error>> {
         app.library.clear_history();
         app.library.flush();
     }
-    app.icons = Icons::load(app.folder.join("icons.json"));
+    app.icons = Icons::load(&app.folder);
     app.sites = Sites::load(app.folder.join("sites.json"));
     if app.saved.settings.clear_on_close {
         // What tells where someone has been, if the last run did not get to wipe it.

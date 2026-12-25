@@ -122,12 +122,39 @@ impl App {
         Ok(())
     }
 
+    /// Gives the browser's page the icons of its tabs and shortcuts, when they are other
+    /// ones than last time: pictures are too big to go with every change.
+    fn send_icons(&self) -> wry::Result<()> {
+        let names: std::collections::BTreeSet<&str> = self
+            .tabs
+            .iter()
+            .map(|t| host(&t.url))
+            .chain(self.saved.shortcuts.iter().map(String::as_str))
+            .filter(|name| self.icons.get(icon_key(name)).is_some())
+            .collect();
+        let set = format!("{} {names:?}", self.icons.version());
+        if *self.icons_sent.borrow() == set {
+            return Ok(());
+        }
+        let icons: serde_json::Map<String, serde_json::Value> = names
+            .iter()
+            .filter_map(|name| Some((name.to_string(), json!(self.icons.get(icon_key(name))?))))
+            .collect();
+        self.ui
+            .evaluate_script(&format!("ff.icons({})", serde_json::Value::from(icons)))?;
+        *self.icons_sent.borrow_mut() = set;
+        // The state follows even if it is the same, so that the page draws them.
+        self.sent.borrow_mut().clear();
+        Ok(())
+    }
+
     /// Sends the browser's page what to show.
     pub(super) fn show(&self) -> wry::Result<()> {
         // The browser's own page may sleep while minimized; it is told when the window is back.
         if !self.ready || self.tabs.is_empty() || self.minimized.is_some() {
             return Ok(());
         }
+        self.send_icons()?;
         let tab = &self.tabs[self.current()];
         let settings = &self.saved.settings;
         // In the dark the settings are black, and their title bar with them.
@@ -166,13 +193,6 @@ impl App {
         } else {
             Vec::new()
         };
-        let icons: serde_json::Map<String, serde_json::Value> = self
-            .tabs
-            .iter()
-            .map(|t| host(&t.url))
-            .chain(self.saved.shortcuts.iter().map(String::as_str))
-            .filter_map(|name| Some((name.to_string(), json!(self.icons.get(icon_key(name))?))))
-            .collect();
         let downloads = if self.panel == "downloads" {
             self.downloads.json()
         } else {
@@ -192,7 +212,6 @@ impl App {
                 (Some(_), state) => state,
             }),
             "downloads": downloads,
-            "icons": icons,
             "siteOff": self.sites.is_off(icon_key(&tab.url), tab.private),
             "page": !tab.url.is_empty() && tab.reveal.is_none(),
             "settingsPage": tab.settings,
