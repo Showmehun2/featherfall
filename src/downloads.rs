@@ -131,6 +131,10 @@ impl<H> List<H> {
         self.items.iter().any(|i| i.tab == tab && i.state.busy())
     }
 
+    pub fn any_busy(&self) -> bool {
+        self.items.iter().any(|i| i.state.busy())
+    }
+
     pub fn get(&self, id: usize) -> Option<&Item<H>> {
         self.items.iter().find(|i| i.id == id)
     }
@@ -309,6 +313,16 @@ mod tests {
         // Over is over: it is not asked again.
         list.refresh(|()| at("", State::Running));
         assert_eq!(list.json()[0]["state"], "done");
+    }
+
+    #[test]
+    fn any_download_still_going_is_known() {
+        let mut list = List::default();
+        assert!(!list.any_busy());
+        list.add(1, false, at("a", State::Done), ());
+        assert!(!list.any_busy());
+        list.add(2, false, at("b", State::Paused), ());
+        assert!(list.any_busy());
     }
 
     #[test]

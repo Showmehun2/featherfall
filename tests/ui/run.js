@@ -33,7 +33,7 @@ function fakeApp() {
       page: !!t.url && !t.reveal,
       tabs: S.tabs.map((x) => ({ id: x.id, title: x.title, host: x.url.replace(/^.*?:\/\//, '').split(/[/?#]/)[0],
         asleep: x.asleep, muted: x.muted, sound: x.sound, private: x.private, pinned: !!x.pinned, group: x.group || '', split: S.split === x.id, current: x.id === S.current })),
-      groups: S.groups || {}, update: S.update || null, qr: S.panel === 'qr' && t.url ? { size: 3, path: 'M0 0h1v1h-1z' } : null,
+      groups: S.groups || {}, update: S.update || null, updateState: S.updateState || null, qr: S.panel === 'qr' && t.url ? { size: 3, path: 'M0 0h1v1h-1z' } : null,
       bookmarked: S.marks.some((m) => m.url === t.url),
       icons: S.icons, names: S.names, siteOff: !!S.siteOff, url: t.url, blocked: t.url ? 7 : 0, memory: S.memory, shortcuts: S.shortcuts, settings: S.settings,
       panel: S.panel || null, downloads: S.panel === 'downloads' ? S.downloads || [] : [], extensions: S.panel === 'extensions' ? S.extensions : [],
@@ -645,10 +645,23 @@ function fakeApp() {
   await wait(300);
   assert((await page.textContent('#panel')).includes('Tabs down the side'), 'English comes back');
   assert.equal(await page.getAttribute('#tabs>.ib', 'aria-label'), 'New tab');
-  await page.evaluate(() => { window.app.S.update = '9.9.9'; window.app.command('panel', 'menu'); });
+  // A newer version: a dot on the menu button, a row in the menu, and a panel to get it.
+  await page.evaluate(() => { window.app.S.update = '9.9.9'; window.app.S.updateState = 'ready'; window.app.command('panel', 'menu'); });
   await wait(300);
+  assert(await page.locator('button.fresh[data-do="panel:menu"]').count(), 'a dot shows on the menu button');
+  await press('#panel [data-do="panel:update"]');
+  await wait(300);
+  assert((await page.textContent('#panel')).includes('Featherfall 9.9.9 is out.'));
+  await shot('update');
+  await press('#panel [data-do="releasepage"]');
+  assert.deepStrictEqual(await last(), ['releasepage', '']);
   await press('#panel [data-do="getupdate"]');
   assert.deepStrictEqual(await last(), ['getupdate', '']);
+  for (const [state, says] of [['getting', 'Downloading…'], ['failed', 'That did not work.'], ['wait', 'Wait for your downloads'], ['page', 'Open the download page']]) {
+    await page.evaluate((st) => { window.app.S.updateState = st; window.app.command('panel', 'update'); }, state);
+    await wait(300);
+    assert((await page.textContent('#panel')).includes(says), state);
+  }
 
   // How long a sleeping tab is kept.
   await page.evaluate(() => window.app.command('panel', 'settings'));

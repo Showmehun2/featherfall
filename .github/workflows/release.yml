@@ -83,6 +83,17 @@ jobs:
           Must "registration removed" (-not (Test-Path $client) -and -not (Test-Path 'HKCU:\Software\Classes\FeatherfallURL'))
           Must "data kept" (Test-Path "$env:LOCALAPPDATA\Featherfall")
 
+      # An old browser finds a newer release, installs it and starts again. The "release" is
+      # a server on this machine that hands out the setup file just made.
+      - name: Update itself
+        shell: pwsh
+        run: |
+          cargo build --release --features test-hooks
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          npm install --prefix "$env:RUNNER_TEMP/pw" --no-save playwright-core@1.56.1
+          $env:NODE_PATH = "$env:RUNNER_TEMP/pw/node_modules"
+          node tests/windows/update.js target/release/featherfall.exe dist/FeatherfallSetup.exe shots
+
       - uses: actions/upload-artifact@v4
         if: always()
         with:

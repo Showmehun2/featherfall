@@ -135,10 +135,8 @@ impl App {
             "faster" => self.run_in_page(&addons::speed_script(0.25))?,
             "slower" => self.run_in_page(&addons::speed_script(-0.25))?,
             "normalspeed" => self.run_in_page(&addons::speed_script(0.0))?,
-            "getupdate" => {
-                self.close_menu()?;
-                self.new_tab(addons::RELEASES, false)?;
-            }
+            "getupdate" => self.get_update()?,
+            "releasepage" => self.show_release()?,
             "find" => {
                 let tab = &self.tabs[i];
                 if let Some(view) = &tab.view

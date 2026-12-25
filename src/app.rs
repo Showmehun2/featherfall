@@ -33,6 +33,7 @@ use crate::model::{
 use crate::privacy;
 use crate::recover::{self, Failed, Restart, Restarts};
 use crate::rest;
+use crate::update;
 use crate::win::{self, Rules};
 use crate::win_extras;
 
@@ -42,6 +43,7 @@ mod extra;
 mod quiet;
 mod screen;
 mod tabs;
+mod updates;
 
 /// Height of the tabs and the address bar above a page. The browser's page uses the same.
 const TOP: f64 = 134.0;
@@ -87,7 +89,9 @@ pub enum Told {
     /// An address or file a second start left for us.
     Handed(String),
     /// A newer version is out.
-    Update(String),
+    Update(update::Release),
+    /// Its setup file was fetched and checked, or that failed.
+    Got(Option<PathBuf>),
     /// Whether closing this tab would lose something.
     Keep(usize, bool),
     /// A view's process ended; 0 is the browser's own page.
@@ -164,7 +168,13 @@ struct App {
     /// Names of the tab groups, by colour.
     group_names: std::collections::BTreeMap<String, String>,
     /// The newer version that is out, if one is.
-    update: Option<String>,
+    release: Option<update::Release>,
+    /// How fetching it stands: "", "getting", "failed" or "wait" (for downloads).
+    getting: &'static str,
+    /// Its setup file, once checked: run when the window closes.
+    installer: Option<PathBuf>,
+    /// When to look for a newer version again.
+    next_look: Instant,
     /// Since when the window has been minimized.
     minimized: Option<Instant>,
     /// The event pages are asked with, another one at every start.
@@ -307,7 +317,9 @@ impl App {
             .filter(|url| !forget && is_web(url))
             .map(String::from)
             .collect();
-        let tabs = self.saved.settings.tabs_to_keep(open(false), false);
+        // An update closes the browser and opens it again: the pages are then back.
+        let updating = self.installer.is_some();
+        let tabs = self.saved.settings.tabs_to_keep(open(false), updating);
         self.saved.pinned = pinned;
         self.saved.tabs = tabs;
         let _ = std::fs::create_dir_all(&self.folder);
@@ -400,8 +412,19 @@ fn start(events: &EventLoop<Told>) -> Result<App, Box<dyn std::error::Error>> {
     let local = std::env::var_os("LOCALAPPDATA").ok_or("LOCALAPPDATA is not set")?;
     let folder = PathBuf::from(local).join("Featherfall");
     std::fs::create_dir_all(&folder)?;
+    // Started by the setup after an update, the old version may still be on its way out.
+    let patience = if std::env::args().any(|a| a == "--updated") {
+        Duration::from_secs(15)
+    } else {
+        Duration::ZERO
+    };
+    let until = Instant::now() + patience;
     let lock = std::fs::File::create(folder.join("lock"))?;
-    if lock.try_lock().is_err() {
+    while lock.try_lock().is_err() {
+        if Instant::now() < until {
+            std::thread::sleep(Duration::from_millis(250));
+            continue;
+        }
         // Two would write over each other's settings, or clear data the other is using.
         // Handed to the one that runs, which would otherwise never hear of them.
         if let Err(e) = files::hand_over(&folder, &start_addresses()) {
@@ -435,17 +458,17 @@ fn start(events: &EventLoop<Told>) -> Result<App, Box<dyn std::error::Error>> {
     let mut context = WebContext::new(Some(folder.join("web")));
     let switches = switches(&saved);
     let extensions = saved.settings.extensions;
-    let ui = ui_view(&mut context, &window, &switches, extensions, &proxy)?;
+    let ui = loop {
+        match ui_view(&mut context, &window, &switches, extensions, &proxy) {
+            Ok(ui) => break ui,
+            // The old version's engine refuses one with other settings until it has gone.
+            Err(_) if Instant::now() < until => std::thread::sleep(Duration::from_millis(500)),
+            Err(e) => return Err(e.into()),
+        }
+    };
+    // A setup file left from an update. One that still runs stays until the next start.
+    let _ = std::fs::remove_dir_all(folder.join("update"));
 
-    // Not in the program built for the tests.
-    if saved.settings.update_check && !cfg!(feature = "test-hooks") {
-        let (news, through) = (proxy.clone(), proxy_of(&saved));
-        std::thread::spawn(move || {
-            if let Some(version) = addons::check_for_update(through.as_deref()) {
-                let _ = news.send_event(Told::Update(version));
-            }
-        });
-    }
     let lists = folder.join("lists");
     let started_proxy = proxy_of(&saved);
     let through = started_proxy.clone();
@@ -491,7 +514,10 @@ fn start(events: &EventLoop<Told>) -> Result<App, Box<dyn std::error::Error>> {
         drop: 0.0,
         split: None,
         group_names: Default::default(),
-        update: None,
+        release: None,
+        getting: "",
+        installer: None,
+        next_look: Instant::now(),
         minimized: None,
         keeper: format!("ff{:x}", RandomState::new().hash_one(std::process::id())),
         restarts: Restarts::default(),
@@ -622,6 +648,9 @@ pub fn run() {
             .filter_map(|t| t.reveal)
             .fold(next_tick, Instant::min);
         *flow = if close {
+            if let Some(setup) = app.installer.take() {
+                updates::run_setup(&setup);
+            }
             ControlFlow::Exit
         } else {
             ControlFlow::WaitUntil(closing.unwrap_or(wait))

@@ -116,7 +116,15 @@ impl App {
                     self.downloads.add(tab, private, progress, handle);
                 }
             }
-            Told::Update(version) => self.update = Some(version),
+            Told::Update(release) => {
+                self.release = Some(release);
+                self.getting = "";
+            }
+            Told::Got(file) => {
+                if self.got_update(file) {
+                    return Ok(true);
+                }
+            }
             Told::Keep(id, keep) => {
                 // An answer that comes after the tab was picked again counts for nothing.
                 if let Some(i) = self.index(id)
@@ -212,6 +220,7 @@ impl App {
         for url in files::handed_over(&self.folder) {
             let _ = self.proxy.send_event(Told::Handed(url));
         }
+        self.look_for_update();
         let now = Instant::now();
         let mut revealed = false;
         for tab in &mut self.tabs {

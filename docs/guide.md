@@ -196,6 +196,20 @@ time brings up the window already open.
 In `%LOCALAPPDATA%\Featherfall` on your PC. Close the browser and delete that folder to start
 over. Downloads go to your normal Downloads folder.
 
+## Updates
+
+When a newer version has been released on GitHub, the menu button gets an orange dot and the
+menu starts with **Update to …**. Choose it, then **Download and install**. Featherfall fetches
+the installer, checks that it is the file the release names, closes, installs it and opens again
+with your tabs. Private tabs are not opened again, and downloads have to finish first.
+
+If you run `featherfall.exe` without having installed it, updating installs Featherfall (for
+you only, no administrator rights needed) and starts that copy. It has the same settings and
+bookmarks. Delete the old `featherfall.exe` yourself.
+
+Nothing is installed unless you choose it. **Check for new versions** under Settings turns the
+check off.
+
 ## Groups, split screen and other extras
 
 All of these are in the menu (•••).

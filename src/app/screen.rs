@@ -170,7 +170,12 @@ impl App {
         let state = json!({
             "qr": qr,
             "groups": self.group_names,
-            "update": self.update,
+            "update": self.release.as_ref().map(|r| &r.version),
+            "updateState": self.release.as_ref().map(|r| match (&r.setup, self.getting) {
+                (None, _) => "page",
+                (Some(_), "") => "ready",
+                (Some(_), state) => state,
+            }),
             "downloads": downloads,
             "icons": icons,
             "siteOff": self.sites.is_off(icon_key(&tab.url), tab.private),

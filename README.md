@@ -72,8 +72,9 @@ If yours does not,
 - **Extensions** are limited. There is no store, only unpacked folders, and they get no toolbar
   button or popup. See [docs/extensions.md](docs/extensions.md).
 - **Protected video** (Netflix and similar) is untested.
-- **Featherfall does not update itself.** The engine is updated by Microsoft; Featherfall's own
-  code, and any extension you added, you update by hand.
+- **Updates are not signed.** A downloaded update is checked against what the GitHub release
+  says about it (size and SHA-256). That catches a broken or swapped file, not a release put out
+  by someone who got into the project's GitHub account. Extensions you added you update by hand.
 - Windows only.
 
 ## Memory
@@ -90,8 +91,10 @@ with the window minimized. See [docs/ram.md](docs/ram.md).
   PC; the address is sent nowhere).
 - Bright websites can be darkened (after a restart).
 - English or Hungarian.
-- At start it asks GitHub whether a newer version has been released, and says so in the menu.
-  Nothing is downloaded or installed by itself. You can turn this off under Settings.
+- It asks GitHub at start, and every six hours, whether a newer version has been released. The
+  menu then offers it: one click downloads the installer from the release, checks it, installs
+  it and opens Featherfall again with your tabs. Nothing is downloaded or installed before that.
+  You can turn the check off under Settings.
 
 ## Keys
 
@@ -136,8 +139,9 @@ Downloads go where Windows keeps your downloads, and so does a saved settings fi
   warn of dangerous ones. The WebView2 Runtime updates itself from Microsoft and may send
   Microsoft diagnostic data according to your Windows settings. We do not claim that nothing
   reaches Microsoft.
-- It fetches filter lists from `easylist.to` and `secure.fanboy.co.nz` every few days. Those
-  servers see your internet address, like any site you visit.
+- It fetches filter lists from `easylist.to` and `secure.fanboy.co.nz` every few days, asks
+  GitHub about new versions, and downloads an update from there when you ask. Those servers see
+  your internet address, like any site you visit.
 - What you type as a search goes to the search engine you chose. Address suggestions come only
   from your own bookmarks and history.
 - At start, each shortcut site without a saved icon is asked for it, so those sites see your

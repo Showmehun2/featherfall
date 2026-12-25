@@ -1,47 +1,10 @@
-//! Small extras that need no window: tab groups, the newer-version check, QR codes and the
-//! scripts for reader view and video speed.
+//! Small extras that need no window: tab groups, QR codes and the scripts for reader view
+//! and video speed.
 
 use qrcode::{Color, QrCode};
 
 /// The colours a tab group can have.
 pub const GROUPS: [&str; 6] = ["blue", "green", "yellow", "red", "pink", "purple"];
-
-/// Where new versions are published. The only address ever opened for an update.
-pub const RELEASES: &str = "https://github.com/Showmehun2/featherfall/releases/latest";
-const LATEST: &str = "https://api.github.com/repos/Showmehun2/featherfall/releases/latest";
-
-fn numbers(version: &str) -> Option<[u32; 3]> {
-    let mut parts = version.trim().trim_start_matches('v').split('.');
-    let out = [
-        parts.next()?.parse().ok()?,
-        parts.next()?.parse().ok()?,
-        parts.next()?.parse().ok()?,
-    ];
-    parts.next().is_none().then_some(out)
-}
-
-/// The version a release's JSON names, if it is newer than `current`.
-pub fn newer(release: &str, current: &str) -> Option<String> {
-    let release: serde_json::Value = serde_json::from_str(release).ok()?;
-    let found = numbers(release["tag_name"].as_str()?)?;
-    (found > numbers(current)?).then(|| format!("{}.{}.{}", found[0], found[1], found[2]))
-}
-
-/// Asks GitHub for the newest release, through the proxy the pages use. Nothing about the
-/// person is sent, and nothing is downloaded or run.
-pub fn check_for_update(proxy: Option<&str>) -> Option<String> {
-    let text = crate::blocker::agent(proxy)?
-        .get(LATEST)
-        .header("User-Agent", "Featherfall")
-        .call()
-        .ok()?
-        .body_mut()
-        .with_config()
-        .limit(1_000_000)
-        .read_to_string()
-        .ok()?;
-    newer(&text, env!("CARGO_PKG_VERSION"))
-}
 
 /// An address as a QR code: the width in squares and an SVG path of the dark ones. Made
 /// here; the address goes nowhere. `None` if it is too long for a code.
@@ -81,27 +44,6 @@ pub fn speed_script(by: f64) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn only_a_higher_version_is_newer() {
-        let release = |tag: &str| format!("{{\"tag_name\":\"{tag}\"}}");
-        assert_eq!(newer(&release("v0.3.0"), "0.2.9").as_deref(), Some("0.3.0"));
-        assert_eq!(
-            newer(&release("v0.10.0"), "0.9.0").as_deref(),
-            Some("0.10.0")
-        );
-        for tag in [
-            "v0.2.0",
-            "v0.1.9",
-            "nightly",
-            "v1.0",
-            "v1.0.0.1",
-            "v1.0.0<b>",
-        ] {
-            assert_eq!(newer(&release(tag), "0.2.0"), None, "{tag}");
-        }
-        assert_eq!(newer("not json", "0.2.0"), None);
-    }
 
     #[test]
     fn an_address_becomes_a_code() {

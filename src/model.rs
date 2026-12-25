@@ -675,8 +675,10 @@ mod tests {
     #[test]
     fn open_tabs_are_back_after_an_update() {
         let open = ["https://a.example/"];
-        let mut s = Settings::default();
-        s.restore_tabs = false;
+        let mut s = Settings {
+            restore_tabs: false,
+            ..Settings::default()
+        };
         assert_eq!(s.tabs_to_keep(open.into_iter(), true), open);
         // But not for someone who asked to be forgotten.
         s.clear_on_close = true;

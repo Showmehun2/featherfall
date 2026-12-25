@@ -74,10 +74,18 @@ Root: HKCU; Subkey: "Software\Classes\.htm\OpenWithProgids"; ValueType: string; 
 Root: HKCU; Subkey: "Software\Classes\.html\OpenWithProgids"; ValueType: string; ValueName: "FeatherfallHTML"; ValueData: ""; Flags: uninsdeletevalue
 
 [Run]
+; Featherfall runs this setup to update itself, and is then started again.
+Filename: "{app}\{#Exe}"; Parameters: "--updated"; Flags: nowait; Check: AfterUpdate
 Filename: "{app}\{#Exe}"; Description: "{cm:LaunchProgram,Featherfall}"; Flags: nowait postinstall skipifsilent
 Filename: "ms-settings:defaultapps?registeredAppUser=Featherfall"; Description: "Open Windows settings to choose Featherfall as the default browser"; Flags: shellexec nowait postinstall skipifsilent unchecked
 
 [Code]
+// True when Featherfall runs this setup to update itself (/RELAUNCH=1).
+function AfterUpdate(): Boolean;
+begin
+  Result := ExpandConstant('{param:relaunch|0}') = '1';
+end;
+
 function WebView2In(Root: Integer; Key: String): Boolean;
 var
   Version: String;
