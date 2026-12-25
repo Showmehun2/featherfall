@@ -31,6 +31,8 @@ pub struct Settings {
     pub strict_tracking: bool,
     pub do_not_track: bool,
     pub clean_links: bool,
+    /// Which browser's arrangement the tabs, bars and buttons have: one of [`LAYOUTS`].
+    pub layout: String,
     /// Tabs down the left side instead of along the top.
     pub vertical_tabs: bool,
     /// The engine darkens bright websites; takes a restart.
@@ -85,6 +87,7 @@ impl Default for Settings {
             strict_tracking: true,
             do_not_track: true,
             clean_links: true,
+            layout: "featherfall".into(),
             vertical_tabs: false,
             dark_pages: false,
             dark_sites: true,
@@ -120,6 +123,15 @@ pub const THEMES: [&str; 7] = [
     "fireflies",
     "blossom",
     "own",
+];
+pub const LAYOUTS: [&str; 7] = [
+    "featherfall",
+    "chrome",
+    "edge",
+    "firefox",
+    "brave",
+    "opera",
+    "operagx",
 ];
 pub const CORNERS: std::ops::RangeInclusive<u32> = 0..=32;
 pub const PLANET_SIZE: std::ops::RangeInclusive<u32> = 70..=130;
@@ -233,6 +245,12 @@ impl Settings {
             "proxy_on" => {
                 // Never "on" with nowhere to go: that would connect directly.
                 self.proxy_on = value == "true" && proxy_argument(&self.proxy).is_some();
+                return;
+            }
+            "layout" => {
+                if LAYOUTS.contains(&value) {
+                    self.layout = value.into();
+                }
                 return;
             }
             "theme" => {
@@ -527,6 +545,18 @@ impl Saved {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_a_known_layout_is_taken() {
+        let mut settings = Settings::default();
+        assert_eq!(settings.layout, "featherfall");
+        for layout in LAYOUTS {
+            settings.set("layout", layout);
+            assert_eq!(settings.layout, layout);
+        }
+        settings.set("layout", "netscape");
+        assert_eq!(settings.layout, "operagx");
+    }
 
     #[test]
     fn websites_are_asked_for_their_dark_look_unless_told_not_to() {

@@ -87,19 +87,77 @@ pub fn hole(view: (f64, f64, f64, f64), popup: [f64; 5]) -> Option<[f64; 5]> {
     meets.then_some([x, y, x + w, y + h, radius])
 }
 
-/// Where a web page goes: left, top, width and height in the window's own pixels. `side` is
-/// what tabs down the left take and `panel` what the open menu takes. `second` is for two
-/// pages shown together: `Some(false)` is the left one and `Some(true)` the right.
+/// Width the menu takes from a page while it is open.
+const PANEL: f64 = 344.0;
+/// Width the tabs take when they stand down the left side.
+const COLUMN: f64 = 220.0;
+
+/// The room a layout leaves round a web page, in the window's own pixels.
+pub struct Room {
+    left: f64,
+    top: f64,
+    right: f64,
+    bottom: f64,
+    /// The side bars, left and right.
+    bars: (f64, f64),
+    /// The menu opens at the left, beside the side bar there.
+    menu_left: bool,
+}
+
+/// The room of a layout of the settings; `vertical` is for tabs down the left side. The page's
+/// styles have the same numbers, under each layout's name.
+pub fn room(layout: &str, vertical: bool) -> Room {
+    // The tabs' row, the toolbar, the side bars left and right, the sky left round a page.
+    let [strip, bar, left, right, gap] = match layout {
+        "chrome" => [42.0, 46.0, 0.0, 0.0, 0.0],
+        "edge" => [40.0, 44.0, 0.0, 46.0, 6.0],
+        "firefox" => [48.0, 46.0, 0.0, 0.0, 0.0],
+        "brave" => [44.0, 46.0, 0.0, 0.0, 0.0],
+        "opera" => [44.0, 44.0, 48.0, 0.0, 0.0],
+        "operagx" => [42.0, 46.0, 56.0, 0.0, 4.0],
+        // Featherfall's own.
+        _ => {
+            return Room {
+                left: if vertical { COLUMN } else { EDGE },
+                top: if vertical { 78.0 } else { 138.0 },
+                right: EDGE,
+                bottom: FOOT,
+                bars: (0.0, 0.0),
+                menu_left: false,
+            };
+        }
+    };
+    let (strip, column) = if vertical {
+        (0.0, COLUMN)
+    } else {
+        (strip, 0.0)
+    };
+    Room {
+        left: left + gap + column,
+        top: strip + bar,
+        right: right + gap,
+        bottom: gap,
+        bars: (left, right),
+        menu_left: matches!(layout, "opera" | "operagx"),
+    }
+}
+
+/// Where a web page goes: left, top, width and height in the window's own pixels. `menu` says
+/// that the menu is open. `second` is for two pages shown together: `Some(false)` is the left
+/// one and `Some(true)` the right.
 pub fn page_box(
     window: (f64, f64),
-    side: f64,
-    top: f64,
-    panel: f64,
+    room: &Room,
+    menu: bool,
     second: Option<bool>,
 ) -> (f64, f64, f64, f64) {
-    let mut left = side.max(EDGE);
+    let (mut left, mut right) = (room.left, room.right);
     // The open menu brings its own margin.
-    let right = if panel > 0.0 { panel } else { EDGE };
+    if menu && room.menu_left {
+        left = left.max(room.bars.0 + PANEL);
+    } else if menu {
+        right = room.bars.1 + PANEL;
+    }
     let mut width = window.0 - left - right;
     if let Some(second) = second {
         width = (width - BETWEEN) / 2.0;
@@ -107,7 +165,12 @@ pub fn page_box(
             left += width + BETWEEN;
         }
     }
-    (left, top, width.max(0.0), (window.1 - top - FOOT).max(0.0))
+    (
+        left,
+        room.top,
+        width.max(0.0),
+        (window.1 - room.top - room.bottom).max(0.0),
+    )
 }
 
 #[cfg(test)]
@@ -167,18 +230,62 @@ mod tests {
     #[test]
     fn a_page_floats_with_sky_around_it() {
         let window = (1280.0, 800.0);
+        let own = room("featherfall", false);
         assert_eq!(
-            page_box(window, 0.0, 138.0, 0.0, None),
+            page_box(window, &own, false, None),
             (24.0, 138.0, 1232.0, 646.0)
         );
         // Tabs down the side leave their own sky on the left.
         assert_eq!(
-            page_box(window, 220.0, 78.0, 0.0, None),
+            page_box(window, &room("featherfall", true), false, None),
             (220.0, 78.0, 1036.0, 706.0)
         );
         // The open menu takes its width from the page.
         // Its own margin is the gap to it.
-        assert_eq!(page_box(window, 0.0, 138.0, 344.0, None).2, 912.0);
+        assert_eq!(page_box(window, &own, true, None).2, 912.0);
+    }
+
+    #[test]
+    fn every_layout_puts_a_page_where_its_bars_leave_room() {
+        let window = (1280.0, 800.0);
+        let place = |layout, vertical, menu| page_box(window, &room(layout, vertical), menu, None);
+        assert_eq!(place("chrome", false, false), (0.0, 88.0, 1280.0, 712.0));
+        assert_eq!(place("edge", false, false), (6.0, 84.0, 1222.0, 710.0));
+        assert_eq!(place("firefox", false, false), (0.0, 94.0, 1280.0, 706.0));
+        assert_eq!(place("brave", false, false), (0.0, 90.0, 1280.0, 710.0));
+        assert_eq!(place("opera", false, false), (48.0, 88.0, 1232.0, 712.0));
+        assert_eq!(place("operagx", false, false), (60.0, 88.0, 1216.0, 708.0));
+        // Down the side there is no tab row, and the column takes its width.
+        assert_eq!(place("chrome", true, false), (220.0, 46.0, 1060.0, 754.0));
+        assert_eq!(place("opera", true, false), (268.0, 44.0, 1012.0, 756.0));
+        // The menu opens beside the side bar it belongs to.
+        assert_eq!(place("chrome", false, true), (0.0, 88.0, 936.0, 712.0));
+        assert_eq!(place("edge", false, true), (6.0, 84.0, 884.0, 710.0));
+        assert_eq!(place("opera", false, true), (392.0, 88.0, 888.0, 712.0));
+        assert_eq!(place("operagx", true, true), (400.0, 46.0, 876.0, 750.0));
+    }
+
+    #[test]
+    fn the_page_and_the_window_agree_on_every_layout() {
+        for layout in crate::model::LAYOUTS.into_iter().skip(1) {
+            let selector = format!("body.browser[data-layout={layout}]{{--strip:");
+            let rule = &PAGE[PAGE.find(&selector).expect(layout)..];
+            let rule = &rule[..rule.find('}').unwrap()];
+            let px = |name: &str| {
+                let at = rule.find(name).expect(name) + name.len();
+                rule[at..at + rule[at..].find("px").unwrap()]
+                    .parse::<f64>()
+                    .unwrap()
+            };
+            let [strip, bar, left, right, gap] =
+                ["--strip:", "--bh:", "--sl:", "--sr:", "--gap:"].map(px);
+            let room = room(layout, false);
+            assert_eq!(
+                (room.left, room.top, room.right, room.bottom, room.bars),
+                (left + gap, strip + bar, right + gap, gap, (left, right)),
+                "{layout}"
+            );
+        }
     }
 
     #[test]
@@ -216,8 +323,9 @@ mod tests {
     #[test]
     fn two_pages_beside_each_other_have_sky_between_them() {
         let window = (1280.0, 800.0);
-        let left = page_box(window, 0.0, 138.0, 0.0, Some(false));
-        let right = page_box(window, 0.0, 138.0, 0.0, Some(true));
+        let own = room("featherfall", false);
+        let left = page_box(window, &own, false, Some(false));
+        let right = page_box(window, &own, false, Some(true));
         assert_eq!(left, (24.0, 138.0, 611.0, 646.0));
         assert_eq!(right, (645.0, 138.0, 611.0, 646.0));
     }

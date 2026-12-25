@@ -51,13 +51,8 @@ mod screen;
 mod tabs;
 mod updates;
 
-/// Height of the tabs and the address bar above a page. The browser's page uses the same.
+/// Where a new page stands until it is laid out: under Featherfall's tabs and address bar.
 const TOP: f64 = 138.0;
-/// Width the tabs take when they stand down the left side, and the height then left above.
-const SIDE: f64 = 220.0;
-const SIDE_TOP: f64 = 78.0;
-/// Width the menu takes from a page while it is open.
-const PANEL: f64 = 344.0;
 /// How long the shooting star flies before the page shows.
 const STAR: Duration = Duration::from_millis(1500);
 /// How long a page is given to say whether closing its tab would lose something.

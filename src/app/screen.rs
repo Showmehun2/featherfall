@@ -85,20 +85,15 @@ impl App {
             let there = beside == Some(tab.id) && self.tabs[self.current()].reveal.is_none();
             let shown = here || (there && !self.full);
             if shown {
-                let side = if self.saved.settings.vertical_tabs {
-                    SIDE
-                } else {
-                    0.0
-                };
-                // The whole screen for a video; else the page floats in the sky.
+                // The whole screen for a video; else the page stands where the layout puts it.
                 let (x, y, width, height) = if self.full {
                     (0.0, 0.0, area.width, area.height)
                 } else {
-                    let panel = if self.panel.is_empty() { 0.0 } else { PANEL };
-                    let top = if side > 0.0 { SIDE_TOP } else { TOP };
+                    let settings = &self.saved.settings;
+                    let room = look::room(&settings.layout, settings.vertical_tabs);
                     let window = (area.width, area.height);
                     let second = beside.map(|_| there);
-                    look::page_box(window, side, top, panel, second)
+                    look::page_box(window, &room, !self.panel.is_empty(), second)
                 };
                 view.set_bounds(rect(x, y, width, height))?;
                 // A popup of the browser's page shows through where it lies over this one.
