@@ -33,9 +33,9 @@ function processes(root) {
   });
 }
 const total = (list, of = 'mb') => Math.round(list.reduce((t, p) => t + p[of], 0));
-function breakdown(list) {
+function breakdown(list, of = 'mb') {
   const by = {};
-  for (const p of list) (by[p.type] ||= []).push(Math.round(p.mb));
+  for (const p of list) (by[p.type] ||= []).push(Math.round(p[of]));
   return Object.entries(by).map(([type, mb]) => `${type}: ${mb.join('+')}`).join(', ');
 }
 // The handle is taken while the window is up: minimized, it falls behind a hidden window the
@@ -64,7 +64,7 @@ async function run(exe, pages, data, steps, settings = {}) {
 async function measure(exe, pages, data, settings) {
   return run(exe, pages, data, async (pid) => {
     const out = {};
-    const take = (name) => { const list = processes(pid); out[name] = { mb: total(list), held: total(list, 'held'), processes: list.length, breakdown: breakdown(list) }; return list; };
+    const take = (name) => { const list = processes(pid); out[name] = { mb: total(list), held: total(list, 'held'), processes: list.length, breakdown: breakdown(list), heldBreakdown: breakdown(list, 'held') }; return list; };
     await sleep(25000);
     const list = take('awake');
     out.line = list.find((p) => p.type === 'browser')?.line || '';

@@ -9,6 +9,10 @@ on:
         description: Full commit to compare with
         type: string
         required: true
+      vary:
+        description: Also measure this build with a setting changed, as name=value (dark_sites=false)
+        type: string
+        required: false
 
 permissions:
   contents: read
@@ -33,10 +37,16 @@ jobs:
           git worktree add ../before FETCH_HEAD
           CARGO_TARGET_DIR="$PWD/target" cargo build --release --manifest-path ../before/Cargo.toml
           cp target/release/featherfall.exe before.exe
-          node tools/ram/windows.js before=before.exe after=after.exe
+          # Each round starts with another program: what is measured later tends to read higher.
+          programs=(before=before.exe after=after.exe)
+          if [ -n "$VARY" ]; then programs+=("vary=after.exe@$VARY"); fi
+          first=$(( ROUND % ${#programs[@]} ))
+          node tools/ram/windows.js "${programs[@]:first}" "${programs[@]:0:first}"
         env:
           RUSTFLAGS: -C target-feature=+crt-static
           AGAINST: ${{ inputs.against }}
+          VARY: ${{ inputs.vary }}
+          ROUND: ${{ matrix.round }}
 
       - uses: actions/upload-artifact@v4
         with:
