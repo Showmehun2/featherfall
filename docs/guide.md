@@ -29,8 +29,7 @@ choose Featherfall yourself.
 
 ![The bar above a page](img/page.jpg)
 
-(The page itself is empty in this picture. The web page floats in the sky below the bar; the
-**Corners** choice under Customise sets how round it is.)
+(The page itself is empty in this picture. The web page floats in the sky below the bar.)
 
 - **Tabs** are at the top. Click a tab to show it. Point at it to get its ×, or use the middle mouse button, to close it,
   + for a new one. Up to 12.
@@ -43,127 +42,77 @@ choose Featherfall yourself.
 - **Back, Reload, Forward**, and **Home** (back to the sky).
 - **Address bar:** shows the site the short way (without `https://`); click it for the whole
   address. Type an address or a search. While you type, matching bookmarks and history
-  are offered. Use the arrow keys and Enter, or click one. Nothing you type is sent anywhere to
-  make these offers.
+  are offered, and suggestions from your search engine. To get those, what you type is sent to
+  the search engine; turn it off under Settings, Search. Private tabs never ask.
 - **☆** bookmarks the page. ★ means it is bookmarked; click again to remove it.
 - The **shield** counts blocked requests. Click it to turn the blocker off or on for this site;
   it turns red and dashed when off.
+- The **translate** button shows the page in your language through Google Translate, which
+  gets the page's address. Press it again for the original.
+- The **key** button (on secure pages, once you have saved passwords) opens your passwords.
 - The number beside the chip is memory in use.
 
 ## The menu (☰)
 
-![The menu](img/menu.jpg)
-
 | Row | What it does |
 |---|---|
 | New private tab | Opens a tab that keeps no history and is not reopened later |
-| Ad and tracker blocker | Turns blocking on or off everywhere |
-| Theme | Picks the sky |
-| Customise | Colours, corners, planet size, stars, clock |
-| Privacy | Privacy switches |
-| Settings | Search engine, sleeping, looks, memory, proxy |
-| Extensions | Runs your own unpacked extensions |
-| Background picture | Uses a picture of yours |
 | Bookmarks, History, Downloads | Your lists |
-| Memory | Memory in use now |
+| Ad blocker | Turns ad blocking on or off everywhere |
+| Tracker blocker | Turns tracker blocking on or off everywhere |
+| Settings | Opens the settings page |
 
 Press Esc or click outside to close the menu.
 
-### Theme
+## Right-click a tab
 
-![Themes](img/theme.jpg)
+Pin, mute, tab group, split screen, reader view, translate, video speed, picture in picture,
+QR code for this page, screenshot and close.
 
-Starry night, Aurora, Moonlit sea, Sunset, Fireflies and Cherry blossom. **Your own colours**
-lets you pick the sky and bar colours; very light ones are darkened so text stays readable.
+- **Tab group** gives the tab a colour and a name, and lists your other open tabs so you can add
+  them, or open a new tab in the group. Groups are forgotten when the browser closes.
+- **Split screen** shows another open tab beside this one.
 
-### Customise
+## Settings
 
-![Customise](img/customise.jpg) ![Arrange shortcuts](img/shortcuts.jpg)
+Settings has a tab of its own (Ctrl+,), and is black while **Dark mode** is on.
 
-| Row | What it does |
+| Section | What is there |
 |---|---|
-| Highlight colour | Your own accent colour; **Use the theme's colour** takes it back |
-| Corners | From square to fully round |
-| Planet size | 70% to 130% |
-| Stars, Shooting star | Turn them off or on. Without the shooting star pages open at once |
-| Clock | A clock on the home sky (off to start with) |
-| Arrange shortcuts | Rename a planet (leave empty for the usual name) or move it earlier or later |
-
-### Privacy
-
-![Privacy](img/privacy.jpg)
-
-| Switch | What it does |
-|---|---|
-| Ad and tracker blocker | Blocks ads and trackers |
-| Block on this site | Shown on a page. Turn **Off** if a site breaks; the page reloads |
-| Hide cookie pop-ups | Hides many cookie boxes |
-| Ask sites not to track me | Asks sites not to track you. They may ignore it |
-| Refuse camera, microphone, location, notifications | Says no to these requests |
-| Strict tracking protection | The engine's own tracker blocking, even with the blocker off. Turn it off if a site breaks |
-| Cut tracking off links | Removes things like `utm_…` and `fbclid` |
-| Forget everything on close | Wipes cookies, cache, history, site icons and zoom when you close. Bookmarks stay |
-| Clear browsing data now | Wipes them now |
+| Look | Theme, highlight colour, dark mode, tabs down the side, corners, planet size, stars, shooting star, clock, background picture, language (English or Hungarian) |
+| Search | DuckDuckGo, Brave Search, Startpage, Google or Bing; suggestions; translation language |
+| Privacy | Ad blocker, tracker blocker, cookie pop-ups, permissions, strict tracking protection, proxy, forget everything on close, clear data now |
+| Passwords | Set up, unlock, add, import and delete saved passwords |
+| Tabs | When unseen tabs sleep and close, reopening tabs next time |
+| Shortcuts | Rename and reorder planets |
+| Extensions and downloads | Your own unpacked extensions; the downloads list |
+| About | Version, updates, import bookmarks, save and load settings |
 
 No browser setting makes you invisible. Sites still see your internet address unless you use a
 proxy.
 
-### Settings
+### Passwords
 
-![Settings](img/settings.jpg)
+Choose a master password of at least 8 characters. Your logins are then kept encrypted in one
+file on your PC. **If you forget the master password, they cannot be recovered.**
 
-| Setting | What it does |
-|---|---|
-| Search with | DuckDuckGo, Brave Search, Startpage, Google or Bing |
-| Sleep unused tabs | After 30 seconds, 1 minute, 5 minutes, or never |
-| Close sleeping tabs | After 1, 5 or 20 minutes, 1 hour, or never |
-| Animations | Off stops the moving things |
-| Dark mode on websites | On to start with: websites that have a dark look show it, the others stay as they are. A dark page can take more memory (YouTube about 40 MB). Darken bright websites (below) forces the rest |
-| Tabs share processes | Off to start with. On, tabs of one site share a few processes: less memory while many tabs are awake, more once they sleep |
-| Reopen tabs next time | Opens your tabs again at the next start (not private ones) |
-| Proxy | Sends traffic through the proxy you type below, as `host:port` or `socks5://host:port`. It cannot be turned on without an address |
-| Import and export | See below |
+- On a secure (https) page, Ctrl+Shift+L or the key button fills the sign-in form. A login is
+  only ever filled on its own site.
+- **Import** takes a `.csv` file exported by Chrome, Edge or Firefox, or an unencrypted
+  Bitwarden `.json`. Delete that file afterwards: anyone can read it.
+- The list locks itself after 10 minutes. A copied password leaves the clipboard after 30
+  seconds.
 
-**Tabs share processes** and the proxy settings work after you close and start the browser again.
+It protects the file on disk. It cannot protect you from a harmful program already running on
+your PC.
 
 ### Import and export
-
-![Import and export](img/move.jpg)
 
 - **Import bookmarks:** first export bookmarks to an HTML file from your other browser, then
   pick that file. Folders are not kept, and there is room for 1000 bookmarks.
 - **Save my settings to a file:** writes `featherfall-settings.json` to your Downloads folder.
-- **Load settings from a file:** reads such a file. Proxy and extensions are never saved or
-  loaded this way. A file can switch protections off, so load only your own.
-
-### Extensions
-
-![Extensions](img/extensions.jpg)
-
-Press **Open extensions folder**, put each unpacked extension in its own folder there, turn on
-**Run extensions**, and restart. There is no store. Extensions that need a toolbar button may not
-work. Only add extensions you trust: they can read the pages you visit.
-
-### Background picture
-
-![Background picture](img/picture.jpg)
-
-**Choose a picture** sets it behind the sky. **Remove picture** brings the sky back.
-
-### Bookmarks and History
-
-![Bookmarks](img/bookmarks.jpg) ![History](img/history.jpg)
-
-Type to search. Click a line to open it, or × to remove it. History also has **Clear history**.
-Private tabs are never written to history.
-
-### Downloads
-
-![Downloads](img/downloads.jpg)
-
-Lists what you downloaded since the browser started. You can pause, resume, cancel, open a file,
-show it in its folder, clear the list, or open your Downloads folder. Nothing opens by itself.
-Closing the whole browser stops downloads that are still running.
+- **Load settings from a file:** reads such a file. Proxy, extensions and passwords are never
+  saved or loaded this way. A file can switch protections off, so load only your own.
 
 ## Keys
 
@@ -180,6 +129,8 @@ Closing the whole browser stops downloads that are still running.
 | Ctrl+R or F5 | Reload |
 | Ctrl+D | Bookmark this page |
 | Ctrl+H | History |
+| Ctrl+, | Settings |
+| Ctrl+Shift+L | Fill in the saved login, or open your passwords |
 | Ctrl+F | Find on the page (click the page first) |
 | Ctrl and +, −, 0 | Zoom in, zoom out, normal size. Remembered for each site |
 | Ctrl+M | Mute or unmute the tab |
@@ -210,21 +161,5 @@ If you run `featherfall.exe` without having installed it, updating installs Feat
 you only, no administrator rights needed) and starts that copy. It has the same settings and
 bookmarks. Delete the old `featherfall.exe` yourself.
 
-Nothing is installed unless you choose it. **Check for new versions** under Settings turns the
-check off.
-
-## Groups, split screen and other extras
-
-All of these are in the menu (☰).
-
-| Entry | What it does |
-|---|---|
-| Tab group | Gives the current tab a colour and a name. Tabs of one colour stand together. Groups are forgotten when the browser closes |
-| Split screen | Shows another open tab beside this one. "Close split screen" ends it |
-| Reader view | Only the article's text. Choose it again to leave |
-| Video speed | Faster, slower or normal. Videos embedded from other sites are not reached |
-| QR code for this page | Point a phone camera at it |
-
-Under **Settings**: tabs down the side, darken bright websites (after a restart), check for new
-versions, and language (English or Hungarian).
-
+Nothing is installed unless you choose it. **Check for new versions** under Settings, About turns
+the check off.
