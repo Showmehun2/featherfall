@@ -221,8 +221,11 @@ fn switches(saved: &Saved) -> String {
         out.push(' ');
     }
     // SmartScreen stays on: it warns of dangerous sites.
-    if saved.settings.save_memory {
-        out.push_str("--renderer-process-limit=4 --js-flags=--optimize-for-size ");
+    out.push_str("--js-flags=--optimize-for-size ");
+    // A sleeping tab that shares its process with the page in front cannot give its memory
+    // back, so tabs do not share unless asked to.
+    if saved.settings.share_processes {
+        out.push_str("--renderer-process-limit=4 ");
     }
     if saved.settings.dark_pages {
         out.push_str("--enable-features=WebContentsForceDark ");

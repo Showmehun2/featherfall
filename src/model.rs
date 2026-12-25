@@ -48,7 +48,9 @@ pub struct Settings {
     pub shooting_star: bool,
     pub clock: bool,
     pub motion: bool,
-    pub save_memory: bool,
+    /// Tabs of one site share a few processes: less memory while many tabs are awake, more
+    /// once they sleep (docs/ram.md). Takes a restart.
+    pub share_processes: bool,
     pub restore_tabs: bool,
     pub clear_on_close: bool,
     pub extensions: bool,
@@ -82,7 +84,7 @@ impl Default for Settings {
             shooting_star: true,
             clock: false,
             motion: true,
-            save_memory: true,
+            share_processes: false,
             restore_tabs: false,
             clear_on_close: false,
             extensions: false,
@@ -177,7 +179,7 @@ impl Settings {
                 return;
             }
             "motion" => &mut self.motion,
-            "save_memory" => &mut self.save_memory,
+            "share_processes" => &mut self.share_processes,
             "restore_tabs" => &mut self.restore_tabs,
             "clear_on_close" => &mut self.clear_on_close,
             "extensions" => &mut self.extensions,

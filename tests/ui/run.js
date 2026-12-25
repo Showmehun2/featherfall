@@ -12,7 +12,7 @@ const shots = process.argv[2];
 function fakeApp() {
   const S = {
     settings: { theme: 'night', search: 'duckduckgo', blocker: true, cookie_popups: true, block_permissions: true, strict_tracking: true,
-      do_not_track: true, clean_links: true, sleep_after: 30, close_after: 300, round: true, motion: true, save_memory: true,
+      do_not_track: true, clean_links: true, sleep_after: 30, close_after: 300, round: true, motion: true, share_processes: false,
       restore_tabs: false, clear_on_close: false, extensions: false, proxy_on: false, proxy: '', corners: 32, planet_size: 100,
       vertical_tabs: false, dark_pages: false, update_check: true, language: 'en',
       accent: '', own_sky: '#0d1130', own_bar: '#20265a', stars: true, shooting_star: true, clock: false },
@@ -191,7 +191,7 @@ function fakeApp() {
 
   // Every toggle turns over and back; focus stays on it.
   for (const [panel, names] of [['privacy', ['blocker', 'cookie_popups', 'do_not_track', 'block_permissions', 'strict_tracking', 'clean_links', 'clear_on_close']],
-    ['customise', ['stars', 'shooting_star', 'clock']], ['settings', ['motion', 'save_memory', 'restore_tabs', 'proxy_on']], ['extensions', ['extensions']]]) {
+    ['customise', ['stars', 'shooting_star', 'clock']], ['settings', ['motion', 'share_processes', 'restore_tabs', 'proxy_on']], ['extensions', ['extensions']]]) {
     await press(`#panel [data-do="panel:${panel}"]`);
     for (const name of names) {
       const was = await page.evaluate((n) => window.app.S.settings[n], name);
