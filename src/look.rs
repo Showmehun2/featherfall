@@ -32,7 +32,8 @@ pub fn sky(theme: &str, own: &str, private: bool, og: bool) -> [u8; 3] {
     match theme {
         "aurora" if og => [0x06, 0x23, 0x2b],
         "aurora" => [0x06, 0x1b, 0x29],
-        "sea" => [0x08, 0x14, 0x2f],
+        "sea" if og => [0x08, 0x14, 0x2f],
+        "sea" => [0x07, 0x12, 0x2d],
         "sunset" if og => [0x2d, 0x13, 0x30],
         "sunset" => [0x2b, 0x0e, 0x33],
         "fireflies" => [0x06, 0x16, 0x0f],
@@ -137,7 +138,7 @@ mod tests {
         assert_eq!(sky("aurora", "", true, false), styled("body.private{"));
         assert_eq!(sky("aurora", "", false, true), [0x06, 0x23, 0x2b]);
         assert_eq!(sky("sunset", "", false, true), [0x2d, 0x13, 0x30]);
-        assert_eq!(sky("sea", "", false, true), sky("sea", "", false, false));
+        assert_eq!(sky("sea", "", false, true), [0x08, 0x14, 0x2f]);
     }
 
     #[test]
