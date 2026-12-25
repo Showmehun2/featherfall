@@ -4,6 +4,8 @@ const http = require('http');
 function site() {
   const seen = [];
   const pings = {};
+  // Whether each page last said it was visible or hidden.
+  const shown = {};
   // A page that asks for trackers, itself and from a frame of another origin, and calls home
   // once a second (so that a sleeping tab can be told from a waking one).
   const server = http.createServer((req, res) => {
@@ -12,6 +14,7 @@ function site() {
     if (url.pathname === '/ping') {
       const id = url.searchParams.get('id');
       pings[id] = (pings[id] || 0) + 1;
+      shown[id] = url.searchParams.get('v');
       return res.writeHead(204, { 'cache-control': 'no-store' }).end();
     }
     if (url.pathname.startsWith('/files/')) {
@@ -58,10 +61,10 @@ for (const [name, src] of [['own','/ff-tracker.js'],
   s.onload = () => loaded[name] = 'loaded'; s.onerror = () => loaded[name] = 'failed';
   document.head.append(s);
 }
-setInterval(() => fetch('/ping?id=${id}').catch(() => {}), 1000);</script>
+setInterval(() => fetch('/ping?id=${id}&v=' + document.visibilityState).catch(() => {}), 1000);</script>
 <iframe src="${other}/frame"></iframe>`);
   });
-  return { server, seen, pings };
+  return { server, seen, pings, shown };
 }
 
 module.exports = { site };

@@ -1,8 +1,15 @@
-# Run by hand only. Measures memory on real Windows: once for each set of switches in
-# tools/ram/windows.js, three times over on three machines.
+# Run by hand only. Measures memory on real Windows, three times over on three machines:
+# once for each set of switches in tools/ram/windows.js, or, given an older commit, that
+# program against this one.
 name: Memory
 
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+    inputs:
+      against:
+        description: Full commit to compare with (empty tries the switches instead)
+        type: string
+        default: ""
 
 permissions:
   contents: read
@@ -18,13 +25,28 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Build
-        run: cargo build --release --features test-hooks
+      - name: Try the switches
+        if: inputs.against == ''
+        run: |
+          cargo build --release --features test-hooks
+          node tools/ram/windows.js target/release/featherfall.exe
         env:
           RUSTFLAGS: -C target-feature=+crt-static
 
-      - name: Measure
-        run: node tools/ram/windows.js target/release/featherfall.exe
+      - name: Before and after
+        if: inputs.against != ''
+        shell: bash
+        run: |
+          cargo build --release
+          cp target/release/featherfall.exe after.exe
+          git fetch --depth=1 origin "$AGAINST"
+          git worktree add ../before FETCH_HEAD
+          CARGO_TARGET_DIR="$PWD/target" cargo build --release --manifest-path ../before/Cargo.toml
+          cp target/release/featherfall.exe before.exe
+          node tools/ram/windows.js after.exe before=before.exe after=after.exe "after, tabs closed=after.exe@40"
+        env:
+          RUSTFLAGS: -C target-feature=+crt-static
+          AGAINST: ${{ inputs.against }}
 
       - uses: actions/upload-artifact@v4
         with:

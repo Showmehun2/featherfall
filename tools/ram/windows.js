@@ -1,7 +1,10 @@
 // What the browser costs in memory on real Windows, process by process.
-//   node tools/ram/windows.js path\to\featherfall.exe [name=other.exe ...]
+//   node tools/ram/windows.js path\to\featherfall.exe [name=other.exe[@seconds] ...]
 // With only a program built with `--features test-hooks`, it is measured once for each set
-// of switches below. With named programs after it, those are compared instead.
+// of switches below. With named programs after it, those are compared instead; `@seconds`
+// sets after how long that run closes sleeping tabs.
+// "MB" is what the processes have in memory to themselves, as Task Manager shows it; "held"
+// is all they have asked Windows to keep, wherever it is now (memory, compressed or disk).
 const { spawn, execFileSync } = require('child_process');
 const fs = require('fs');
 const os = require('os');
@@ -28,8 +31,8 @@ const shell = (script) => execFileSync('powershell', ['-NoProfile', '-Command', 
 
 // The program and everything it started, with what each has to itself.
 function processes(root) {
-  const all = JSON.parse(shell(`$m=@{}; Get-CimInstance Win32_PerfFormattedData_PerfProc_Process | ForEach-Object { $m[[int]$_.IDProcess]=$_.WorkingSetPrivate };
-    ConvertTo-Json -Compress @(Get-CimInstance Win32_Process | ForEach-Object { @{ id=[int]$_.ProcessId; parent=[int]$_.ParentProcessId; name=$_.Name; line=$_.CommandLine; bytes=$m[[int]$_.ProcessId] } })`));
+  const all = JSON.parse(shell(`$m=@{}; Get-CimInstance Win32_PerfFormattedData_PerfProc_Process | ForEach-Object { $m[[int]$_.IDProcess]=@($_.WorkingSetPrivate,$_.PrivateBytes) };
+    ConvertTo-Json -Compress -Depth 3 @(Get-CimInstance Win32_Process | ForEach-Object { @{ id=[int]$_.ProcessId; parent=[int]$_.ParentProcessId; name=$_.Name; line=$_.CommandLine; bytes=$m[[int]$_.ProcessId][0]; held=$m[[int]$_.ProcessId][1] } })`));
   const ours = new Set([root]);
   for (let grew = true; grew;) {
     grew = false;
@@ -39,21 +42,26 @@ function processes(root) {
     const line = p.line || '';
     const type = /--type=([\w-]+)/.exec(line)?.[1] || (/^featherfall/i.test(p.name) ? 'featherfall' : 'browser');
     const sub = /--utility-sub-type=([\w.]+)/.exec(line)?.[1];
-    return { type: sub ? `${type} ${sub.split('.').pop()}` : type, mb: (p.bytes || 0) / 1048576, line };
+    return { type: sub ? `${type} ${sub.split('.').pop()}` : type, mb: (p.bytes || 0) / 1048576, held: (p.held || 0) / 1048576, line };
   });
 }
-const total = (list) => Math.round(list.reduce((t, p) => t + p.mb, 0));
+const total = (list, of = 'mb') => Math.round(list.reduce((t, p) => t + p[of], 0));
 function breakdown(list) {
   const by = {};
   for (const p of list) (by[p.type] ||= []).push(Math.round(p.mb));
   return Object.entries(by).map(([type, mb]) => `${type}: ${mb.join('+')}`).join(', ');
 }
-const window_ = (pid, how) => shell(`Add-Type -Namespace W -Name U -MemberDefinition '[DllImport("user32.dll")] public static extern bool ShowWindowAsync(System.IntPtr h, int n);';
-  [W.U]::ShowWindowAsync((Get-Process -Id ${pid}).MainWindowHandle, ${how}) | Out-Null`);
+// The handle is taken while the window is up: minimized, it falls behind a hidden window the
+// program also has, which would then be taken for the main one.
+const handleOf = (pid) => shell(`(Get-Process -Id ${pid}).MainWindowHandle`);
+const window_ = (handle, how) => shell(`Add-Type -Namespace W -Name U -MemberDefinition '[DllImport("user32.dll")] public static extern bool ShowWindowAsync(System.IntPtr h, int n);';
+  [W.U]::ShowWindowAsync([IntPtr]${handle}, ${how}) | Out-Null`);
 
-async function run(exe, env, data, steps) {
+async function run(exe, env, data, steps, settings = {}) {
   // A fresh profile each time; the blocker's lists stay.
   fs.rmSync(path.join(data, 'Featherfall', 'web'), { recursive: true, force: true });
+  fs.mkdirSync(path.join(data, 'Featherfall'), { recursive: true });
+  fs.writeFileSync(path.join(data, 'Featherfall', 'saved.json'), JSON.stringify({ settings }));
   const app = spawn(exe, PAGES, { env: { ...process.env, ...env, LOCALAPPDATA: data }, stdio: 'ignore' });
   const gone = new Promise((r) => app.on('exit', r));
   try {
@@ -66,38 +74,42 @@ async function run(exe, env, data, steps) {
   }
 }
 
-async function measure(exe, env, data) {
+async function measure(exe, env, data, settings) {
   return run(exe, env, data, async (pid) => {
     const out = {};
-    const take = (name) => { const list = processes(pid); out[name] = { mb: total(list), processes: list.length, breakdown: breakdown(list) }; return list; };
+    const take = (name) => { const list = processes(pid); out[name] = { mb: total(list), held: total(list, 'held'), processes: list.length, breakdown: breakdown(list) }; return list; };
     await sleep(25000);
     const list = take('awake');
     out.line = list.find((p) => p.type === 'browser')?.line || '';
     await sleep(50000);
     take('asleep');
-    window_(pid, 6); // minimize
-    await sleep(25000);
+    const handle = handleOf(pid);
+    window_(handle, 6); // minimize
+    await sleep(45000);
     take('minimized');
-    window_(pid, 9); // restore
+    window_(handle, 9); // restore
     await sleep(8000);
     take('back');
     return out;
-  });
+  }, settings);
 }
 
 (async () => {
   const [first, ...others] = process.argv.slice(2);
   const runs = others.length
-    ? others.map((o) => { const [name, exe] = o.split('='); return [name, path.resolve(exe), {}]; })
-    : Object.entries(VARIANTS).map(([name, env]) => [name, path.resolve(first), env]);
+    ? others.map((o) => {
+      const [name, what] = o.split('='), [exe, after] = what.split('@');
+      return [name, path.resolve(exe), {}, after ? { close_after: +after } : {}];
+    })
+    : Object.entries(VARIANTS).map(([name, env]) => [name, path.resolve(first), env, {}]);
   const data = fs.mkdtempSync(path.join(os.tmpdir(), 'ff-ram-'));
   // Once first, so that the lists are there and the engine is saved.
   await run(path.resolve(first), {}, data, () => sleep(60000));
   const results = {};
-  for (const [name, exe, env] of runs) {
-    const r = results[name] = await measure(exe, env, data);
+  for (const [name, exe, env, settings] of runs) {
+    const r = results[name] = await measure(exe, env, data, settings);
     console.log(`\n== ${name}`);
-    for (const step of ['awake', 'asleep', 'minimized', 'back']) console.log(`${step.padEnd(10)}${String(r[step].mb).padStart(5)} MB in ${r[step].processes}: ${r[step].breakdown}`);
+    for (const step of ['awake', 'asleep', 'minimized', 'back']) console.log(`${step.padEnd(10)}${String(r[step].mb).padStart(5)} MB, ${String(r[step].held).padStart(5)} MB held, in ${r[step].processes}: ${r[step].breakdown}`);
   }
   // The switches the browser process really got, to see that they arrived.
   console.log(`\n${results[runs.at(-1)[0]].line}`);
