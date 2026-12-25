@@ -232,6 +232,7 @@ impl App {
             "shortcuts": self.saved.shortcuts,
             "names": self.saved.names,
             "settings": self.saved.settings,
+            "defaults": crate::model::Settings::defaults(),
             "panel": (!self.panel.is_empty()).then_some(&self.panel),
             "extensions": extensions,
         });

@@ -18,12 +18,14 @@ function fakeApp() {
       do_not_track: true, clean_links: true, sleep_after: 30, close_after: 300, round: true, motion: true, share_processes: false,
       restore_tabs: false, clear_on_close: false, dark_sites: true, extensions: false, proxy_on: false, proxy: '', corners: 32, planet_size: 100,
       vertical_tabs: false, dark_pages: false, update_check: true, language: 'en',
-      accent: '', own_sky: '#0d1130', own_bar: '#20265a', stars: true, shooting_star: true, clock: false,
+      accent: '', own_sky: '#0d1130', own_bar: '#20265a', colorblind: false, stars: true, shooting_star: true, clock: false,
       trackers: true, suggestions: true, translate_to: '', og_themes: false },
     names: {},
     shortcuts: ['youtube.com', 'tiktok.com', 'instagram.com', 'roblox.com', 'wikipedia.org'],
     tabs: [], marks: [], seen: [], query: '', current: 0, next: 1, panel: '', icons: {}, memory: 212, sent: [], extensions: ['A <b>bad</b> name'],
   };
+  // The app sends the defaults along; the page has none of its own.
+  S.defaults = { ...S.settings };
   const tab = () => S.tabs.find((t) => t.id === S.current);
   const newTab = (priv) => {
     if (S.tabs.length >= 12) return;
@@ -49,7 +51,7 @@ function fakeApp() {
         asleep: x.asleep, muted: x.muted, sound: x.sound, private: x.private, pinned: !!x.pinned, group: x.group || '', split: S.split === x.id, current: x.id === S.current })),
       groups: S.groups || {}, update: S.update || null, updateState: S.updateState || null, qr: S.panel === 'qr' && t.url ? { size: 3, path: 'M0 0h1v1h-1z' } : null,
       bookmarked: S.marks.some((m) => m.url === t.url),
-      names: S.names, siteOff: !!S.siteOff, url: t.url, blocked: t.url ? 7 : 0, memory: S.memory, shortcuts: S.shortcuts, settings: S.settings,
+      names: S.names, siteOff: !!S.siteOff, url: t.url, blocked: t.url ? 7 : 0, memory: S.memory, shortcuts: S.shortcuts, settings: S.settings, defaults: S.defaults,
       panel: S.panel || null, downloads: S.panel === 'downloads' ? S.downloads || [] : [],
       ...contract(t),
     })));
@@ -162,6 +164,7 @@ function fakeApp() {
     else if (cmd === 'background') { S.picture = arg; window.ff.background(arg); }
     else if (cmd === 'nopicture') window.ff.background(null);
     else if (cmd === 'ready') window.ff.background(null);
+    else if (cmd === 'default') S.settings[arg] = S.defaults[arg];
     else if (cmd.startsWith('set:')) {
       const k = cmd.slice(4);
       S.settings[k] = typeof S.settings[k] === 'boolean' ? arg === 'true' : typeof S.settings[k] === 'number' ? +arg : arg;
@@ -171,6 +174,103 @@ function fakeApp() {
   newTab(false);
   window.app = { S, show, command };
   window.ipc = { postMessage: (m) => setTimeout(() => command(...JSON.parse(m)), 0) };
+}
+
+// ---- A Default button for every option, plain icons and the colourblind mode. ----
+async function defaultsAndColours(page, { press, wait, settingsPage, shot, last }) {
+  const dim = (key) => page.getAttribute(`#settings [data-def="${key}"]`, 'aria-disabled');
+  const value = (key) => page.evaluate((k) => window.app.S.settings[k], key);
+  const set = async (key, v) => { await page.evaluate(([k, x]) => window.app.command('set:' + k, x), [key, String(v)]); await wait(100); };
+  // Every option of every section has one, named after it, and it puts back what the app says.
+  for (const section of ['look', 'search', 'privacy', 'tabs', 'extensions', 'about']) {
+    await settingsPage(section);
+    const bare = await page.evaluate(() => [...document.querySelectorAll('#settings .spage :is([data-sw], [data-set], .seg, #proxy, .skies, #pick)')]
+      .filter((e) => !e.closest('.opt')?.querySelector('[data-def]')).map((e) => e.outerHTML.slice(0, 80)));
+    assert.deepStrictEqual(bare, [], 'no option without a Default button in ' + section);
+    const keys = await page.evaluate(() => [...document.querySelectorAll('#settings [data-def]')].map((b) => b.dataset.def));
+    for (const key of keys.filter((k) => k !== 'picture' && k !== 'language')) {
+      const was = await page.evaluate((k) => window.app.S.defaults[k], key);
+      const other = typeof was === 'boolean' ? !was : typeof was === 'number' ? (key.startsWith('c') && key !== 'close_after' ? 4 : 0)
+        : { theme: 'sea', search: 'brave', translate_to: 'de', proxy: 'a:1' }[key] || '#123456';
+      const now = await value(key);
+      // Your own colours are only shown with that theme.
+      if (key.startsWith('own_')) await set('theme', 'own');
+      await set(key, was);
+      assert.equal(await dim(key), 'true', key + ' is dimmed at its default');
+      await set(key, other);
+      assert.equal(await dim(key), 'false', key);
+      await page.focus(`#settings [data-def="${key}"]`);
+      await page.keyboard.press('Enter');
+      await wait(100);
+      assert.deepStrictEqual(await last(), ['default', key]);
+      assert.deepStrictEqual([await value(key), await dim(key)], [was, 'true'], key);
+      assert.equal(await page.evaluate(() => document.activeElement.dataset.def), key, 'focus stays');
+      await page.keyboard.press('Enter');
+      assert.deepStrictEqual(await last(), ['default', key]);
+      await set(key, now);
+      if (key.startsWith('own_')) await set('theme', was && 'night');
+    }
+  }
+  await settingsPage('look');
+  assert.equal(await page.getByRole('button', { name: 'Default Corners' }).count(), 1);
+  // The default is the app's word, not the page's.
+  await page.evaluate(() => { window.app.S.defaults.corners = 12; window.app.show(); });
+  await wait(100);
+  assert.equal(await dim('corners'), 'false');
+  await press('#settings [data-def="corners"]');
+  assert.equal(await value('corners'), 12);
+  await page.evaluate(() => { window.app.S.defaults.corners = 32; window.app.command('set:corners', '32'); });
+  // A shortcut's own name can be taken off again.
+  await page.evaluate(() => { window.app.S.names = { 'youtube.com': 'Videos' }; window.app.show(); });
+  await settingsPage('shortcuts');
+  await press('#settings [data-do="unname:0"]');
+  assert.deepStrictEqual(await last(), ['rename', 'youtube.com ']);
+  assert.equal(await page.getAttribute('#settings [data-do="unname:0"]', 'aria-disabled'), 'true');
+  // Icons are lines in the colour of the writing: no discs.
+  const icons = await page.evaluate(() => [...document.querySelectorAll('#settings nav .orb')].map((o) => {
+    const s = getComputedStyle(o), svg = getComputedStyle(o.querySelector('svg'));
+    return [s.backgroundImage, s.backgroundColor, svg.stroke === getComputedStyle(o.closest('button')).color]; }));
+  assert.equal(icons.length, 8);
+  for (const i of icons) assert.deepStrictEqual(i, ['none', 'rgba(0, 0, 0, 0)', true]);
+  // Colourblind: other colours, and something besides colour.
+  await settingsPage('look');
+  await shot('look');
+  await page.evaluate(() => { const S = window.app.S; S.tabs[0].group = 'red'; S.groups = { red: 'School' }; window.app.show(); });
+  const mark = () => page.evaluate(() => { const t = document.querySelector('#tabs .tab.grouped'), m = getComputedStyle(t, '::before');
+    return [m.content, t.style.getPropertyValue('--group') !== getComputedStyle(t).getPropertyValue('--group').trim()]; });
+  assert.deepStrictEqual(await mark(), ['none', false]);
+  await press('#settings [data-sw="colorblind"]');
+  assert.equal(await page.evaluate(() => document.body.classList.contains('cb')), true);
+  assert.deepStrictEqual(await mark(), ['"\u25c6" / ""'.replace('\u25c6', '\u25c6'), true]);
+  assert.match(await page.evaluate(() => getComputedStyle(document.querySelector('#settings [data-sw="colorblind"] .sw'), '::after').content), /\u2713/);
+  await wait(400);
+  await shot('look-colourblind');
+  await set('dark_sites', false);
+  await wait(400);
+  await shot('look-colourblind-light');
+  await page.click('#tabs .tab .t >> nth=0', { button: 'right' });
+  await page.click('#tabmenu [data-m="group"]');
+  await wait(300);
+  await shot('colourblind-groups');
+  await page.keyboard.press('Escape');
+  await settingsPage('privacy');
+  await wait(300);
+  await shot('privacy-colourblind');
+  await page.evaluate(() => { window.app.S.siteOff = true; window.app.command('new', ''); window.app.command('go', 'https://a.example/'); });
+  await wait(1800);
+  await shot('shield-off-colourblind');
+  await page.evaluate(() => { window.app.S.siteOff = false; window.app.command('close', ''); });
+  await settingsPage('look');
+  await set('dark_sites', true);
+  await set('language', 'hu');
+  await wait(300);
+  assert.match(await page.textContent('#settings'), /Színtévesztő mód/);
+  await shot('look-hu');
+  await set('language', 'en');
+  await wait(300);
+  await page.evaluate(() => { const S = window.app.S; delete S.tabs[0].group; S.groups = {}; S.names = {}; window.app.show(); });
+  await press('#settings [data-def="colorblind"]');
+  assert.equal(await page.evaluate(() => document.body.classList.contains('cb')), false);
 }
 
 // ---- Tabs and popups: square icons, the strip at the left, the tab menu, the black hole,
@@ -703,7 +803,7 @@ async function tabsAndPopups(browser, errors) {
   const settingsNow = (...names) => page.evaluate((n) => n.map((k) => window.app.S.settings[k]), names);
   await menu();
   assert.deepStrictEqual(await labels(), MENU);
-  assert.deepStrictEqual(await orbless(), [], 'every menu row has its little planet');
+  assert.deepStrictEqual(await orbless(), [], 'every menu row has its icon');
   await shot('menu');
   await page.evaluate(() => { window.row = document.querySelector('#panel .row'); window.row.focus(); window.app.S.memory = 333; window.app.show(); });
   assert.equal(await page.evaluate(() => window.row.isConnected && document.activeElement === window.row), true, 'memory does not redraw the menu');
@@ -751,7 +851,7 @@ async function tabsAndPopups(browser, errors) {
 
   // Every switch turns over and back; focus stays on it.
   for (const [section, names] of [['privacy', ['blocker', 'trackers', 'cookie_popups', 'strict_tracking', 'block_permissions', 'do_not_track', 'clean_links', 'proxy_on', 'clear_on_close']],
-    ['look', ['dark_sites', 'dark_pages', 'vertical_tabs', 'motion', 'stars', 'shooting_star', 'clock']],
+    ['look', ['dark_sites', 'dark_pages', 'colorblind', 'vertical_tabs', 'motion', 'stars', 'shooting_star', 'clock']],
     ['search', ['suggestions']], ['tabs', ['restore_tabs', 'share_processes']], ['extensions', ['extensions']], ['about', ['update_check']]]) {
     await settingsPage(section);
     for (const name of names) {
@@ -863,6 +963,8 @@ async function tabsAndPopups(browser, errors) {
   await wait(900);
   assert.deepStrictEqual(await art(), fresh);
 
+  await defaultsAndColours(page, { press, wait, settingsPage, shot, last });
+
   // Background picture: made no larger than a screen.
   const big = await page.evaluate(() => { const c = document.createElement('canvas'); c.width = 4000; c.height = 3000;
     const g = c.getContext('2d'); g.fillStyle = '#386'; g.fillRect(0, 0, 4000, 3000); return c.toDataURL('image/png').split(',')[1]; });
@@ -870,11 +972,13 @@ async function tabsAndPopups(browser, errors) {
   await page.waitForFunction(() => document.body.classList.contains('photo'));
   assert.deepStrictEqual(await page.evaluate(async () => { const i = document.getElementById('photo'); await i.decode(); return [i.naturalWidth, i.naturalHeight]; }), [1333, 1000]);
   await shot('picture');
+  assert.equal(await page.getAttribute('#settings [data-def="picture"]', 'aria-disabled'), 'false');
   await page.setInputFiles('#pick', { name: 'x.png', mimeType: 'image/png', buffer: Buffer.from('nonsense') });
   await wait(200);
   assert.match(await page.textContent('#settings label.row:has(#pick)'), /Not a picture/);
   await press('#settings [data-do="nopicture"]');
   assert.equal(await page.evaluate(() => document.body.classList.contains('photo')), false);
+  assert.equal(await page.getAttribute('#settings [data-def="picture"]', 'aria-disabled'), 'true');
   await leaveSettings();
   assert.equal(await visible('#settings'), false);
   assert.equal(await visible('#cloud'), true);

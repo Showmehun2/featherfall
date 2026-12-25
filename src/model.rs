@@ -57,6 +57,8 @@ pub struct Settings {
     pub own_bar: String,
     pub stars: bool,
     pub shooting_star: bool,
+    /// Blue and orange instead of red and green, with marks besides the colour.
+    pub colorblind: bool,
     /// The skies as they were before they were redrawn.
     pub og_themes: bool,
     pub clock: bool,
@@ -99,6 +101,7 @@ impl Default for Settings {
             own_bar: "#20265a".into(),
             stars: true,
             shooting_star: true,
+            colorblind: false,
             og_themes: false,
             clock: false,
             motion: true,
@@ -166,6 +169,32 @@ impl Settings {
         self.trackers.get_or_insert(self.blocker);
     }
 
+    /// The settings as a first start has them.
+    pub fn defaults() -> Self {
+        let mut settings = Self::default();
+        settings.upgrade();
+        settings
+    }
+
+    /// Puts one setting back as a first start has it. Unknown names are ignored.
+    pub fn reset(&mut self, name: &str) {
+        use serde_json::{Value, from_value, to_value};
+        let (Ok(Value::Object(mut now)), Ok(Value::Object(mut first))) =
+            (to_value(&*self), to_value(Self::defaults()))
+        else {
+            return;
+        };
+        let Some(value) = first.remove(name) else {
+            return;
+        };
+        now.insert(name.into(), value);
+        if let Ok(changed) = from_value::<Self>(now.into()) {
+            *self = changed;
+            // Never "on" with nowhere to go.
+            self.proxy_on &= !self.proxy.is_empty();
+        }
+    }
+
     /// Changes one setting by name. Unknown names and values are ignored.
     pub fn set(&mut self, name: &str, value: &str) {
         let flag = match name {
@@ -194,6 +223,7 @@ impl Settings {
                 return;
             }
             "stars" => &mut self.stars,
+            "colorblind" => &mut self.colorblind,
             "shooting_star" => &mut self.shooting_star,
             "og_themes" => &mut self.og_themes,
             "clock" => &mut self.clock,
@@ -527,6 +557,33 @@ impl Saved {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn one_setting_goes_back_to_its_default() {
+        let mut settings = Settings::defaults();
+        for (name, value) in [
+            ("theme", "sea"),
+            ("corners", "4"),
+            ("accent", "#112233"),
+            ("trackers", "false"),
+            ("colorblind", "true"),
+            ("sleep_after", "0"),
+            ("proxy", "a:1"),
+            ("proxy_on", "true"),
+        ] {
+            settings.set(name, value);
+        }
+        settings.reset("corners");
+        assert_eq!(settings.corners, 32);
+        assert_eq!(settings.theme, "sea", "only the one asked for");
+        settings.reset("proxy");
+        assert!(!settings.proxy_on, "no proxy, so not on");
+        settings.reset("nothing");
+        for name in ["theme", "accent", "trackers", "colorblind", "sleep_after"] {
+            settings.reset(name);
+        }
+        assert_eq!(settings, Settings::defaults());
+    }
 
     #[test]
     fn websites_are_asked_for_their_dark_look_unless_told_not_to() {

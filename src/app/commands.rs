@@ -392,8 +392,12 @@ impl App {
             }
             _ if command.starts_with("pw") => self.password_command(command, arg)?,
             _ => {
-                if let Some(name) = command.strip_prefix("set:") {
-                    self.saved.settings.set(name, arg);
+                let set = command.strip_prefix("set:");
+                if set.is_some() || command == "default" {
+                    match set {
+                        Some(name) => self.saved.settings.set(name, arg),
+                        None => self.saved.settings.reset(arg),
+                    }
                     self.apply_rules();
                     self.save();
                     // Where the tabs stand changes where the page goes.
