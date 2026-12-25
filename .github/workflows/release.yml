@@ -117,4 +117,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
-          gh release create "v$version" FeatherfallSetup.exe --title "Featherfall $version" --notes "Windows installer. It is not signed, so Windows may warn before the first start."
+          notes="docs/releases/$version.md"
+          if [ ! -f "$notes" ]; then
+            notes=notes.md
+            echo "Windows installer. It is not signed, so Windows may warn before the first start." > "$notes"
+          fi
+          # The tag goes on the code that was just built and tried, not on whatever is newest by now.
+          gh release create "v$version" FeatherfallSetup.exe --target "$GITHUB_SHA" --title "Featherfall $version" --notes-file "$notes"

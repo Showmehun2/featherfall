@@ -10,16 +10,13 @@ on a real PC.
 
 ## Get it
 
-**Download:** open the **Actions** tab of this repository (you need to be signed in to GitHub),
-pick a workflow, open its newest successful run and take the file under **Artifacts**:
+**Download:** get `FeatherfallSetup.exe` from the
+[latest release](https://github.com/Showmehun2/featherfall/releases/latest) and run it. It
+installs for your user only, no administrator rights. Nothing is signed, so Windows may warn you
+before the first start. Featherfall then offers newer releases itself.
 
-| Workflow | Artifact | What you get |
-|---|---|---|
-| Windows installer | `featherfall-setup` | `FeatherfallSetup.exe`, installs for your user only, no administrator rights |
-| Windows build | `featherfall-windows` | `featherfall.exe`, runs without installing |
-
-The workflows are run by hand, so the newest build may be older than the newest code. Nothing is
-signed, so Windows may warn you before the first start.
+Code that is not released yet can be had from the **Actions** tab (you need to be signed in to
+GitHub): the `featherfall-setup` or `featherfall-windows` artifact of a successful run.
 
 The installer adds Start menu and desktop shortcuts (the desktop one can be left out) and an
 uninstaller, which asks before deleting your data. It lists Featherfall as a browser in Windows
