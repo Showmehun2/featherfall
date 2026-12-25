@@ -51,6 +51,29 @@ What changed:
 - **A minimized window** hands memory back, and after 30 seconds the page in front and the
   browser's own page sleep too. Windows fetches it again on return.
 
+### Tabs just left (0.4.0)
+
+Tabs out of sight were already told to use little memory as they were hidden, yet five
+just-opened tabs took 482 MB: a page still loading fills its memory again. Tried with
+`ram.yml` on 25 December, five tabs with four hidden, medians of three runs, measured at 25
+seconds (awake) and 75 seconds (asleep):
+
+| way | Wikipedia | busy sites | Wikipedia asleep | busy asleep |
+|---|---|---|---|---|
+| as 0.3.0 | 482 MB | 737 MB | 214 MB | 213 MB |
+| say "low" anew after 5 s | 256 MB | 670 MB | 219 MB | 219 MB |
+| suspend and resume after 5 s | 418 MB | 760 MB | 210 MB | 214 MB |
+| sleep after 5 s instead of 30 | 412 MB | 520 MB | 321 MB | 366 MB |
+
+"Busy sites" are the front pages of YouTube, Instagram, TikTok and Roblox and one Wikipedia
+article. A build machine may be shown other pages than your PC (sign-in walls, checks), so
+read those as "heavy pages", not as exact figures.
+
+0.4.0 says "low" anew after 5 and after 15 seconds. The tab in front is left alone: taking its
+memory would only make the number smaller while you look, and make scrolling stutter. What a
+hidden tab gives back is moved out of memory, mostly into Windows' compressed store: what the
+tabs *hold* stays much the same until they sleep or are closed.
+
 ## Research for a CEF browser
 
 > Research from when a CEF engine was being considered. Featherfall uses WebView2.
