@@ -188,11 +188,12 @@ impl App {
                 })
             })
             .collect();
-        let extensions = if self.panel == "extensions" {
-            extension_names(&self.folder.join("extensions"))
-        } else {
-            Vec::new()
-        };
+        let extensions =
+            if self.panel == "extensions" || (tab.settings && self.section == "extensions") {
+                extension_names(&self.folder.join("extensions"))
+            } else {
+                Vec::new()
+            };
         let downloads = if self.panel == "downloads" {
             self.downloads.json()
         } else {

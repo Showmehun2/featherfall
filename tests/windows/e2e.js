@@ -449,12 +449,12 @@ $h=[ff.front]::GetForegroundWindow(); (Get-Process | Where-Object MainWindowHand
     await stateWhere('the home sky', s => !s.page);
     await sleep(1500);
     await ui.getByRole('button', { name: 'Menu' }).click({ force: true });
-    await ui.locator('[data-do="panel:theme"]').click({ force: true });
-    await ui.locator('[data-do="set:theme:aurora"]').click({ force: true });
+    await ui.locator('#panel [data-do="settings"]').click({ force: true });
+    await ui.locator('#settings [data-do="set:theme:aurora"]').click({ force: true });
     await stateWhere('the theme', s => s.settings.theme === 'aurora');
     await sleep(1000);
     screen('theme');
-    await say('panel', '');
+    await say('close');
   });
 
   await check('the settings have a tab of their own, and "back" gives a page back', async () => {
