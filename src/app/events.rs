@@ -117,6 +117,15 @@ impl App {
                 }
             }
             Told::Update(version) => self.update = Some(version),
+            Told::Keep(id, keep) => {
+                // An answer that comes after the tab was picked again counts for nothing.
+                if let Some(i) = self.index(id)
+                    && self.tabs[i].asked.is_some()
+                {
+                    self.tabs[i].keep = Some(keep);
+                }
+                return Ok(false);
+            }
             Told::Handed(url) => {
                 self.new_tab(&url, false)?;
                 self.save();
@@ -129,6 +138,56 @@ impl App {
         }
         self.show()?;
         Ok(false)
+    }
+
+    /// Tabs out of sight go to sleep, and those left asleep are closed.
+    fn sleep_and_close(&mut self, now: Instant) {
+        let after = self.saved.settings.sleep_after;
+        let close_after = self.saved.settings.close_after;
+        let load = win::memory_load();
+        let ask = rest::ask(&self.keeper);
+        for tab in &mut self.tabs {
+            if tab.id == self.current || Some(tab.id) == self.split {
+                // In sight: it is timed from when it goes out of it.
+                tab.seen = now;
+                tab.keep = None;
+                tab.asked = None;
+                continue;
+            }
+            // A tab that is downloading stays awake.
+            if after == 0 || self.downloads.busy(tab.id) {
+                continue;
+            }
+            let idle = tab.seen.elapsed();
+            let Some(view) = &tab.view else { continue };
+            if !tab.asleep {
+                if idle < Duration::from_secs(after) || win::playing(view) {
+                    continue;
+                }
+                match (tab.keep, tab.asked) {
+                    (Some(_), _) => tab.asleep = win::sleep(view),
+                    // Asked while it still runs: a sleeping page cannot answer.
+                    (None, None) => {
+                        let (told, id) = (self.proxy.clone(), tab.id);
+                        let asked = view.evaluate_script_with_callback(&ask, move |answer| {
+                            let _ = told.send_event(Told::Keep(id, answer == "true"));
+                        });
+                        tab.asked = asked.is_ok().then_some(now);
+                    }
+                    // No answer: better to keep it.
+                    (None, Some(at)) if at.elapsed() > ANSWER => tab.keep = Some(true),
+                    (None, Some(_)) => {}
+                }
+            } else if tab.keep != Some(true)
+                // A private tab is never closed: its sign-ins live only as long as it.
+                && !tab.private
+                && !tab.url.is_empty()
+                && rest::close_now(idle, close_after, load)
+            {
+                tab.view = None;
+                tab.sound = false;
+            }
+        }
     }
 
     /// Once a second: the star, sleeping tabs and the memory number.
@@ -157,31 +216,13 @@ impl App {
         }
         self.downloads.refresh(webview::progress);
         self.kept.retain(|(id, _)| self.downloads.busy(*id));
-        let after = self.saved.settings.sleep_after;
-        for tab in &mut self.tabs {
-            // A tab that is downloading stays awake.
-            if tab.id == self.current
-                || Some(tab.id) == self.split
-                || after == 0
-                || self.downloads.busy(tab.id)
-            {
-                continue;
-            }
-            let idle = tab.seen.elapsed();
-            if let Some(view) = &tab.view {
-                if !tab.asleep && idle >= Duration::from_secs(after) {
-                    tab.asleep = win::sleep(view);
-                } else if tab.asleep && idle >= DISCARD && !tab.url.is_empty() && !tab.private {
-                    // A private tab is never closed: its sign-ins live only as long as it.
-                    tab.view = None;
-                    tab.sound = false;
-                }
-            }
-        }
+        self.sleep_and_close(now);
+        self.rest();
         if count.is_multiple_of(5) {
             self.library.flush();
         }
-        if count.is_multiple_of(3) {
+        // Nobody reads the number while the window is minimized.
+        if count.is_multiple_of(3) && self.minimized.is_none() {
             self.memory = win::memory(&self.ui) / (1024 * 1024);
         }
         self.show()

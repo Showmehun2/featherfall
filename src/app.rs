@@ -1,6 +1,7 @@
 //! The window: tabs, their web views, and the messages from the browser's own page.
 
 use std::cell::RefCell;
+use std::hash::{BuildHasher, RandomState};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
@@ -31,12 +32,14 @@ use crate::model::{
 };
 use crate::privacy;
 use crate::recover::{self, Failed, Restart, Restarts};
+use crate::rest;
 use crate::win::{self, Rules};
 use crate::win_extras;
 
 mod commands;
 mod events;
 mod extra;
+mod quiet;
 mod screen;
 mod tabs;
 
@@ -49,8 +52,8 @@ const SIDE_TOP: f64 = 76.0;
 const PANEL: f64 = 344.0;
 /// How long the shooting star flies before the page shows.
 const STAR: Duration = Duration::from_millis(1500);
-/// A sleeping tab is closed altogether after this long, and loads again when picked.
-const DISCARD: Duration = Duration::from_secs(20 * 60);
+/// How long a page is given to say whether closing its tab would lose something.
+const ANSWER: Duration = Duration::from_secs(5);
 const UI: &str = include_str!("../ui/index.html");
 /// Tells sites' own scripts not to sell or share what they learn.
 const PRIVACY_SCRIPT: &str = "try{Object.defineProperty(Navigator.prototype,'globalPrivacyControl',{get:()=>true,configurable:true});Object.defineProperty(Navigator.prototype,'doNotTrack',{get:()=>'1',configurable:true})}catch(e){}";
@@ -85,6 +88,8 @@ pub enum Told {
     Handed(String),
     /// A newer version is out.
     Update(String),
+    /// Whether closing this tab would lose something.
+    Keep(usize, bool),
     /// A view's process ended; 0 is the browser's own page.
     Failed(usize, Failed),
 }
@@ -108,6 +113,9 @@ struct Tab {
     pinned: bool,
     /// The colour of its group; empty for none.
     group: &'static str,
+    /// Its page's answer to whether closing it would lose something, and when it was asked.
+    keep: Option<bool>,
+    asked: Option<Instant>,
 }
 
 struct App {
@@ -155,6 +163,10 @@ struct App {
     group_names: std::collections::BTreeMap<String, String>,
     /// The newer version that is out, if one is.
     update: Option<String>,
+    /// Since when the window has been minimized.
+    minimized: Option<Instant>,
+    /// The event pages are asked with, another one at every start.
+    keeper: String,
     restarts: Restarts,
     /// Held as long as the browser runs, so that only one runs on this data.
     _lock: std::fs::File,
@@ -475,6 +487,8 @@ fn start(events: &EventLoop<Told>) -> Result<App, Box<dyn std::error::Error>> {
         split: None,
         group_names: Default::default(),
         update: None,
+        minimized: None,
+        keeper: format!("ff{:x}", RandomState::new().hash_one(std::process::id())),
         restarts: Restarts::default(),
         _lock: lock,
     };
@@ -549,7 +563,7 @@ pub fn run() {
                 WindowEvent::CloseRequested => Ok(true),
                 WindowEvent::Focused(true) => app.focus_again().map(|()| false),
                 WindowEvent::Resized(_) | WindowEvent::ScaleFactorChanged { .. } => {
-                    app.layout().map(|()| false)
+                    app.resized().map(|()| false)
                 }
                 _ => Ok(false),
             },

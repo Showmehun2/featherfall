@@ -24,6 +24,8 @@ impl App {
             });
         if self.saved.settings.do_not_track {
             builder = builder.with_initialization_script_for_main_only(PRIVACY_SCRIPT, false);
+            builder =
+                builder.with_initialization_script_for_main_only(rest::keeper(&self.keeper), false);
         }
         if self.extensions {
             let folder = self.folder.join("extensions");
@@ -71,6 +73,8 @@ impl App {
             sound: false,
             pinned: false,
             group: "",
+            keep: None,
+            asked: None,
         });
         id
     }
@@ -168,6 +172,8 @@ impl App {
         self.drop = 0.0;
         self.tabs[at].seen = Instant::now();
         self.tabs[at].asleep = false;
+        self.tabs[at].keep = None;
+        self.tabs[at].asked = None;
         if self.tabs[at].view.is_none() && !self.tabs[at].url.is_empty() {
             // It was closed to save memory.
             let (private, url) = (self.tabs[at].private, self.tabs[at].url.clone());

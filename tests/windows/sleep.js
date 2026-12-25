@@ -22,11 +22,25 @@ server.listen(0, '127.0.0.1', async () => {
   await sleep(10000);
   const beats = [1, 2, 3].map(id => (pings[id] || 0) - (before[id] || 0));
   console.log(`calls home in 10 s (two unseen tabs, then the one shown): ${beats.join(' ')}`);
-  execFileSync('powershell', ['-NoProfile', '-Command', `(Get-Process -Id ${app.pid}).CloseMainWindow() | Out-Null`]);
+  // Minimized, the tab in front sleeps as well, and runs again when the window is back.
+  const run = script => execFileSync('powershell', ['-NoProfile', '-Command', script]);
+  const show = how => run(`Add-Type -Namespace ff -Name win -MemberDefinition '[DllImport("user32.dll")] public static extern bool ShowWindowAsync(System.IntPtr h, int n);'
+    [ff.win]::ShowWindowAsync((Get-Process -Id ${app.pid}).MainWindowHandle, ${how}) | Out-Null`);
+  const count = async ms => { const was = pings[3] || 0; await sleep(ms); return (pings[3] || 0) - was; };
+  show(6); // minimize
+  await sleep(40000);
+  const minimized = await count(10000);
+  show(9); // restore
+  await sleep(3000);
+  const back = await count(10000);
+  console.log(`the shown tab's calls home in 10 s: ${minimized} minimized, ${back} brought back`);
+  run(`(Get-Process -Id ${app.pid}).CloseMainWindow() | Out-Null`);
   await Promise.race([new Promise(r => app.on('exit', r)), sleep(15000)]);
   app.kill();
   server.close();
   const good = beats[0] <= 1 && beats[1] <= 1 && beats[2] >= 5;
   console.log(good ? 'PASS unseen tabs stop' : 'FAIL an unseen tab kept running, or the shown one stopped');
-  process.exit(good ? 0 : 1);
+  const rests = minimized <= 1 && back >= 5;
+  console.log(rests ? 'PASS a minimized window rests and wakes' : 'FAIL a minimized window kept running, or did not wake');
+  process.exit(good && rests ? 0 : 1);
 });

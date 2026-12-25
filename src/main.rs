@@ -15,6 +15,7 @@ mod library;
 mod model;
 mod privacy;
 mod recover;
+mod rest;
 
 #[cfg(windows)]
 mod app;

@@ -32,6 +32,9 @@ pub struct Settings {
     pub language: String,
     /// Seconds out of sight before a tab sleeps; 0 is never.
     pub sleep_after: u64,
+    /// Seconds out of sight before a sleeping tab is closed, to load again when picked; 0 is
+    /// never.
+    pub close_after: u64,
     /// Roundness of the corners, in pixels.
     pub corners: u32,
     /// Size of the planets, in percent.
@@ -69,6 +72,7 @@ impl Default for Settings {
             update_check: true,
             language: "en".into(),
             sleep_after: 30,
+            close_after: 300,
             corners: 32,
             planet_size: 100,
             accent: String::new(),
@@ -197,6 +201,12 @@ impl Settings {
             "sleep_after" => {
                 if let Ok(seconds) = value.parse() {
                     self.sleep_after = seconds;
+                }
+                return;
+            }
+            "close_after" => {
+                if let Ok(seconds) = value.parse() {
+                    self.close_after = seconds;
                 }
                 return;
             }

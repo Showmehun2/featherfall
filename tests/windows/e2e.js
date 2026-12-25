@@ -536,6 +536,26 @@ $h=[ff.front]::GetForegroundWindow(); (Get-Process | Where-Object MainWindowHand
     await say('set:vertical_tabs', 'false');
   });
 
+  await check('a tab left alone is closed to free memory, one with typed text is not', async () => {
+    await oneTab();
+    await say('set:sleep_after', '2');
+    await say('set:close_after', '4');
+    const form = await open(`${base}/form`, '/form');
+    await form.locator('#note').pressSequentially('half a message');
+    await say('new');
+    const left = await open(`${base}/plain`, '/plain');
+    await say('new');
+    await until('the untouched page to be closed', () => left.isClosed(), 30000);
+    await sleep(3000);
+    assert(!form.isClosed(), 'the tab with typed text was closed');
+    assert.strictEqual(await form.evaluate(() => document.querySelector('#note').value), 'half a message');
+    // The closed one loads again when picked.
+    await say('pick', (await state()).tabs.find(t => t.title === 'plain').id);
+    await view('/plain');
+    await say('set:sleep_after', '30');
+    await say('set:close_after', '300');
+  });
+
   await check('closing the last tab with "forget on close" ends cleanly', async () => {
     await oneTab();
     await say('set:clear_on_close', 'true');

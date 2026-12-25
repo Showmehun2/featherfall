@@ -12,7 +12,7 @@ const shots = process.argv[2];
 function fakeApp() {
   const S = {
     settings: { theme: 'night', search: 'duckduckgo', blocker: true, cookie_popups: true, block_permissions: true, strict_tracking: true,
-      do_not_track: true, clean_links: true, sleep_after: 30, round: true, motion: true, save_memory: true,
+      do_not_track: true, clean_links: true, sleep_after: 30, close_after: 300, round: true, motion: true, save_memory: true,
       restore_tabs: false, clear_on_close: false, extensions: false, proxy_on: false, proxy: '', corners: 32, planet_size: 100,
       vertical_tabs: false, dark_pages: false, update_check: true, language: 'en',
       accent: '', own_sky: '#0d1130', own_bar: '#20265a', stars: true, shooting_star: true, clock: false },
@@ -649,6 +649,42 @@ function fakeApp() {
   await wait(300);
   await press('#panel [data-do="getupdate"]');
   assert.deepStrictEqual(await last(), ['getupdate', '']);
+
+  // How long a sleeping tab is kept.
+  await page.evaluate(() => window.app.command('panel', 'settings'));
+  await wait(300);
+  await press('#panel [data-do="panel:close"]');
+  await press('#panel [data-do="set:close_after:1200"]');
+  assert.equal(await page.evaluate(() => window.app.S.settings.close_after), '1200');
+
+  // What a page says about closing its tab: src/keeper.js, asked by src/ask.js.
+  const own = (name) => fs.readFileSync(path.join(__dirname, '../../src', name), 'utf8').replace(/__EVENT__/g, 'ffkept');
+  const site = await browser.newPage();
+  await site.addInitScript(own('keeper.js'));
+  await site.route('http://keep.test/**', (route) => route.fulfill({ contentType: 'text/html', body: route.request().url().endsWith('/inner')
+    ? '<textarea id="t"></textarea>'
+    : '<input id="note"><input id="find" type="search"><input id="q" name="q"><div role="search"><input id="in"></div><input id="set" value="there already"><div id="edit" contenteditable></div><video></video><iframe src="/inner"></iframe>' }));
+  await site.goto('http://keep.test/');
+  const keeps = () => site.evaluate(own('ask.js'));
+  assert.strictEqual(await keeps(), false, 'nothing typed yet');
+  for (const id of ['find', 'q', 'in']) await site.locator('#' + id).pressSequentially('words');
+  assert.strictEqual(await keeps(), false, 'searching is no loss');
+  await site.evaluate(() => { document.querySelector('#note').value = 'from the page'; document.querySelector('#note').dispatchEvent(new Event('input', { bubbles: true })); });
+  assert.strictEqual(await keeps(), false, 'the page filling a field is not typing');
+  for (const id of ['note', 'edit']) {
+    await site.locator('#' + id).pressSequentially('half a message');
+    assert.strictEqual(await keeps(), true, id);
+    await site.locator('#' + id).fill('');
+    assert.strictEqual(await keeps(), false, id + ' emptied');
+  }
+  await site.frameLocator('iframe').locator('#t').pressSequentially('in a frame');
+  assert.strictEqual(await keeps(), true, 'typed in a frame of the same site');
+  await site.frameLocator('iframe').locator('#t').fill('');
+  await site.evaluate(() => { const v = document.querySelector('video'); for (const [k, x] of [['currentTime', 60], ['duration', 600], ['ended', false]]) Object.defineProperty(v, k, { configurable: true, get: () => x }); });
+  assert.strictEqual(await keeps(), true, 'a long video part of the way');
+  await site.evaluate(() => Object.defineProperty(document.querySelector('video'), 'duration', { get: () => 20 }));
+  assert.strictEqual(await keeps(), false, 'a short clip');
+  await site.close();
 
   assert.deepStrictEqual(errors, []);
   console.log('all checks passed');

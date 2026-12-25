@@ -24,6 +24,7 @@ use windows::Win32::System::ProcessStatus::{
     GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS, PROCESS_MEMORY_COUNTERS_EX,
     PROCESS_MEMORY_COUNTERS_EX2,
 };
+use windows::Win32::System::SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX};
 use windows::Win32::System::Threading::{OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION};
 use windows::Win32::UI::Input::KeyboardAndMouse::{GetKeyState, VK_CONTROL, VK_MENU, VK_SHIFT};
 use windows::Win32::UI::WindowsAndMessaging::{
@@ -492,18 +493,46 @@ pub fn go_forward(view: &WebView) {
     let _ = unsafe { view.webview().GoForward() };
 }
 
+/// Whether the page is making sound.
+pub fn playing(view: &WebView) -> bool {
+    let mut playing = Default::default();
+    let asked = view
+        .webview()
+        .cast::<ICoreWebView2_8>()
+        .and_then(|w| unsafe { w.IsDocumentPlayingAudio(&mut playing) });
+    asked.is_ok() && playing.as_bool()
+}
+
+/// Whether the page is already asleep.
+pub fn suspended(view: &WebView) -> bool {
+    let mut asleep = Default::default();
+    let asked = view
+        .webview()
+        .cast::<ICoreWebView2_3>()
+        .and_then(|w| unsafe { w.IsSuspended(&mut asleep) });
+    asked.is_ok() && asleep.as_bool()
+}
+
+/// How full the computer's memory is, in percent; 0 if Windows will not say.
+pub fn memory_load() -> u32 {
+    let mut status = MEMORYSTATUSEX {
+        dwLength: size_of::<MEMORYSTATUSEX>() as u32,
+        ..Default::default()
+    };
+    match unsafe { GlobalMemoryStatusEx(&mut status) } {
+        Ok(()) => status.dwMemoryLoad,
+        Err(_) => 0,
+    }
+}
+
 /// Stops a hidden page's scripts and lets Windows take its memory back. A page that plays
 /// sound is left alone; returns false for it.
 pub fn sleep(view: &WebView) -> bool {
+    if playing(view) {
+        return false;
+    }
     let web = view.webview();
     unsafe {
-        let mut playing = Default::default();
-        if let Ok(audio) = web.cast::<ICoreWebView2_8>()
-            && audio.IsDocumentPlayingAudio(&mut playing).is_ok()
-            && playing.as_bool()
-        {
-            return false;
-        }
         web.cast::<ICoreWebView2_3>()
             .and_then(|w| {
                 w.TrySuspend(&TrySuspendCompletedHandler::create(Box::new(|_, _| Ok(()))))

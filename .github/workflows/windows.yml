@@ -77,6 +77,17 @@ jobs:
           Start-Sleep 60
           Memory 'five tabs, four asleep'
           Shot five
+          # Minimized, then brought back: is memory given back, and does it all paint again?
+          Add-Type -Namespace ff -Name win -MemberDefinition '[DllImport("user32.dll")] public static extern bool ShowWindowAsync(System.IntPtr h, int n);'
+          $p.Refresh()
+          $window = $p.MainWindowHandle
+          [ff.win]::ShowWindowAsync($window, 6) | Out-Null
+          Start-Sleep 45
+          Memory 'five tabs, minimized'
+          [ff.win]::ShowWindowAsync($window, 9) | Out-Null
+          Start-Sleep 10
+          Memory 'five tabs, brought back'
+          Shot restored
           $p.CloseMainWindow() | Out-Null
           if (-not $p.WaitForExit(15000)) { $p.Kill() }
 

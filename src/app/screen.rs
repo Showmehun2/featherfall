@@ -71,6 +71,10 @@ impl App {
 
     /// Puts every view where it belongs.
     pub(super) fn layout(&self) -> wry::Result<()> {
+        // Minimized, nothing is placed or shown until the window is back.
+        if self.minimized.is_some() {
+            return Ok(());
+        }
         let area = size(&self.window);
         self.ui
             .set_bounds(rect(0.0, 0.0, area.width, area.height))?;
@@ -118,7 +122,8 @@ impl App {
 
     /// Sends the browser's page what to show.
     pub(super) fn show(&self) -> wry::Result<()> {
-        if !self.ready || self.tabs.is_empty() {
+        // The browser's own page may sleep while minimized; it is told when the window is back.
+        if !self.ready || self.tabs.is_empty() || self.minimized.is_some() {
             return Ok(());
         }
         let tab = &self.tabs[self.current()];
