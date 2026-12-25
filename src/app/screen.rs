@@ -90,23 +90,21 @@ impl App {
                 } else {
                     0.0
                 };
-                let bounds = if self.full {
-                    rect(0.0, 0.0, area.width, area.height)
+                // The whole screen for a video; else the page floats in the sky.
+                let ((x, y, width, height), corners) = if self.full {
+                    ((0.0, 0.0, area.width, area.height), 0)
                 } else {
                     let panel = if self.panel.is_empty() { 0.0 } else { PANEL };
                     let top = self.drop + if side > 0.0 { SIDE_TOP } else { TOP };
-                    let mut width = area.width - panel - side;
-                    let mut left = side;
-                    if beside.is_some() {
-                        // A thin gap between the two.
-                        width = (width - 4.0) / 2.0;
-                        if there {
-                            left += width + 4.0;
-                        }
-                    }
-                    rect(left, top, width, area.height - top)
+                    let window = (area.width, area.height);
+                    let second = beside.map(|_| there);
+                    let corners = look::page_corners(self.saved.settings.corners);
+                    (look::page_box(window, side, top, panel, second), corners)
                 };
-                view.set_bounds(bounds)?;
+                view.set_bounds(rect(x, y, width, height))?;
+                let scale = self.window.scale_factor();
+                let real = |length: f64| (length * scale).round() as i32;
+                win::round(view, real(width), real(height), real(f64::from(corners)));
             }
             view.set_visible(shown)?;
             // A page nobody looks at may give memory back.
@@ -127,6 +125,11 @@ impl App {
             return Ok(());
         }
         let tab = &self.tabs[self.current()];
+        let settings = &self.saved.settings;
+        let sky = look::sky(&settings.theme, &settings.own_sky, tab.private);
+        if self.painted.replace(sky) != sky {
+            win::title_bar(&self.window, sky);
+        }
         let tabs: Vec<_> = self
             .tabs
             .iter()

@@ -15,6 +15,11 @@ Microsoft's, under the licence that comes with the
 Featherfall reaches it through the [wry](https://github.com/tauri-apps/wry) and
 [tao](https://github.com/tauri-apps/tao) libraries (see `Cargo.lock`).
 
+## Outfit
+
+The browser's own screens are written in the [Outfit](https://github.com/Outfitio/Outfit-Fonts)
+typeface, built into the program, under the SIL Open Font License (`ui/fonts/OFL.txt`).
+
 ## adblock-rust
 
 The blocker is Brave's [adblock-rust](https://github.com/brave/adblock-rust), under the

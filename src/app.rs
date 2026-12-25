@@ -27,6 +27,7 @@ use crate::files;
 use crate::icons::{self, Icons};
 use crate::import;
 use crate::library::Library;
+use crate::look;
 use crate::model::{
     NewWindow, Saved, TABS, clean_link, is_web, new_window, proxy_argument, to_url,
 };
@@ -46,17 +47,16 @@ mod tabs;
 mod updates;
 
 /// Height of the tabs and the address bar above a page. The browser's page uses the same.
-const TOP: f64 = 134.0;
+const TOP: f64 = 138.0;
 /// Width the tabs take when they stand down the left side, and the height then left above.
 const SIDE: f64 = 220.0;
-const SIDE_TOP: f64 = 76.0;
+const SIDE_TOP: f64 = 78.0;
 /// Width the menu takes from a page while it is open.
 const PANEL: f64 = 344.0;
 /// How long the shooting star flies before the page shows.
 const STAR: Duration = Duration::from_millis(1500);
 /// How long a page is given to say whether closing its tab would lose something.
 const ANSWER: Duration = Duration::from_secs(5);
-const UI: &str = include_str!("../ui/index.html");
 /// Tells sites' own scripts not to sell or share what they learn.
 const PRIVACY_SCRIPT: &str = "try{Object.defineProperty(Navigator.prototype,'globalPrivacyControl',{get:()=>true,configurable:true});Object.defineProperty(Navigator.prototype,'doNotTrack',{get:()=>'1',configurable:true})}catch(e){}";
 
@@ -179,6 +179,8 @@ struct App {
     minimized: Option<Instant>,
     /// The event pages are asked with, another one at every start.
     keeper: String,
+    /// The sky the title bar was last painted in.
+    painted: std::cell::Cell<[u8; 3]>,
     restarts: Restarts,
     /// Held as long as the browser runs, so that only one runs on this data.
     _lock: std::fs::File,
@@ -333,6 +335,15 @@ impl App {
         });
     }
 
+    /// What websites are told about light and dark: the night, or as Windows has it.
+    fn site_theme(&self) -> wry::Theme {
+        if self.saved.settings.dark_sites {
+            wry::Theme::Dark
+        } else {
+            wry::Theme::Auto
+        }
+    }
+
     fn apply_rules(&self) {
         let s = &self.saved.settings;
         let mut rules = self.rules.borrow_mut();
@@ -345,7 +356,10 @@ impl App {
         rules.clean_links = s.clean_links;
         rules.strict_tracking = s.strict_tracking;
         // Views already open follow too.
+        let theme = self.site_theme();
         for view in self.tabs.iter().filter_map(|t| t.view.as_ref()) {
+            // An engine too old for the choice goes by Windows.
+            let _ = view.set_theme(theme);
             if let Err(e) = win::set_tracking(view, s.strict_tracking) {
                 eprintln!("featherfall: {e}");
             }
@@ -369,7 +383,7 @@ fn ui_view(
         .with_additional_browser_args(switches.to_string())
         .with_browser_extensions_enabled(extensions)
         .with_background_color((13, 17, 48, 255))
-        .with_html(UI)
+        .with_html(look::page())
         // The browser's own page goes nowhere else: not even to another `data:` page.
         .with_navigation_handler(move |url| {
             url.starts_with("about:")
@@ -443,6 +457,9 @@ fn start(events: &EventLoop<Told>) -> Result<App, Box<dyn std::error::Error>> {
         .with_window_icon(icon.clone())
         .with_taskbar_icon(icon)
         .build(events)?;
+    // At once, so that no white strip shows while the engine starts.
+    let sky = look::sky(&saved.settings.theme, &saved.settings.own_sky, false);
+    win::title_bar(&window, sky);
     let proxy = events.create_proxy();
     let mut context = WebContext::new(Some(folder.join("web")));
     let switches = switches(&saved);
@@ -509,6 +526,7 @@ fn start(events: &EventLoop<Told>) -> Result<App, Box<dyn std::error::Error>> {
         next_look: Instant::now(),
         minimized: None,
         keeper: format!("ff{:x}", RandomState::new().hash_one(std::process::id())),
+        painted: std::cell::Cell::new(sky),
         restarts: Restarts::default(),
         _lock: lock,
     };

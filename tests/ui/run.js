@@ -5,7 +5,10 @@ const fs = require('fs');
 const path = require('path');
 const assert = require('assert');
 
-const HTML = fs.readFileSync(path.join(__dirname, '../../ui/index.html'), 'utf8');
+// The page as src/look.rs hands it over: with its letters put in.
+const font = (name) => fs.readFileSync(path.join(__dirname, '../../ui/fonts', name)).toString('base64');
+const HTML = fs.readFileSync(path.join(__dirname, '../../ui/index.html'), 'utf8')
+  .replace('__OUTFIT__', font('outfit-latin.woff2')).replace('__OUTFIT_EXT__', font('outfit-latin-ext.woff2'));
 const shots = process.argv[2];
 
 // What src/app.rs does with the page's messages, as far as the page can tell.
@@ -13,7 +16,7 @@ function fakeApp() {
   const S = {
     settings: { theme: 'night', search: 'duckduckgo', blocker: true, cookie_popups: true, block_permissions: true, strict_tracking: true,
       do_not_track: true, clean_links: true, sleep_after: 30, close_after: 300, round: true, motion: true, share_processes: false,
-      restore_tabs: false, clear_on_close: false, extensions: false, proxy_on: false, proxy: '', corners: 32, planet_size: 100,
+      restore_tabs: false, clear_on_close: false, dark_sites: true, extensions: false, proxy_on: false, proxy: '', corners: 32, planet_size: 100,
       vertical_tabs: false, dark_pages: false, update_check: true, language: 'en',
       accent: '', own_sky: '#0d1130', own_bar: '#20265a', stars: true, shooting_star: true, clock: false },
     names: {},
@@ -134,6 +137,19 @@ function fakeApp() {
   assert.equal(await count('#tabs .tab'), 1);
   await shot('home');
 
+  // The look: its own letters, and a moon that keeps clear of the planets.
+  assert.deepStrictEqual(await page.evaluate(async () => { await document.fonts.ready;
+    return [...document.fonts].filter((f) => f.family.replace(/['"]/g, '') === 'Outfit' && f.status === 'loaded').length > 0 && getComputedStyle(document.body).fontFamily.startsWith('Outfit'); }), true);
+  const moonClear = () => page.evaluate(() => { const m = document.getElementById('luna').getBoundingClientRect();
+    const hit = (r) => r.left < m.right && r.right > m.left && r.top < m.bottom && r.bottom > m.top;
+    return m.width > 40 && m.right <= innerWidth && m.top >= 0 && ![...document.querySelectorAll('#planets .ball svg, #cloud, #bottom .bar')].some((e) => hit(e.getBoundingClientRect())); });
+  for (const [width, height] of [[1280, 860], [760, 560], [1920, 1040]]) {
+    await page.setViewportSize({ width, height });
+    await wait(300);
+    assert.equal(await moonClear(), true, `the moon at ${width}x${height}`);
+  }
+  await page.setViewportSize({ width: 1280, height: 860 });
+
   // Each site's own icon: the first letter until it arrives, nothing but data pictures, no planet rebuilt for it.
   const yt = '[data-url="youtube.com"] .face';
   assert.equal(await page.textContent(yt), 'Y');
@@ -147,6 +163,7 @@ function fakeApp() {
   assert.equal(await count('[data-url="tiktok.com"] .favicon'), 0);
   assert.equal(await page.isVisible('[data-url="roblox.com"] .face text'), true, 'a broken picture leaves the letter');
   await shot('icons');
+  assert.notEqual(await page.evaluate(() => getComputedStyle(document.querySelector('image.favicon')).clipPath), 'none', 'a site picture sits round on its planet');
   await page.evaluate(() => { window.app.S.icons = {}; window.app.show(); });
   assert.equal(await page.isVisible(yt + ' text'), true);
   await page.evaluate(() => { window.app.S.icons = { 'youtube.com': window.icon, 'en.wikipedia.org': window.icon }; window.app.show(); });
@@ -177,6 +194,8 @@ function fakeApp() {
   // Menu and every panel.
   await menu();
   await shot('menu');
+  const orbs = () => page.evaluate(() => { const rows = [...document.querySelectorAll('#panel .row')]; return [rows.length > 8, rows.filter((r) => !r.querySelector('.orb svg')).map((r) => r.textContent)]; });
+  assert.deepStrictEqual(await orbs(), [true, []], 'every menu row has its little planet');
   await page.evaluate(() => { window.row = document.querySelector('#panel .row'); window.row.focus(); window.app.S.memory = 333; window.app.show(); });
   assert.equal(await page.evaluate(() => window.row.isConnected && document.activeElement === window.row), true, 'memory does not redraw the menu');
   assert.equal(await page.textContent('#panel .mem'), '333 MB');
@@ -191,7 +210,7 @@ function fakeApp() {
 
   // Every toggle turns over and back; focus stays on it.
   for (const [panel, names] of [['privacy', ['blocker', 'cookie_popups', 'do_not_track', 'block_permissions', 'strict_tracking', 'clean_links', 'clear_on_close']],
-    ['customise', ['stars', 'shooting_star', 'clock']], ['settings', ['motion', 'share_processes', 'restore_tabs', 'proxy_on']], ['extensions', ['extensions']]]) {
+    ['customise', ['stars', 'shooting_star', 'clock']], ['settings', ['motion', 'share_processes', 'restore_tabs', 'proxy_on', 'dark_sites']], ['extensions', ['extensions']]]) {
     await press(`#panel [data-do="panel:${panel}"]`);
     for (const name of names) {
       const was = await page.evaluate((n) => window.app.S.settings[n], name);
@@ -238,6 +257,7 @@ function fakeApp() {
     const skies = await page.evaluate(() => [...document.querySelectorAll('.stars > .scene, .stars > .aurora')]
       .filter((e) => getComputedStyle(e).visibility === 'visible').map((e) => e.classList.contains('aurora') ? 'aurora' : e.classList[1]));
     assert.deepStrictEqual(skies, t === 'night' ? [] : [t]);
+    assert.equal(await visible('#luna'), t === 'night', 'the moon belongs to the starry night: ' + t);
     await shot('theme-' + t);
   }
   await page.keyboard.press('Escape');
@@ -280,7 +300,11 @@ function fakeApp() {
   assert.equal(await page.textContent('#top .count'), '7');
   assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('.stars .petal')).animationPlayState), 'paused');
   await shot('page');
+  // Above the bar, small: the page has not covered the night.
+  await wait(900);
+  assert.equal(await page.evaluate(() => { const m = document.getElementById('luna').getBoundingClientRect(), t = document.getElementById('top').getBoundingClientRect(); return m.width > 16 && m.bottom <= t.top; }), true);
   await menu();
+  assert.deepStrictEqual(await orbs(), [true, []]);
   await inWindow('#panel');
   await shot('page-menu');
   await page.keyboard.press('Escape');

@@ -12,11 +12,13 @@ impl App {
     ) -> wry::Result<WebView> {
         let title = self.proxy.clone();
         let area = size(&self.window);
+        let theme = self.site_theme();
         let mut builder = WebViewBuilder::new_with_web_context(&mut self.context)
             .with_bounds(rect(0.0, TOP, area.width, area.height - TOP))
             .with_visible(false)
             .with_focused(false)
             .with_incognito(private)
+            .with_theme(theme)
             .with_additional_browser_args(self.switches.clone())
             .with_browser_extensions_enabled(self.extensions)
             .with_document_title_changed_handler(move |text| {
@@ -345,7 +347,7 @@ impl App {
             }
             Failed::Page if id == 0 => {
                 self.ready = false;
-                self.ui.load_html(UI)?;
+                self.ui.load_html(&look::page())?;
             }
             Failed::Page => {
                 let Some(i) = self.index(id) else {

@@ -8,6 +8,8 @@ use std::rc::Rc;
 
 use adblock::Engine;
 use tao::event_loop::EventLoopProxy;
+use tao::platform::windows::WindowExtWindows;
+use tao::window::Window;
 use webview2_com::Microsoft::Web::WebView2::Win32::*;
 use webview2_com::{
     AcceleratorKeyPressedEventHandler, ClearBrowsingDataCompletedHandler,
@@ -18,7 +20,12 @@ use webview2_com::{
     SourceChangedEventHandler, TrySuspendCompletedHandler, WebResourceRequestedEventHandler,
     WindowCloseRequestedEventHandler, take_pwstr,
 };
-use windows::Win32::Foundation::CloseHandle;
+use windows::Win32::Foundation::{CloseHandle, HWND};
+use windows::Win32::Graphics::Dwm::{
+    DWMWA_BORDER_COLOR, DWMWA_CAPTION_COLOR, DWMWA_TEXT_COLOR, DWMWA_USE_IMMERSIVE_DARK_MODE,
+    DWMWINDOWATTRIBUTE, DwmSetWindowAttribute,
+};
+use windows::Win32::Graphics::Gdi::{CreateRoundRectRgn, DeleteObject, SetWindowRgn};
 use windows::Win32::System::Com::IStream;
 use windows::Win32::System::ProcessStatus::{
     GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS, PROCESS_MEMORY_COUNTERS_EX,
@@ -39,6 +46,7 @@ use crate::blocker;
 use crate::downloads;
 use crate::extras;
 use crate::icons;
+use crate::look;
 use crate::model;
 use crate::recover::Failed;
 
@@ -522,6 +530,38 @@ pub fn memory_load() -> u32 {
     match unsafe { GlobalMemoryStatusEx(&mut status) } {
         Ok(()) => status.dwMemoryLoad,
         Err(_) => 0,
+    }
+}
+
+/// Paints the window's title bar in the sky's colour, so that no strip of another colour
+/// lies over the night. Windows 10 knows only dark and light, and keeps its own dark.
+pub fn title_bar(window: &Window, sky: [u8; 3]) {
+    let window = HWND(window.hwnd() as *mut std::ffi::c_void);
+    let set = |attribute: DWMWINDOWATTRIBUTE, value: u32| {
+        // An older Windows does not know all of these.
+        let _ = unsafe { DwmSetWindowAttribute(window, attribute, (&raw const value).cast(), 4) };
+    };
+    set(DWMWA_USE_IMMERSIVE_DARK_MODE, 1);
+    set(DWMWA_CAPTION_COLOR, look::colorref(sky));
+    set(DWMWA_BORDER_COLOR, look::colorref(sky));
+    set(DWMWA_TEXT_COLOR, look::colorref([0xee, 0xf1, 0xff]));
+}
+
+/// Rounds a page's corners by cutting them off its window. The lengths are in real pixels;
+/// a radius of 0 gives the corners back.
+pub fn round(view: &WebView, width: i32, height: i32, radius: i32) {
+    let mut window = HWND::default();
+    if unsafe { view.controller().ParentWindow(&mut window) }.is_err() {
+        return;
+    }
+    let shape = (radius > 0).then(|| unsafe {
+        CreateRoundRectRgn(0, 0, width + 1, height + 1, 2 * radius, 2 * radius)
+    });
+    // The window owns the shape from here on, unless it would not take it.
+    if unsafe { SetWindowRgn(window, shape, true) } == 0
+        && let Some(shape) = shape
+    {
+        let _ = unsafe { DeleteObject(shape.into()) };
     }
 }
 

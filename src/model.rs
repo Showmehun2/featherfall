@@ -26,6 +26,8 @@ pub struct Settings {
     pub vertical_tabs: bool,
     /// The engine darkens bright websites; takes a restart.
     pub dark_pages: bool,
+    /// Websites are asked for their dark look, which many have.
+    pub dark_sites: bool,
     /// Ask GitHub at start whether a newer version is out.
     pub update_check: bool,
     /// Language of the browser's own screens: "en" or "hu".
@@ -71,6 +73,7 @@ impl Default for Settings {
             clean_links: true,
             vertical_tabs: false,
             dark_pages: false,
+            dark_sites: true,
             update_check: true,
             language: "en".into(),
             sleep_after: 30,
@@ -145,6 +148,7 @@ impl Settings {
             "clean_links" => &mut self.clean_links,
             "vertical_tabs" => &mut self.vertical_tabs,
             "dark_pages" => &mut self.dark_pages,
+            "dark_sites" => &mut self.dark_sites,
             "update_check" => &mut self.update_check,
             "language" => {
                 if matches!(value, "en" | "hu") {
@@ -472,6 +476,17 @@ impl Saved {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn websites_are_asked_for_their_dark_look_unless_told_not_to() {
+        assert!(Settings::default().dark_sites);
+        // A settings file from before there was such a choice.
+        let old: Settings = serde_json::from_str("{}").unwrap();
+        assert!(old.dark_sites);
+        let mut settings = Settings::default();
+        settings.set("dark_sites", "false");
+        assert!(!settings.dark_sites);
+    }
 
     #[test]
     fn addresses_and_searches() {

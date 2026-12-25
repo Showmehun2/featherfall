@@ -12,6 +12,7 @@ mod files;
 mod icons;
 mod import;
 mod library;
+mod look;
 mod model;
 mod privacy;
 mod recover;

@@ -12,6 +12,7 @@ test-hooks = []
 
 [dependencies]
 qrcode = { version = "0.14", default-features = false }
+base64 = "0.23"
 adblock = { version = "0.14", default-features = false, features = ["embedded-domain-resolver", "full-regex-handling"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
@@ -25,6 +26,8 @@ wry = "0.58"
 webview2-com = "0.39"
 windows = { version = "0.62", features = [
     "Win32_Foundation",
+    "Win32_Graphics_Dwm",
+    "Win32_Graphics_Gdi",
     "Win32_System_Com",
     "Win32_System_ProcessStatus",
     "Win32_System_SystemInformation",

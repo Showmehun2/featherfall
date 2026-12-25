@@ -54,6 +54,8 @@ If yours does not,
 - Tracking additions such as `utm_…` and `fbclid` are cut off links.
 - A downloads list with progress, pause, cancel and "show in folder". It is never written to disk,
   nothing opens by itself, and Edge's own warnings about dangerous files stay.
+- A night that reaches the whole window: a moon, a title bar in the sky's colour, and web pages
+  floating in the sky with round corners. Websites that have a dark look are asked for it.
 - Six themes, your own colours, or your own picture as the background.
 - Customise: highlight colour, corner roundness, planet size, stars, shooting star, a clock.
 - Bookmarks and history, searchable and kept only on your PC, offered as you type an address.
