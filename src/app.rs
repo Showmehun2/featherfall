@@ -324,7 +324,8 @@ impl App {
             self.tabs
                 .iter()
                 .filter(move |t| t.pinned == pinned && !t.private)
-                .map(|t| t.url.as_str())
+                // Settings that took a page's place do not make it forgotten.
+                .map(|t| if t.settings { &t.last } else { &t.url }.as_str())
         };
         let pinned = open(true)
             .filter(|url| !forget && is_web(url))
