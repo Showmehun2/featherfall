@@ -6,6 +6,15 @@ use qrcode::{Color, QrCode};
 /// The colours a tab group can have.
 pub const GROUPS: [&str; 6] = ["blue", "green", "yellow", "red", "pink", "purple"];
 
+/// A colour for a new group: the first that no tab has, else the first of all.
+pub fn free_group<'a>(used: impl IntoIterator<Item = &'a str>) -> &'static str {
+    let used: Vec<&str> = used.into_iter().collect();
+    GROUPS
+        .iter()
+        .find(|colour| !used.contains(*colour))
+        .unwrap_or(&GROUPS[0])
+}
+
 /// An address as a QR code: the width in squares and an SVG path of the dark ones. Made
 /// here; the address goes nowhere. `None` if it is too long for a code.
 pub fn qr(url: &str) -> Option<(usize, String)> {
@@ -44,6 +53,13 @@ pub fn speed_script(by: f64) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_new_group_gets_a_colour_of_its_own() {
+        assert_eq!(free_group(["", ""]), "blue");
+        assert_eq!(free_group(["blue", "", "yellow"]), "green");
+        assert_eq!(free_group(GROUPS), "blue");
+    }
 
     #[test]
     fn an_address_becomes_a_code() {

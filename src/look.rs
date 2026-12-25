@@ -1,5 +1,5 @@
 //! The night outside the browser's own page: the window's title bar takes the sky's colour,
-//! and web pages float in the sky, with room around them and round corners.
+//! and web pages float in the sky, with room around them.
 
 /// The browser's own page, its letters put in: the policy of the page lets it fetch nothing.
 pub fn page() -> String {
@@ -21,8 +21,6 @@ pub const EDGE: f64 = 24.0;
 /// Under a page, and between two pages side by side.
 const FOOT: f64 = 16.0;
 const BETWEEN: f64 = 10.0;
-/// The roundest a page's corners get, however round the person likes theirs.
-const ROUND: u32 = 18;
 const NIGHT: [u8; 3] = [0x0d, 0x11, 0x30];
 
 /// The sky behind the browser: the theme's, a private tab's, or the person's own, which is
@@ -63,8 +61,27 @@ pub fn colorref([r, g, b]: [u8; 3]) -> u32 {
     u32::from(r) | u32::from(g) << 8 | u32::from(b) << 16
 }
 
-pub fn page_corners(corners: u32) -> u32 {
-    corners.min(ROUND)
+/// The rectangle of a popup of the browser's page, as it says it: "x y width height radius".
+pub fn popup(text: &str) -> Option<[f64; 5]> {
+    let numbers: Vec<f64> = text
+        .split_whitespace()
+        .map(str::parse)
+        .collect::<Result<_, _>>()
+        .ok()?;
+    let popup: [f64; 5] = numbers.try_into().ok()?;
+    let sized = popup[2] > 0.0 && popup[3] > 0.0 && popup[4] >= 0.0;
+    (popup.iter().all(|n| n.is_finite()) && sized).then_some(popup)
+}
+
+/// What a popup takes out of a web page below it, so that it is seen and can be clicked: left,
+/// top, right, bottom and radius in the page's own pixels. `view` is the page as left, top,
+/// width and height. `None` if the two do not meet.
+pub fn hole(view: (f64, f64, f64, f64), popup: [f64; 5]) -> Option<[f64; 5]> {
+    let (left, top, width, height) = view;
+    let [x, y, w, h, radius] = popup;
+    let (x, y) = (x - left, y - top);
+    let meets = x < width && x + w > 0.0 && y < height && y + h > 0.0;
+    meets.then_some([x, y, x + w, y + h, radius])
 }
 
 /// Where a web page goes: left, top, width and height in the window's own pixels. `side` is
@@ -156,8 +173,35 @@ mod tests {
     }
 
     #[test]
-    fn page_corners_follow_the_persons_own_up_to_a_point() {
-        assert_eq!([0, 8, 32].map(page_corners), [0, 8, 18]);
+    fn a_popup_is_cut_out_of_the_page_it_lies_over() {
+        assert_eq!(
+            popup("10 20.5 200 100 14"),
+            Some([10.0, 20.5, 200.0, 100.0, 14.0])
+        );
+        for text in [
+            "",
+            "1 2 3 4",
+            "1 2 3 4 5 6",
+            "a b c d e",
+            "1 2 0 4 5",
+            "1 2 3 -4 5",
+            "NaN 2 3 4 5",
+        ] {
+            assert_eq!(popup(text), None, "{text}");
+        }
+        let view = (100.0, 130.0, 800.0, 600.0);
+        // Partly above the page: the rest is in the page's own pixels.
+        assert_eq!(
+            hole(view, [300.0, 100.0, 200.0, 90.0, 12.0]),
+            Some([200.0, -30.0, 400.0, 60.0, 12.0])
+        );
+        // Not over it at all.
+        for popup in [
+            [0.0, 0.0, 90.0, 900.0, 0.0],
+            [100.0, 0.0, 300.0, 130.0, 0.0],
+        ] {
+            assert_eq!(hole(view, popup), None);
+        }
     }
 
     #[test]

@@ -4,6 +4,8 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
+use crate::translate;
+
 /// Places for shortcuts on the home sky. The last one is the Add button's until it is needed.
 pub const SHORTCUTS: usize = 9;
 /// Most tabs at once.
@@ -14,6 +16,10 @@ pub const TABS: usize = 12;
 pub struct Settings {
     pub theme: String,
     pub search: String,
+    /// Ask the search engine what it thinks is being typed.
+    pub suggestions: bool,
+    /// The language pages are translated into; empty for the browser's own.
+    pub translate_to: String,
     /// The ad blocker. `trackers` is the tracker blocker.
     pub blocker: bool,
     /// `None` in a file of before there were two switches, until [`Settings::upgrade`].
@@ -68,6 +74,8 @@ impl Default for Settings {
         Self {
             theme: "night".into(),
             search: "duckduckgo".into(),
+            suggestions: true,
+            translate_to: String::new(),
             blocker: true,
             trackers: None,
             cookie_popups: true,
@@ -141,6 +149,15 @@ impl Settings {
         open.filter(|url| is_web(url)).map(String::from).collect()
     }
 
+    /// The language a page is to be translated into.
+    pub fn translation(&self) -> &str {
+        if self.translate_to.is_empty() {
+            &self.language
+        } else {
+            &self.translate_to
+        }
+    }
+
     /// Fills what an older settings file does not say.
     pub fn upgrade(&mut self) {
         self.trackers.get_or_insert(self.blocker);
@@ -160,6 +177,13 @@ impl Settings {
             "dark_pages" => &mut self.dark_pages,
             "dark_sites" => &mut self.dark_sites,
             "update_check" => &mut self.update_check,
+            "suggestions" => &mut self.suggestions,
+            "translate_to" => {
+                if value.is_empty() || translate::LANGUAGES.iter().any(|l| l.0 == value) {
+                    self.translate_to = value.into();
+                }
+                return;
+            }
             "language" => {
                 if matches!(value, "en" | "hu") {
                     self.language = value.into();
@@ -569,6 +593,23 @@ mod tests {
         assert_eq!(saved.shortcuts.len(), SHORTCUTS);
         saved.remove_shortcut("reddit.com");
         assert_eq!(saved.shortcuts.len(), SHORTCUTS - 1);
+    }
+
+    #[test]
+    fn suggestions_and_the_translation_language_can_be_chosen() {
+        let mut settings = Settings::default();
+        assert!(settings.suggestions);
+        assert_eq!(settings.translation(), "en");
+        settings.set("language", "hu");
+        assert_eq!(settings.translation(), "hu");
+        settings.set("translate_to", "de");
+        assert_eq!(settings.translation(), "de");
+        settings.set("translate_to", "klingon");
+        assert_eq!(settings.translation(), "de");
+        settings.set("translate_to", "");
+        assert_eq!(settings.translation(), "hu");
+        settings.set("suggestions", "false");
+        assert!(!settings.suggestions);
     }
 
     #[test]

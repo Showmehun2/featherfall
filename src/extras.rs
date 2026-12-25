@@ -36,6 +36,7 @@ pub fn key(code: u32, ctrl: bool, shift: bool, alt: bool) -> Option<&'static str
         // The keys with > and < on them.
         (0xBE, true) => "faster",
         (0xBC, true) => "slower",
+        (0xBC, false) => "settings",
         // '+' and '-' on the main row and on the number pad.
         (0xBB | 0x6B, _) => "zoom_in",
         (0xBD | 0x6D, _) => "zoom_out",
@@ -48,6 +49,7 @@ pub fn key(code: u32, ctrl: bool, shift: bool, alt: bool) -> Option<&'static str
             (b'T', true) => "reopen",
             (b'W', false) => "close",
             (b'L', false) => "address",
+            (b'L', true) => "pwkey",
             (b'P', true) => "private",
             (b'R', false) => "reload",
             (b'M', false) => "mute",
@@ -246,6 +248,13 @@ impl Sites {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn settings_and_passwords_have_keys_of_their_own() {
+        assert_eq!(key(0xBC, true, false, false), Some("settings"));
+        assert_eq!(key(b'L'.into(), true, true, false), Some("pwkey"));
+        assert_eq!(key(0xBC, true, true, false), Some("slower"));
+    }
 
     #[test]
     fn keys_leave_altgr_and_the_pages_own_keys_alone() {

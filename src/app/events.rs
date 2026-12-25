@@ -23,7 +23,7 @@ impl App {
                 // Keys go to whatever has the focus: after a change of tab, the new one.
                 if matches!(
                     command,
-                    "new" | "private" | "close" | "reopen" | "next" | "prev"
+                    "new" | "private" | "close" | "reopen" | "next" | "prev" | "settings"
                 ) || command.starts_with("tab")
                 {
                     self.focus_current()?;
@@ -144,6 +144,18 @@ impl App {
             Told::Failed(id, what) => self.failed(id, what)?,
             Told::Focused(ui) => {
                 self.ui_focused = ui;
+                if !ui {
+                    // A click on a web page closes what lies over it.
+                    if self.hole.take().is_some() {
+                        self.layout()?;
+                    }
+                    self.ui.evaluate_script("ff.away()")?;
+                }
+                return Ok(false);
+            }
+            Told::Searches(typed, list) => {
+                let script = format!("ff.searches({},{})", json!(typed), json!(list));
+                self.ui.evaluate_script(&script)?;
                 return Ok(false);
             }
         }

@@ -91,20 +91,24 @@ impl App {
                     0.0
                 };
                 // The whole screen for a video; else the page floats in the sky.
-                let ((x, y, width, height), corners) = if self.full {
-                    ((0.0, 0.0, area.width, area.height), 0)
+                let (x, y, width, height) = if self.full {
+                    (0.0, 0.0, area.width, area.height)
                 } else {
                     let panel = if self.panel.is_empty() { 0.0 } else { PANEL };
-                    let top = self.drop + if side > 0.0 { SIDE_TOP } else { TOP };
+                    let top = if side > 0.0 { SIDE_TOP } else { TOP };
                     let window = (area.width, area.height);
                     let second = beside.map(|_| there);
-                    let corners = look::page_corners(self.saved.settings.corners);
-                    (look::page_box(window, side, top, panel, second), corners)
+                    look::page_box(window, side, top, panel, second)
                 };
                 view.set_bounds(rect(x, y, width, height))?;
+                // A popup of the browser's page shows through where it lies over this one.
                 let scale = self.window.scale_factor();
                 let real = |length: f64| (length * scale).round() as i32;
-                win::round(view, real(width), real(height), real(f64::from(corners)));
+                let hole = self
+                    .hole
+                    .filter(|_| !self.full)
+                    .and_then(|popup| look::hole((x, y, width, height), popup));
+                win::cut(view, (real(width), real(height)), hole.map(|h| h.map(real)));
             }
             view.set_visible(shown)?;
             // A page nobody looks at may give memory back.
@@ -126,7 +130,12 @@ impl App {
         }
         let tab = &self.tabs[self.current()];
         let settings = &self.saved.settings;
-        let sky = look::sky(&settings.theme, &settings.own_sky, tab.private);
+        // In the dark the settings are black, and their title bar with them.
+        let sky = if tab.settings && settings.dark_sites {
+            [0; 3]
+        } else {
+            look::sky(&settings.theme, &settings.own_sky, tab.private)
+        };
         if self.painted.replace(sky) != sky {
             win::title_bar(&self.window, sky);
         }
@@ -146,6 +155,9 @@ impl App {
                     "pinned": t.pinned,
                     "group": t.group,
                     "split": self.split == Some(t.id),
+                    "page": !t.url.is_empty(),
+                    "settings": t.settings,
+                    "translated": translate::original(&t.url).is_some(),
                 })
             })
             .collect();
@@ -183,6 +195,10 @@ impl App {
             "icons": icons,
             "siteOff": self.sites.is_off(icon_key(&tab.url), tab.private),
             "page": !tab.url.is_empty() && tab.reveal.is_none(),
+            "settingsPage": tab.settings,
+            "section": self.section,
+            "languages": tab.settings.then_some(translate::LANGUAGES),
+            "translated": translate::original(&tab.url).is_some(),
             "tabs": tabs,
             "url": tab.url,
             "bookmarked": self.library.is_bookmarked(&tab.url),
@@ -232,22 +248,20 @@ impl App {
 
     pub(super) fn send_suggestions(&mut self, typed: &str) -> wry::Result<()> {
         let found = self.library.suggest(typed, 6);
-        let count = found.len();
         let (list, icons) = self.entries(&found);
+        // What the search engine thinks follows when it has answered.
+        let settings = &self.saved.settings;
+        if settings.suggestions
+            && !self.tabs[self.current()].private
+            && suggest::wanted(typed, &settings.search)
+        {
+            let _ = self
+                .searcher
+                .send((settings.search.clone(), typed.to_string()));
+        }
         let typed = json!(typed);
         self.ui
-            .evaluate_script(&format!("ff.suggest({typed},{list},{icons})"))?;
-        // The list hangs below the address bar, where the page view would cover it.
-        let drop = if count == 0 {
-            0.0
-        } else {
-            count as f64 * 40.0 + 8.0
-        };
-        if drop != self.drop {
-            self.drop = drop;
-            self.layout()?;
-        }
-        Ok(())
+            .evaluate_script(&format!("ff.suggest({typed},{list},{icons})"))
     }
 
     pub(super) fn send_background(&self) -> wry::Result<()> {

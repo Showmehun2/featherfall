@@ -21,10 +21,26 @@ impl App {
         }
     }
 
+    /// Where the tab of this number stands.
+    fn named(&self, id: &str) -> Option<usize> {
+        id.parse().ok().and_then(|id| self.index(id))
+    }
+
     pub(super) fn command(&mut self, command: &str, arg: &str) -> wry::Result<bool> {
         // Nothing is left to do once the last tab has gone.
         if self.tabs.is_empty() {
             return Ok(false);
+        }
+        // The tab menu names the tab it means; what acts on a page needs that one in front.
+        let acts_on_page = matches!(
+            command,
+            "reader" | "faster" | "slower" | "normalspeed" | "pip" | "screenshot" | "translate"
+        );
+        if acts_on_page
+            && let Ok(id) = arg.parse()
+            && id != self.current
+        {
+            self.pick(id)?;
         }
         let i = self.current();
         match command {
@@ -55,6 +71,12 @@ impl App {
             "back" => {
                 let tab = &mut self.tabs[i];
                 match &tab.view {
+                    // Settings that took a page's place give it back.
+                    view if std::mem::take(&mut tab.settings) => {
+                        if view.is_some() {
+                            tab.url.clone_from(&tab.last);
+                        }
+                    }
                     Some(view) if !tab.url.is_empty() && win::can_go_back(view) => {
                         win::go_back(view);
                     }
@@ -65,7 +87,9 @@ impl App {
             }
             "forward" => {
                 let tab = &mut self.tabs[i];
-                if let Some(view) = &tab.view {
+                if !tab.settings
+                    && let Some(view) = &tab.view
+                {
                     if tab.url.is_empty() {
                         tab.url.clone_from(&tab.last);
                     } else {
@@ -126,8 +150,66 @@ impl App {
             }
             "screenshot" => self.screenshot()?,
             "split" => self.split_with(arg.parse().ok())?,
-            "group" => self.group(arg),
-            "groupname" => self.name_group(arg),
+            "group" => {
+                let (at, colour) = match arg.split_once(' ') {
+                    Some((id, colour)) => (self.named(id), colour),
+                    None => (Some(i), arg),
+                };
+                if let Some(at) = at {
+                    self.group(at, colour);
+                }
+            }
+            "groupname" => self.name_group(i, arg),
+            "namegroup" => {
+                if let Some((id, name)) = arg.split_once(' ')
+                    && let Some(at) = self.named(id)
+                {
+                    self.name_group(at, name);
+                }
+            }
+            "groupadd" => {
+                if let Some((id, other)) = arg.split_once(' ')
+                    && let Ok(id) = id.parse()
+                    && let Ok(other) = other.parse()
+                {
+                    self.group_add(id, other);
+                }
+            }
+            "groupnew" => {
+                if let Ok(id) = arg.parse() {
+                    self.group_new(id)?;
+                }
+            }
+            "qrfor" => {
+                if let Some(at) = self.named(arg)
+                    && !self.tabs[at].url.is_empty()
+                    && let Some((size, path)) = addons::qr(&self.tabs[at].url)
+                {
+                    let qr = json!({ "size": size, "path": path, "url": self.tabs[at].url });
+                    self.ui.evaluate_script(&format!("ff.qr({qr})"))?;
+                }
+            }
+            "settings" => self.open_settings(arg)?,
+            "section" => self.section = arg.chars().take(20).collect(),
+            "translate" => {
+                self.close_menu()?;
+                let url = &self.tabs[self.current()].url;
+                let to = self.saved.settings.translation();
+                // A translated page goes back to what it was.
+                let next = translate::original(url).or_else(|| translate::translated(url, to));
+                if let Some(next) = next {
+                    self.visit(&next, false)?;
+                    self.save();
+                }
+            }
+            "search" => {
+                self.visit(&search_url(arg, &self.saved.settings.search), true)?;
+                self.save();
+            }
+            "hole" => {
+                self.hole = look::popup(arg);
+                self.layout()?;
+            }
             "reader" => {
                 self.close_menu()?;
                 self.run_in_page(addons::READER)?;
@@ -176,6 +258,7 @@ impl App {
                 }
             }
             "home" => {
+                self.tabs[i].settings = false;
                 self.tabs[i].url.clear();
                 self.tabs[i].reveal = None;
                 self.layout()?;

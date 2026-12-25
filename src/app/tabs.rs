@@ -72,6 +72,7 @@ impl App {
             blocked: 0,
             reveal: None,
             muted: false,
+            settings: false,
             sound: false,
             pinned: false,
             group: "",
@@ -116,13 +117,14 @@ impl App {
         if self.saved.settings.clean_links {
             url = clean_link(&url).unwrap_or(url);
         }
-        self.drop = 0.0;
+        self.hole = None;
         let i = self.current();
         if self.tabs[i].view.is_none() {
             let (id, private) = (self.tabs[i].id, self.tabs[i].private);
             self.tabs[i].view = Some(self.page_view(id, private, None)?);
         }
-        let star = star
+        let star = !std::mem::take(&mut self.tabs[i].settings)
+            && star
             && self.tabs[i].url.is_empty()
             && self.saved.settings.motion
             && self.saved.settings.shooting_star;
@@ -172,7 +174,7 @@ impl App {
             self.split = Some(self.current);
         }
         self.current = id;
-        self.drop = 0.0;
+        self.hole = None;
         self.tabs[at].seen = Instant::now();
         self.tabs[at].asleep = false;
         self.tabs[at].keep = None;
@@ -190,6 +192,37 @@ impl App {
             win::wake(view);
         }
         self.layout()
+    }
+
+    /// Goes to the settings, at `section` if one is named. They have one tab: an empty one is
+    /// used for it, else a new one.
+    pub(super) fn open_settings(&mut self, section: &str) -> wry::Result<()> {
+        if !section.is_empty() {
+            self.section = section.chars().take(20).collect();
+        }
+        self.panel.clear();
+        let id = match self.tabs.iter().find(|t| t.settings) {
+            Some(tab) => tab.id,
+            None => {
+                let i = self.current();
+                let tab = &self.tabs[i];
+                let id = if (tab.url.is_empty() && !tab.private) || self.tabs.len() >= TABS {
+                    // With no room for another, the page in front makes way.
+                    tab.id
+                } else {
+                    self.blank_tab(false)
+                };
+                if let Some(at) = self.index(id) {
+                    let tab = &mut self.tabs[at];
+                    // "Back" gives a page that made way again.
+                    tab.last = std::mem::take(&mut tab.url);
+                    tab.reveal = None;
+                    tab.settings = true;
+                }
+                id
+            }
+        };
+        self.pick(id)
     }
 
     /// A window a page asked for becomes a tab, under the same rules as any other.

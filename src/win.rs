@@ -25,7 +25,9 @@ use windows::Win32::Graphics::Dwm::{
     DWMWA_BORDER_COLOR, DWMWA_CAPTION_COLOR, DWMWA_TEXT_COLOR, DWMWA_USE_IMMERSIVE_DARK_MODE,
     DWMWINDOWATTRIBUTE, DwmSetWindowAttribute,
 };
-use windows::Win32::Graphics::Gdi::{CreateRoundRectRgn, DeleteObject, SetWindowRgn};
+use windows::Win32::Graphics::Gdi::{
+    CombineRgn, CreateRectRgn, CreateRoundRectRgn, DeleteObject, RGN_DIFF, SetWindowRgn,
+};
 use windows::Win32::System::Com::IStream;
 use windows::Win32::System::ProcessStatus::{
     GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS, PROCESS_MEMORY_COUNTERS_EX,
@@ -548,15 +550,20 @@ pub fn title_bar(window: &Window, sky: [u8; 3]) {
     set(DWMWA_TEXT_COLOR, look::colorref([0xee, 0xf1, 0xff]));
 }
 
-/// Rounds a page's corners by cutting them off its window. The lengths are in real pixels;
-/// a radius of 0 gives the corners back.
-pub fn round(view: &WebView, width: i32, height: i32, radius: i32) {
+/// Cuts a hole into a page view's window, so that what the browser's page draws under it is
+/// seen and can be clicked. The hole is left, top, right, bottom and radius in real pixels;
+/// `None` makes the page whole again.
+pub fn cut(view: &WebView, size: (i32, i32), hole: Option<[i32; 5]>) {
     let mut window = HWND::default();
     if unsafe { view.controller().ParentWindow(&mut window) }.is_err() {
         return;
     }
-    let shape = (radius > 0).then(|| unsafe {
-        CreateRoundRectRgn(0, 0, width + 1, height + 1, 2 * radius, 2 * radius)
+    let shape = hole.map(|[left, top, right, bottom, radius]| unsafe {
+        let whole = CreateRectRgn(0, 0, size.0, size.1);
+        let popup = CreateRoundRectRgn(left, top, right + 1, bottom + 1, 2 * radius, 2 * radius);
+        CombineRgn(Some(whole), Some(whole), Some(popup), RGN_DIFF);
+        let _ = DeleteObject(popup.into());
+        whole
     });
     // The window owns the shape from here on, unless it would not take it.
     if unsafe { SetWindowRgn(window, shape, true) } == 0

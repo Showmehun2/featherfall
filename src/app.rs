@@ -29,11 +29,13 @@ use crate::import;
 use crate::library::Library;
 use crate::look;
 use crate::model::{
-    NewWindow, Saved, TABS, clean_link, is_web, new_window, proxy_argument, to_url,
+    NewWindow, Saved, TABS, clean_link, is_web, new_window, proxy_argument, search_url, to_url,
 };
 use crate::privacy;
 use crate::recover::{self, Failed, Restart, Restarts};
 use crate::rest;
+use crate::suggest;
+use crate::translate;
 use crate::update;
 use crate::win::{self, Rules};
 use crate::win_extras;
@@ -76,6 +78,8 @@ pub enum Told {
     Key(&'static str),
     FullScreen(usize, bool),
     Lists(Box<Engine>),
+    /// What the search engine thinks was being typed.
+    Searches(String, Vec<String>),
     /// A download waits in the rules.
     Download,
     /// A page's icon, or one fetched for a shortcut.
@@ -113,6 +117,8 @@ struct Tab {
     /// Set while the star flies.
     reveal: Option<Instant>,
     muted: bool,
+    /// Shows the settings, not a page.
+    settings: bool,
     sound: bool,
     pinned: bool,
     /// The colour of its group; empty for none.
@@ -164,8 +170,12 @@ struct App {
     library: Library,
     /// What is searched for in the open list of bookmarks or history.
     query: String,
-    /// Room the address suggestions take from the top of a page.
-    drop: f64,
+    /// A popup of the browser's page, cut out of the web pages lying over it.
+    hole: Option<[f64; 5]>,
+    /// The part of the settings being looked at.
+    section: String,
+    /// Asks the search engine for suggestions: the engine and what is typed.
+    searcher: std::sync::mpsc::Sender<(String, String)>,
     /// The tab shown beside the current one.
     split: Option<usize>,
     /// Names of the tab groups, by colour.
@@ -494,6 +504,10 @@ fn start(events: &EventLoop<Told>) -> Result<App, Box<dyn std::error::Error>> {
     let _ = std::fs::remove_dir_all(folder.join("update"));
 
     let started_proxy = proxy_of(&saved);
+    let answers = proxy.clone();
+    let searcher = suggest::start(started_proxy.clone(), move |typed, list| {
+        let _ = answers.send_event(Told::Searches(typed, list));
+    });
     let engines = proxy.clone();
     let on = switched_on(&saved.settings);
     let lists = blocker::start(
@@ -535,7 +549,9 @@ fn start(events: &EventLoop<Told>) -> Result<App, Box<dyn std::error::Error>> {
         wide: false,
         library: Library::default(),
         query: String::new(),
-        drop: 0.0,
+        hole: None,
+        section: "look".into(),
+        searcher,
         split: None,
         group_names: Default::default(),
         release: None,
@@ -584,7 +600,10 @@ fn start(events: &EventLoop<Told>) -> Result<App, Box<dyn std::error::Error>> {
     // For the pictures the build takes of the program.
     if let Some(panel) = std::env::args().find_map(|a| a.strip_prefix("--panel=").map(String::from))
     {
-        app.command("panel", &panel)?;
+        match panel.as_str() {
+            "settings" => app.command("settings", "")?,
+            _ => app.command("panel", &panel)?,
+        };
     }
     Ok(app)
 }
