@@ -90,6 +90,25 @@ Only the first row got better, which is what was changed. The held numbers did n
 on the heavy pages they read 30 to 40 MB higher. The heavy pages also differ a lot from run to
 run (397 to 521 MB for 0.4.0 in the first row).
 
+### What the night look costs (0.4.0)
+
+Same machine, five tabs with four hidden, medians of three runs, each run starting with another
+of the three programs. Private working set (held in brackets).
+
+| five heavy pages | before the look | with it | with it, dark websites off |
+|---|---|---|---|
+| just opened | 444 MB (946) | 495 MB (983) | 511 MB (919) |
+| asleep | 237 MB (769) | 220 MB (816) | 228 MB (758) |
+| window minimized | 121 MB (761) | 118 MB (810) | 119 MB (752) |
+| just brought back | 152 MB (767) | 149 MB (819) | 151 MB (760) |
+
+- The five Wikipedia tabs showed no difference beyond the usual spread between runs.
+- The look itself costs nothing measurable.
+- Asking websites for their dark look added 50 to 60 MB of held memory on the heavy pages.
+- With the YouTube front page in front, the Windows build read 322 and 329 MB with the look
+  and 279 and 282 MB before it: dark YouTube seems to take about 40 MB more. These are single
+  readings, not a controlled comparison.
+
 ## Research for a CEF browser
 
 > Research from when a CEF engine was being considered. Featherfall uses WebView2.

@@ -118,7 +118,7 @@ proxy.
 | Sleep unused tabs | After 30 seconds, 1 minute, 5 minutes, or never |
 | Close sleeping tabs | After 1, 5 or 20 minutes, 1 hour, or never |
 | Animations | Off stops the moving things |
-| Dark mode on websites | On to start with: websites that have a dark look show it, the others stay as they are. Darken bright websites (below) forces the rest |
+| Dark mode on websites | On to start with: websites that have a dark look show it, the others stay as they are. A dark page can take more memory (YouTube about 40 MB). Darken bright websites (below) forces the rest |
 | Tabs share processes | Off to start with. On, tabs of one site share a few processes: less memory while many tabs are awake, more once they sleep |
 | Reopen tabs next time | Opens your tabs again at the next start (not private ones) |
 | Proxy | Sends traffic through the proxy you type below, as `host:port` or `socks5://host:port`. It cannot be turned on without an address |
