@@ -137,6 +137,17 @@ function fakeApp() {
   assert.equal(await count('#tabs .tab'), 1);
   await shot('home');
 
+  // The menu button: three short lines, grey and a little see-through, in both bars and any theme.
+  const menuIcons = () => page.evaluate(() => [...document.querySelectorAll('button[data-do="panel:menu"]')].map((b) => {
+    const svg = b.querySelector('svg'), style = svg && getComputedStyle(svg);
+    return svg && [b.textContent.trim(), svg.getAttribute('width'), svg.querySelector('path').getAttribute('d').split('M').length - 1, style.color, style.opacity];
+  }));
+  const threeGreyLines = Array(2).fill(['', '20', 3, 'rgb(160, 160, 160)', '0.9']);
+  assert.deepStrictEqual(await menuIcons(), threeGreyLines);
+  await page.evaluate(() => window.app.command('set:theme', 'blossom'));
+  assert.deepStrictEqual(await menuIcons(), threeGreyLines);
+  await page.evaluate(() => window.app.command('set:theme', 'night'));
+
   // The look: its own letters, and a moon that keeps clear of the planets.
   assert.deepStrictEqual(await page.evaluate(async () => { await document.fonts.ready;
     return [...document.fonts].filter((f) => f.family.replace(/['"]/g, '') === 'Outfit' && f.status === 'loaded').length > 0 && getComputedStyle(document.body).fontFamily.startsWith('Outfit'); }), true);

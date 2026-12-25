@@ -23,7 +23,7 @@ choose Featherfall yourself.
 - **Move a shortcut:** drag its planet onto another one's place. **Right-click** a planet to
   rename or reorder.
 - **Bottom bar:** back, reload, forward, the shield (how many things were blocked on the page),
-  the memory in use, and ••• (the menu).
+  the memory in use, and the menu button (three lines).
 
 ## On a web page
 
@@ -49,7 +49,7 @@ choose Featherfall yourself.
   it turns red and dashed when off.
 - The number beside the chip is memory in use.
 
-## The menu (•••)
+## The menu (☰)
 
 ![The menu](img/menu.jpg)
 
@@ -214,7 +214,7 @@ check off.
 
 ## Groups, split screen and other extras
 
-All of these are in the menu (•••).
+All of these are in the menu (☰).
 
 | Entry | What it does |
 |---|---|
