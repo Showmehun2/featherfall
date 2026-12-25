@@ -476,12 +476,20 @@ fn start(events: &EventLoop<Told>) -> Result<App, Box<dyn std::error::Error>> {
         win::show_other();
         std::process::exit(0);
     }
-    // A first start speaks the language of Windows; a choice once saved stays.
-    let mut saved: Saved = recover::load(&folder.join("saved.json")).unwrap_or_else(|| {
-        let mut first = Saved::default();
-        first.settings.language = lang::system().into();
-        first
-    });
+    let file = folder.join("saved.json");
+    // A profile that was used keeps what it had, even where its file does not say.
+    let used = recover::saved(&file) || folder.join("web").exists();
+    let mut saved = Saved::at_start(recover::load(&file), used);
+    if !used {
+        // A first start speaks the language of Windows; a choice once saved stays.
+        saved.settings.language = lang::system().into();
+        // Written down at once, so that a first run that ends badly stays a fresh one.
+        if let Ok(text) = serde_json::to_string_pretty(&saved)
+            && let Err(e) = recover::save(&file, &text)
+        {
+            eprintln!("featherfall: {e}");
+        }
+    }
     saved.settings.upgrade();
     if saved.settings.clear_on_close {
         // Also here, in case the last run ended without closing properly.
@@ -507,6 +515,10 @@ fn start(events: &EventLoop<Told>) -> Result<App, Box<dyn std::error::Error>> {
     let s = &saved.settings;
     let sky = look::sky(&s.theme, &s.own_sky, false, s.og_themes);
     win::title_bar(&window, sky);
+    // Again at each start: an update writes the shortcuts anew.
+    if s.app_icon != "now" {
+        win::app_icon(&window, crate::model::icon_resource(&s.app_icon));
+    }
     let proxy = events.create_proxy();
     let mut context = WebContext::new(Some(folder.join("web")));
     let switches = switches(&saved);

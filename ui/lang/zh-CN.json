@@ -319,5 +319,14 @@
 "Page stopped": "网页已停止",
 "This page stopped working": "此网页已停止运行",
 "Featherfall needs the Microsoft Edge WebView2 Runtime, which is not on this PC.\n\nOpen Microsoft's download page now? Install the \"Evergreen\" runtime, then start Featherfall again.": "Featherfall 需要 Microsoft Edge WebView2 运行时，但此电脑上没有。\n\n现在打开 Microsoft 的下载页面吗？请安装“常青版”(Evergreen) 运行时，然后重新启动 Featherfall。",
-"Featherfall could not start.\n\n{error}": "Featherfall 无法启动。\n\n{error}"
+"Featherfall could not start.\n\n{error}": "Featherfall 无法启动。\n\n{error}",
+"App icon": "应用图标",
+"For the window, the taskbar and the shortcuts.": "用于窗口、任务栏和快捷方式。",
+"Classic#icon": "经典",
+"Moon#icon": "月亮",
+"Ring#icon": "星环",
+"Comet#icon": "彗星",
+"Cloud#icon": "云朵",
+"Original planets": "原版行星",
+"The planets as they were drawn before.": "以前样式的行星。"
 }

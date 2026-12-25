@@ -334,5 +334,14 @@
 "Page stopped": "Сторінку зупинено",
 "This page stopped working": "Ця сторінка перестала працювати",
 "Featherfall needs the Microsoft Edge WebView2 Runtime, which is not on this PC.\n\nOpen Microsoft's download page now? Install the \"Evergreen\" runtime, then start Featherfall again.": "Для Featherfall потрібне середовище Microsoft Edge WebView2 Runtime, якого немає на цьому комп’ютері.\n\nВідкрити сторінку завантаження Microsoft? Встановіть середовище «Evergreen» і запустіть Featherfall знову.",
-"Featherfall could not start.\n\n{error}": "Не вдалося запустити Featherfall.\n\n{error}"
+"Featherfall could not start.\n\n{error}": "Не вдалося запустити Featherfall.\n\n{error}",
+"App icon": "Значок програми",
+"For the window, the taskbar and the shortcuts.": "Для вікна, панелі завдань і ярликів.",
+"Classic#icon": "Класичний",
+"Moon#icon": "Місяць",
+"Ring#icon": "Кільце",
+"Comet#icon": "Комета",
+"Cloud#icon": "Хмара",
+"Original planets": "Колишні планети",
+"The planets as they were drawn before.": "Планети в попередньому вигляді."
 }

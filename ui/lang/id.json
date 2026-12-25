@@ -319,5 +319,14 @@
 "Page stopped": "Halaman berhenti",
 "This page stopped working": "Halaman ini berhenti berfungsi",
 "Featherfall needs the Microsoft Edge WebView2 Runtime, which is not on this PC.\n\nOpen Microsoft's download page now? Install the \"Evergreen\" runtime, then start Featherfall again.": "Featherfall memerlukan Microsoft Edge WebView2 Runtime, yang tidak ada di PC ini.\n\nBuka halaman unduhan Microsoft sekarang? Instal runtime “Evergreen”, lalu mulai Featherfall lagi.",
-"Featherfall could not start.\n\n{error}": "Featherfall tidak bisa dimulai.\n\n{error}"
+"Featherfall could not start.\n\n{error}": "Featherfall tidak bisa dimulai.\n\n{error}",
+"App icon": "Ikon aplikasi",
+"For the window, the taskbar and the shortcuts.": "Untuk jendela, bilah tugas, dan pintasan.",
+"Classic#icon": "Klasik",
+"Moon#icon": "Bulan",
+"Ring#icon": "Cincin",
+"Comet#icon": "Komet",
+"Cloud#icon": "Awan",
+"Original planets": "Planet asli",
+"The planets as they were drawn before.": "Planet seperti gambar sebelumnya."
 }

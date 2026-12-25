@@ -334,5 +334,14 @@
 "Page stopped": "Stránka zastavena",
 "This page stopped working": "Tato stránka přestala fungovat",
 "Featherfall needs the Microsoft Edge WebView2 Runtime, which is not on this PC.\n\nOpen Microsoft's download page now? Install the \"Evergreen\" runtime, then start Featherfall again.": "Featherfall potřebuje Microsoft Edge WebView2 Runtime, který v tomto počítači chybí.\n\nOtevřít teď stránku Microsoftu se stažením? Nainstalujte runtime „Evergreen“ a spusťte Featherfall znovu.",
-"Featherfall could not start.\n\n{error}": "Featherfall se nepodařilo spustit.\n\n{error}"
+"Featherfall could not start.\n\n{error}": "Featherfall se nepodařilo spustit.\n\n{error}",
+"App icon": "Ikona aplikace",
+"For the window, the taskbar and the shortcuts.": "Pro okno, hlavní panel a zástupce.",
+"Classic#icon": "Klasická",
+"Moon#icon": "Měsíc",
+"Ring#icon": "Prstenec",
+"Comet#icon": "Kometa",
+"Cloud#icon": "Mrak",
+"Original planets": "Původní planety",
+"The planets as they were drawn before.": "Planety nakreslené jako dřív."
 }

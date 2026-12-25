@@ -20,12 +20,12 @@ const WORDS = Object.fromEntries(fs.readdirSync(lang).map((f) => [f.slice(0, -5)
 // What src/app.rs does with the page's messages, as far as the page can tell.
 function fakeApp(WORDS) {
   const S = {
-    settings: { theme: 'night', search: 'duckduckgo', blocker: true, cookie_popups: true, block_permissions: true, strict_tracking: true,
+    settings: { theme: 'night', search: 'google', blocker: true, cookie_popups: true, block_permissions: true, strict_tracking: true,
       do_not_track: true, clean_links: true, sleep_after: 30, close_after: 300, round: true, motion: true, share_processes: false,
       restore_tabs: false, clear_on_close: false, dark_sites: true, extensions: false, proxy_on: false, proxy: '', corners: 32, planet_size: 100,
       vertical_tabs: false, dark_pages: false, update_check: true, language: 'en',
       accent: '', own_sky: '#0d1130', own_bar: '#20265a', colorblind: false, stars: true, shooting_star: true, clock: false,
-      trackers: true, suggestions: true, translate_to: '', og_themes: false, layout: 'featherfall' },
+      trackers: true, suggestions: true, translate_to: '', og_themes: false, og_planets: false, layout: 'featherfall', app_icon: 'now' },
     names: {}, planets: {},
     shortcuts: ['youtube.com', 'tiktok.com', 'instagram.com', 'roblox.com', 'wikipedia.org'],
     tabs: [], marks: [], seen: [], query: '', current: 0, next: 1, panel: '', icons: {}, memory: 212, sent: [], extensions: ['A <b>bad</b> name'],
@@ -111,11 +111,11 @@ function fakeApp(WORDS) {
     if (ours(cmd, arg)) return;
     let t = tab();
     // A search is a visit to the engine's page.
-    if (cmd === 'search') { cmd = 'go'; arg = 'https://duckduckgo.com/?q=' + encodeURIComponent(arg); }
+    if (cmd === 'search') { cmd = 'go'; arg = 'https://www.google.com/search?q=' + encodeURIComponent(arg); }
     if (cmd === 'go' && arg.trim()) {
       t.visits = (t.visits || 0) + 1;
       const star = !t.url && S.settings.motion && S.settings.shooting_star;
-      t.url = t.last = /^https?:/.test(arg) ? arg : arg.includes('.') ? 'https://' + arg : 'https://duckduckgo.com/?q=' + encodeURIComponent(arg);
+      t.url = t.last = /^https?:/.test(arg) ? arg : arg.includes('.') ? 'https://' + arg : 'https://www.google.com/search?q=' + encodeURIComponent(arg);
       if (star) { t.reveal = 1; setTimeout(() => { t.reveal = 0; show(); }, 1500); }
       if (!t.private) S.seen = [{ url: t.url, title: '' }, ...S.seen.filter((e) => e.url !== t.url)];
     } else if (cmd === 'bookmark') { if (t.url) S.marks = S.marks.some((m) => m.url === t.url) ? S.marks.filter((m) => m.url !== t.url) : [{ url: t.url, title: '<b>marked</b>' }, ...S.marks]; }
@@ -793,7 +793,7 @@ async function home(browser, errors) {
 
   // A right click on a planet, or the menu key, chooses which planet it is.
   const ball = '.planet[data-url="youtube.com"] .ball';
-  const surface = () => p.$eval(ball, (e) => e.querySelector('svg > circle:nth-of-type(2)').getAttribute('fill'));
+  const surface = () => p.$eval(ball, (e) => e.querySelector('.pl-new > circle:nth-of-type(4)').getAttribute('fill'));
   const usual = await surface();
   const checked = () => p.$$eval('#tabmenu [aria-checked="true"]', (all) => all.map((e) => e.textContent.trim()));
   await p.click(ball, { button: 'right', force: true });
@@ -809,7 +809,7 @@ async function home(browser, errors) {
   await wait(300);
   assert.deepStrictEqual((await told('planet')).at(-1), 'youtube.com saturn');
   assert.equal(await p.isVisible('#tabmenu'), false);
-  assert.equal(await surface(), '#bd9540');
+  assert.equal(await surface(), '#d9b566');
   assert.equal(await p.evaluate(() => document.activeElement.getAttribute('aria-label')), 'Open YouTube', 'focus stays on the planet');
   for (const key of ['Shift+F10', 'ContextMenu']) {
     await p.keyboard.press(key);
@@ -1422,6 +1422,16 @@ async function layouts(browser, errors) {
   assert.deepStrictEqual(await art(), fresh);
 
   await defaultsAndColours(page, { press, wait, settingsPage, shot, last });
+
+  // App icon: every choice has its picture, and no letter F among them.
+  await settingsPage('look');
+  const icons = await page.$$eval('#settings [data-pick^="app_icon:"]', (all) => all.map((e) => [e.dataset.pick.split(':')[1], e.querySelector('img').naturalWidth > 0]));
+  assert.deepStrictEqual(icons, ['now', 'moon', 'ring', 'comet', 'cloud', 'aurora', 'sunset'].map((n) => [n, true]));
+  await press('#settings [data-pick="app_icon:comet"]');
+  await wait(200);
+  assert.equal(await page.getAttribute('#settings [data-pick="app_icon:comet"]', 'aria-pressed'), 'true');
+  await shot('app-icons');
+  await press('#settings [data-pick="app_icon:now"]');
 
   // Background picture: made no larger than a screen.
   const big = await page.evaluate(() => { const c = document.createElement('canvas'); c.width = 4000; c.height = 3000;
@@ -2302,8 +2312,135 @@ async function layouts(browser, errors) {
   await home(browser, errors);
   await layouts(browser, errors);
   await languages(browser, errors);
+  await planets(browser, errors);
 
   assert.deepStrictEqual(errors, []);
   console.log('all checks passed');
   await browser.close();
 })().catch((e) => { console.error(e.stack || e); process.exit(1); });
+
+// ---- The planets: the new drawings and the original ones, the star's way through a clicked one,
+// and a home screen with no shortcuts yet. ----
+async function planets(browser, errors) {
+  const p = await browser.newPage({ viewport: { width: 1280, height: 860 } });
+  p.on('pageerror', (e) => errors.push(e.message));
+  p.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
+  await p.addInitScript(fakeApp, WORDS);
+  await p.route('http://ff.test/', (r) => r.fulfill({ contentType: 'text/html; charset=utf-8', body: HTML }));
+  await p.goto('http://ff.test/');
+  const wait = (ms) => p.waitForTimeout(ms);
+  const app = async (cmd, arg = '') => { await p.evaluate(([c, a]) => window.app.command(c, a), [cmd, String(arg)]); await wait(150); };
+  const shot = async (name) => shots && p.screenshot({ path: path.join(shots, name + '.png') });
+  const looks = ['mercury', 'venus', 'earth', 'mars', 'jupiter', 'saturn', 'uranus', 'neptune', 'pluto'];
+  const drawn = () => p.$$eval('#planets .planet', (all) => all.map((e) => [e.querySelector('.ball svg').innerHTML.replace(/p\d+(?=[gc])/g, 'p'), e.querySelectorAll('.pl-new').length]));
+  const sites = ['youtube.com', 'tiktok.com', 'instagram.com', 'roblox.com', 'wikipedia.org', 'a.org', 'b.org', 'c.org', 'd.org'];
+  await wait(1200);
+  for (const site of sites.slice(5)) await app('add', site);
+  for (const [i, look] of looks.entries()) await app('planet', `${sites[i]} ${look}`);
+  await wait(1600);
+  // Every look is a drawing of its own.
+  const fresh = await drawn();
+  assert.strictEqual(new Set(fresh.map((d) => d[0])).size, 9);
+  assert.deepStrictEqual(fresh.map((d) => d[1]), Array(9).fill(1));
+  await shot('looks-new');
+  // The switch brings the old drawings back, and the menu's previews with them.
+  await app('set:og_planets', 'true');
+  const old = await drawn();
+  assert.deepStrictEqual(old.map((d) => d[1]), Array(9).fill(0));
+  assert.strictEqual(await p.getAttribute('.planet[data-url="youtube.com"] .ball svg > circle:nth-of-type(2)', 'fill'), '#8a8794');
+  await wait(300);
+  await shot('looks-original');
+  for (const og of ['true', 'false']) {
+    await app('set:og_planets', og);
+    await p.click('.planet[data-url="youtube.com"] .ball', { button: 'right', force: true });
+    await wait(300);
+    assert.strictEqual(await p.locator('#tabmenu .looks .pl-new').count(), og === 'true' ? 0 : 10);
+    await shot('menu-' + (og === 'true' ? 'original' : 'new'));
+    await p.keyboard.press('Escape');
+  }
+  assert.deepStrictEqual(await drawn().then((d) => d.map((x) => x[1])), Array(9).fill(1));
+  await app('settings', 'look');
+  await wait(400);
+  await p.click('#settings [data-sw="og_planets"]');
+  await wait(200);
+  assert.strictEqual(await p.getAttribute('#settings [data-sw="og_planets"]', 'aria-checked'), 'true');
+  await p.click('#settings [data-def="og_planets"]');
+  await wait(200);
+  assert.strictEqual(await p.getAttribute('#settings [data-sw="og_planets"]', 'aria-checked'), 'false');
+  await app('close');
+  await wait(900);
+  for (const site of sites) await app('planet', `${site} auto`);
+  await wait(400);
+  await shot('looks-automatic');
+  for (const site of sites.slice(5)) await app('remove', site);
+  for (const size of ['70', '130']) { await app('set:planet_size', size); await wait(300); await shot('planets-size-' + size); }
+  await app('set:planet_size', '100');
+
+  // A clicked planet: the star's way goes through its middle and past the cloud, on every layout,
+  // in a large and a small window.
+  const home = async () => { await app('home'); await app('new'); await app('close', await p.evaluate(() => window.app.S.tabs[0].id)); await wait(900); };
+  const flight = (url) => p.evaluate((u) => {
+    const fx = document.getElementById('effects').getBoundingClientRect(), k = document.getElementById('stage').getBoundingClientRect().width / 1280;
+    const box = document.querySelector(`.planet[data-url="${u}"] .ball svg`).getBoundingClientRect(), c = document.getElementById('cloud').getBoundingClientRect();
+    const comet = document.getElementById('comet'), a = comet.getAnimations()[0];
+    a.pause();
+    const at = (t) => { a.currentTime = t; const m = new DOMMatrix(getComputedStyle(comet).transform); return [fx.left + m.e * k, fx.top + m.f * k]; };
+    const from = at(0), to = at(1099.9);
+    a.play();
+    const dx = to[0] - from[0], dy = to[1] - from[1], n = Math.hypot(dx, dy), side = ([x, y]) => ((y - from[1]) * dx - (x - from[0]) * dy) / n;
+    const corners = [[c.left, c.top], [c.right, c.top], [c.left, c.bottom], [c.right, c.bottom]].map(side);
+    return { off: Math.abs(side([box.left + box.width / 2, box.top + box.height / 2])), cloud: Math.min(...corners) > 0 || Math.max(...corners) < 0,
+      across: from[0] < 0 && to[0] > innerWidth, aimed: comet.classList.contains('aimed'), sweep: getComputedStyle(document.getElementById('cloud')).animationName };
+  }, url);
+  for (const [width, height] of [[1280, 860], [760, 520]]) {
+    await p.setViewportSize({ width, height });
+    for (const layout of ['featherfall', 'chrome', 'edge', 'firefox', 'brave', 'opera', 'operagx']) {
+      await app('set:layout', layout);
+      for (const url of sites.slice(0, 5)) {
+        await home();
+        await p.click(`.planet[data-url="${url}"] .ball`, { force: true });
+        const f = await flight(url), where = `${layout} ${width} ${url}`;
+        assert.ok(f.off < 6, `${where}: through the planet, ${f.off}`);
+        assert.ok(f.cloud, where + ': not through the cloud');
+        assert.deepStrictEqual([f.across, f.aimed, f.sweep], [true, true, 'fadeout'], where);
+      }
+    }
+  }
+  await p.setViewportSize({ width: 1280, height: 860 });
+  await app('set:layout', 'featherfall');
+  for (const [i, url] of ['youtube.com', 'roblox.com'].entries()) {
+    await home();
+    await p.click(`.planet[data-url="${url}"] .ball`, { force: true });
+    // Held where it goes through.
+    await p.evaluate(() => { const a = document.getElementById('comet').getAnimations()[0], c = document.getElementById('comet');
+      const box = [...document.getAnimations()].filter((x) => x.effect.target.closest?.('#effects, #home'));
+      const hit = parseFloat(document.querySelector('.puff').style.animationDelay) * 1000;
+      for (const x of box) { x.pause(); x.currentTime = hit + 60; } });
+    await shot('star-through-' + i);
+  }
+  await wait(2000);
+  // Typing in the cloud keeps the old way, and with animations off there is no star.
+  await home();
+  await p.fill('#where', 'moon');
+  await p.press('#where', 'Enter');
+  assert.deepStrictEqual(await p.evaluate(() => [document.getElementById('comet').className, getComputedStyle(document.getElementById('cloud')).animationName]), ['abs', 'sweep']);
+  await app('set:motion', 'false');
+  await home();
+  await p.click('.planet[data-url="youtube.com"] .ball', { force: true });
+  assert.strictEqual(await p.locator('#comet').count(), 0);
+  await app('set:motion', 'true');
+
+  // A fresh install: nothing but the Add planet, from which the first shortcut comes.
+  await home();
+  await p.evaluate(() => { window.app.S.shortcuts = []; window.app.show(); });
+  await wait(300);
+  assert.strictEqual(await p.locator('#planets .planet').count(), 1);
+  assert.strictEqual(await p.locator('#planets [data-do="add"]').count(), 1);
+  await shot('home-empty');
+  await p.click('#planets [data-do="add"]', { force: true });
+  await p.fill('#newsite', 'reddit');
+  await p.press('#newsite', 'Enter');
+  await wait(1600);
+  assert.strictEqual(await p.locator('.planet[data-url="reddit.com"]').count(), 1);
+  await p.close();
+}

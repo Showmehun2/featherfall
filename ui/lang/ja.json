@@ -319,5 +319,14 @@
 "Page stopped": "ページが停止しました",
 "This page stopped working": "このページは動作を停止しました",
 "Featherfall needs the Microsoft Edge WebView2 Runtime, which is not on this PC.\n\nOpen Microsoft's download page now? Install the \"Evergreen\" runtime, then start Featherfall again.": "Featherfall には Microsoft Edge WebView2 ランタイムが必要ですが、この PC にはありません。\n\nMicrosoft のダウンロードページを開きますか？「エバーグリーン」ランタイムをインストールしてから、Featherfall を起動し直してください。",
-"Featherfall could not start.\n\n{error}": "Featherfall を起動できませんでした。\n\n{error}"
+"Featherfall could not start.\n\n{error}": "Featherfall を起動できませんでした。\n\n{error}",
+"App icon": "アプリのアイコン",
+"For the window, the taskbar and the shortcuts.": "ウィンドウ、タスクバー、ショートカットに使われます。",
+"Classic#icon": "クラシック",
+"Moon#icon": "月",
+"Ring#icon": "リング",
+"Comet#icon": "彗星",
+"Cloud#icon": "雲",
+"Original planets": "元の惑星",
+"The planets as they were drawn before.": "以前の描き方の惑星です。"
 }

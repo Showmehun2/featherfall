@@ -329,5 +329,14 @@
 "Page stopped": "Pagină oprită",
 "This page stopped working": "Această pagină nu mai funcționează",
 "Featherfall needs the Microsoft Edge WebView2 Runtime, which is not on this PC.\n\nOpen Microsoft's download page now? Install the \"Evergreen\" runtime, then start Featherfall again.": "Featherfall are nevoie de Microsoft Edge WebView2 Runtime, care nu există pe acest PC.\n\nDeschizi acum pagina de descărcare Microsoft? Instalează runtime-ul „Evergreen”, apoi pornește din nou Featherfall.",
-"Featherfall could not start.\n\n{error}": "Featherfall nu a putut porni.\n\n{error}"
+"Featherfall could not start.\n\n{error}": "Featherfall nu a putut porni.\n\n{error}",
+"App icon": "Pictograma aplicației",
+"For the window, the taskbar and the shortcuts.": "Pentru fereastră, bara de activități și comenzile rapide.",
+"Classic#icon": "Clasică",
+"Moon#icon": "Lună",
+"Ring#icon": "Inel",
+"Comet#icon": "Cometă",
+"Cloud#icon": "Nor",
+"Original planets": "Planetele originale",
+"The planets as they were drawn before.": "Planetele așa cum erau desenate înainte."
 }

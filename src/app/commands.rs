@@ -404,6 +404,10 @@ impl App {
                     }
                     self.apply_rules();
                     self.save();
+                    if set.unwrap_or(arg) == "app_icon" {
+                        let icon = crate::model::icon_resource(&self.saved.settings.app_icon);
+                        win::app_icon(&self.window, icon);
+                    }
                     // Where the tabs stand changes where the page goes.
                     self.layout()?;
                 }

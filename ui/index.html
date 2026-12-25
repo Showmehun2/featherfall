@@ -198,6 +198,13 @@ body.nostars .stars>circle{display:none}
 .planet .ball svg{width:calc(var(--s)*var(--planet,1));height:calc(var(--s)*var(--planet,1))}
 .planet.drag{z-index:5} .planet.drag .ball{cursor:grabbing}
 .planet .ball{touch-action:none}
+/* ---- The new planets (their drawing is newGlobe) and the star that flies through a clicked one.
+   The letter is edged so that it reads on any surface. The cloud stays where it is for that star. */
+.pl-front text{paint-order:stroke;stroke:#1208286b;stroke-width:1.8px;stroke-linejoin:round}
+.breaking.through #cloud{animation:fadeout .5s .9s forwards}
+.through .planet{animation-play-state:paused}
+#comet.aimed{animation:none}
+/* ---- */
 #clock{position:absolute;left:510px;top:220px;width:260px;text-align:center;white-space:nowrap;font-weight:200;font-size:40px;font-variant-numeric:tabular-nums;text-shadow:0 2px 10px #000a}
 .breaking #clock{animation:fadeout .5s .9s forwards}
 .panel b{color:var(--mark,inherit)}
@@ -436,6 +443,7 @@ body[data-theme=fireflies]{--cl-shade:#cbe6cb} body[data-theme=blossom]{--cl-sha
 #tabmenu .looks button:hover,#tabmenu .looks button:focus-visible{background:#cfd6fb}
 #tabmenu .looks button[aria-checked=true]{box-shadow:inset 0 0 0 2px currentColor;font-weight:600}
 body.dark #tabmenu .looks button:is(:hover,:focus-visible){background:var(--soft);color:var(--ink)}
+.appicon{display:block;margin:2px auto 4px} [data-pick^="app_icon:"]{display:inline-flex;flex-direction:column;align-items:center}
 </style>
 <style id="new-skies">
 body[data-theme=aurora]{--sky:#061b29;--bar:#0e3b46;--hover:#1a666a}
@@ -735,6 +743,11 @@ body.browser[data-layout=brave] #stats{display:flex;position:absolute;left:100px
 <div class="panel" id="panel" role="dialog" hidden></div>
 <div id="suggest" role="listbox" aria-label="Suggestions" hidden></div>
 <div id="tabmenu" role="menu" aria-label="Tab menu" hidden></div>
+<!-- The shades every planet shares. -->
+<svg id="pl-defs" width="0" height="0" style="position:absolute" aria-hidden="true"><defs><clipPath id="pl-clip"><circle r="48"/></clipPath>
+<radialGradient id="pl-shade" cx=".33" cy=".29" r=".76"><stop offset="0" stop-color="#fff" stop-opacity=".4"/><stop offset=".36" stop-color="#fff" stop-opacity="0"/><stop offset=".62" stop-color="#05031c" stop-opacity=".08"/><stop offset=".86" stop-color="#05031c" stop-opacity=".48"/><stop offset="1" stop-color="#05031c" stop-opacity=".76"/></radialGradient>
+<linearGradient id="pl-rim" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".85"/><stop offset=".5" stop-color="#fff" stop-opacity="0"/><stop offset=".82" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#b9c4ff" stop-opacity=".5"/></linearGradient>
+<radialGradient id="pl-face"><stop offset=".35" stop-color="#0a0620" stop-opacity=".4"/><stop offset="1" stop-color="#0a0620" stop-opacity="0"/></radialGradient></defs></svg>
 <script>
 "use strict";
 // ---- Words. The page is written in English; another language's words come from ui/lang/<code>.json
@@ -814,16 +827,88 @@ const styles={'youtube.com':[118,'bands',''],'tiktok.com':[96,'craters','#5fe0e6
 const LOOKS={mercury:['Mercury','#8a8794','craters'],venus:['Venus','#cf9448','swirl'],earth:['Earth','#2f78c4','land'],mars:['Mars','#bd533a','mars'],jupiter:['Jupiter','#b57f5a','jupiter'],
  saturn:['Saturn','#bd9540','bands',['#f3dfa4',-18]],uranus:['Uranus','#2f9aa8','haze',['#d2f6f8',50]],neptune:['Neptune','#3552bd','storm'],pluto:['Pluto','#9a827c','heart']};
 const style=url=>{const k=S.planets&&Object.hasOwn(S.planets,url)?S.planets[url]:'';if(!Object.hasOwn(LOOKS,k))return usual(url);
- const[,col,surf,ring]=LOOKS[k];return{url,s:usual(url).s,col,surf,ring:ring?.[0]||'',tilt:ring?.[1]}};
+ const[,col,surf,ring]=LOOKS[k];return{url,s:usual(url).s,look:k,col,surf,ring:ring?.[0]||'',tilt:ring?.[1]}};
 const usual=url=>{if(styles[url]){const[s,surf,ring]=styles[url];return{url,s,surf,ring}}const h=hash(url);return{url,s:88,surf:['land','bands','craters'][h%3],ring:h%2?'#e6dcff':''}};
 let n=0,shown=[],drawnPlanets='',dropped=null;
 // The drawing inside a planet: its surface and ring, with `face` on top.
 function globe(p,col,face=''){const id='p'+(n++),ring=p.ring?`<g transform="rotate(${p.tilt??-18})" fill="none" stroke="${p.ring}" stroke-width="6">`:'';
  return`<defs><radialGradient id="${id}g" cx=".32" cy=".28" r=".85"><stop offset="0" stop-color="#fff" stop-opacity=".45"/><stop offset=".45" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".6"/></radialGradient><clipPath id="${id}c"><circle r="48"/></clipPath></defs>
  ${ring?ring+'<path d="M-72 0A72 27 0 0 1 72 0" opacity=".65"/></g>':''}<circle r="55" fill="${col}" opacity=".18"/><circle r="48" fill="${col}"/><g clip-path="url(#${id}c)">${surf[p.surf]}</g><circle r="48" fill="url(#${id}g)"/>${face}${ring?ring+'<path d="M-72 0A72 27 0 0 0 72 0"/></g>':''}`}
+// ---- The planets, drawn anew: still pictures over the shared shades of #pl-defs. ----
+// The old drawing is globe() above, for whoever turns "Original planets" on.
+const wave=(y,h,a,fill,o)=>`<path d="M-52 ${y}q13 ${-a} 26 0t26 0t26 0t26 0v${h}q-13 ${a} -26 0t-26 0t-26 0t-26 0z" fill="${fill}" opacity="${o}"/>`;
+const oval=(x,y,rx,ry,fill,o=1)=>`<ellipse cx="${x}" cy="${y}" rx="${rx}" ry="${ry}" fill="${fill}" opacity="${o}"/>`;
+const stroke=(d,c,w,o)=>`<path d="${d}" fill="none" stroke="${c}" stroke-width="${w}" stroke-linecap="round" opacity="${o}"/>`;
+// A crater, lit from the upper left: a hollow with a shaded near wall and a bright far one.
+const crater=(x,y,r)=>`<circle cx="${x}" cy="${y}" r="${r}" fill="#000" opacity=".2"/>`
+ +stroke(`M${x-r*.87} ${y+r*.5}A${r} ${r} 0 0 1 ${x+r*.5} ${y-r*.87}`,'#000',r*.2+.4,.3)
+ +stroke(`M${x+r*.87} ${y-r*.5}A${r} ${r} 0 0 1 ${x-r*.5} ${y+r*.87}`,'#fff',r*.17+.4,.5);
+const craters=list=>list.map(c=>crater(...c)).join('');
+const moonlet=(x,y,r,col,more='')=>`<g transform="translate(${x} ${y})"><circle r="${r}" fill="${col}"/>${more}${craters([[-r*.3,-r*.2,r*.28],[r*.3,r*.35,r*.2]])}<circle r="${r}" fill="url(#pl-shade)"/></g>`;
+// Each look: its colour, the light of its air, its surface, and what else it has.
+const ART={
+ mercury:{col:'#948e89',air:'#cfc8c0',art:()=>oval(-18,14,24,17,'#4d4744',.3)+oval(22,-8,17,22,'#4d4744',.22)+oval(6,32,28,11,'#d9d2c8',.22)
+  +[0,40,85,135,190,250,305].map((a,i)=>stroke(`M22 -26l${(Math.cos(a*.01745)*(20+i%3*9)).toFixed(1)} ${(Math.sin(a*.01745)*(20+i%3*9)).toFixed(1)}`,'#fff',1.3,.3)).join('')
+  +craters([[22,-26,7],[-24,-22,12],[-33,8,6],[-12,30,10],[26,20,13],[39,-6,5],[4,-38,5],[-4,-14,3],[8,42,4],[-27,31,3.5],[38,31,4],[-41,-12,3],[10,12,2.5],[-13,5,2],[31,-33,2.5]])},
+ venus:{col:'#d6a055',air:'#ffd98a',art:()=>wave(-52,20,6,'#fff0c4',.55)+wave(-27,9,9,'#a85f24',.38)+wave(-12,12,7,'#ffe4a6',.6)+wave(9,8,10,'#b9702c',.42)+wave(23,13,8,'#fff0c4',.45)+wave(42,12,6,'#9a5520',.45)
+  +stroke('M48 -6C20 -4 -6 -12 -28 -34M48 -6C20 -2 -4 8 -26 30','#8f4d1c',7,.26)+stroke('M-44 -10q16 -9 30 -1t30 1M-30 18q14 8 30 1t28 3M-20 -32q18 -8 34 2','#fff8de',2.6,.6)},
+ earth:{col:'#1f66c2',air:'#8fd0ff',art:()=>oval(-14,-16,30,24,'#4aa3ee',.45)
+  +'<path d="M-44-20q6-14 20-17q11-2 13 5q-2 6-9 7q3 7-4 10q-7 1-8 8q-4 3-6-2q-9-2-6-11zM-19 6q9-4 15 3q9 2 7 9q-6 4-7 12q-3 11-9 12q-5-2-4-11q-6-6-5-14q-1-7 3-11zM9-33q10-9 24-4q12 5 15 17q-7 1-9-4q-6 1-6 6q9 3 9 11q-3 10-9 17q-5 3-7-4q1-8-6-11q-9-1-8-10q2-7 9-7q-2-5-8-4q-6-3-4-7z" fill="#46a552" stroke="#d9e8a8" stroke-opacity=".55" stroke-width="1"/>'
+  +'<path d="M13-10q9-4 15 2q1 8-5 9q-9 1-10-11zM-36-20q7-5 12-1q-3 7-9 7zM-15 14q6 0 7 6q-4 4-7-6z" fill="#d6bd73" opacity=".9"/>'
+  +oval(2,-47,25,9,'#f4fbff')+oval(-3,47,29,8,'#f4fbff')
+  +stroke('M-48 -4q14-9 28-3t24-4M-6 26q16 8 30 0t24-2M-34 34q10 6 22 2M14-24q12-7 24 0','#fff',4,.72)+stroke('M-40 4q10-4 18 0M2 34q12 6 24 1M-8-26q8-6 18-3','#fff',2,.6),
+  extra:()=>moonlet(60,-39,9,'#c9c6c0')},
+ mars:{col:'#c25636',air:'#ff9b6b',art:()=>oval(-10,-22,30,16,'#e8875a',.5)
+  +'<path d="M-50 4q10-12 24-8q6 7 16 6q10 1 8 10q-12 1-16 9q-12 8-20-1q-12-2-12-16zM16 24q10-10 20-6q12-3 16 3q-6 16-20 19q-9 0-8-7q-8-2-8-9zM18-24q9-8 19-2q3 8-5 11q-12 3-14-9z" fill="#5e2114" opacity=".5"/>'
+  +stroke('M-30 9l9 3 7-2 10 6 11-1 8 4 9-3 10 2','#3b0f08',3.2,.75)+stroke('M-28 12l7 3 8-1 9 5 11 0 8 4 9-2','#ffb489',1.1,.7)+stroke('M-4 15l-3 6M10 15l5 6M20 20l-1 6','#3b0f08',1.4,.55)
+  +'<circle cx="-23" cy="-18" r="11" fill="#d9764c"/><circle cx="-23" cy="-18" r="7" fill="#e89466"/>'+crater(-23,-18,3.4)
+  +'<path d="M-24-48q10 2 20-1q9 4 24 1l4 9q-7 5-14 2q-6 5-15 2q-10 2-13-5q-5 0-6-8zM-18 45q8-5 18-2t20 1l-2 8h-34z" fill="#fff6ee"/>'
+  +craters([[33,6,5],[-34,28,6],[2,34,4],[38,-18,3],[-6,-6,2.5],[-40,-16,3]])},
+ jupiter:{col:'#d3a57b',air:'#f4d2ac',art:()=>wave(-52,12,2,'#7d5540',.75)+wave(-40,7,3,'#f0dcc2',.75)+wave(-31,10,4,'#a5623c',.85)+wave(-21,9,3,'#f8ead2',.9)+wave(-12,6,4,'#c98a5c',.8)+wave(-2,8,3,'#f3e0c4',.7)
+  +wave(8,11,5,'#9c5533',.85)+wave(19,13,3,'#f6e6cc',.85)+wave(33,8,4,'#b47048',.8)+wave(43,12,2,'#7d5540',.75)
+  +stroke('M-46-24q8 4 15 0t15 1t16-2M-40 14q9-5 18 0t16 0M-6-8q10 4 20 0t24 1','#6d3a22',1.3,.6)
+  +oval(19,25,19,12,'#f3dcc0')+oval(19,25,15,9,'#b23c22')+oval(17,24,9,5,'#d96a45')+stroke('M8 24q4-6 13-4t7 6q-4 4-10 1','#f0b496',1.2,.7)
+  +oval(-24,38,6,3.5,'#fff6e6',.9)+oval(-8,40,3,2,'#fff6e6',.8)+oval(31,-27,5,2.5,'#fff6e6',.85)},
+ saturn:{col:'#d9b566',air:'#ffe6a8',art:()=>wave(-52,17,1,'#8d6f3c',.55)+wave(-33,8,2,'#f8e6b4',.7)+wave(-23,6,2,'#b98d46',.6)+wave(-15,13,2,'#f3dc9e',.55)+wave(0,6,2,'#c2934a',.55)+wave(9,12,2,'#fbeec4',.6)+wave(24,8,2,'#b07f3e',.65)+wave(35,20,1,'#8d6f3c',.55)
+  +'<path d="M-52 24Q0 2 52-10" fill="none" stroke="#3b2a10" stroke-width="7" opacity=".34"/>',
+  ring:{tilt:-18,bands:[[57,19,3,'#a88c5c',.7],[64,22.5,8,'#f2dfae',.95],[70.5,25,2,'#caa76a',.75],[75.5,27,4.5,'#e2c98e',.9]]}},
+ uranus:{col:'#72cbd2',air:'#c4fbff',art:()=>oval(16,-20,40,27,'#cdf6f4',.4)+oval(22,-25,24,15,'#eafffd',.45)+wave(2,5,1,'#4aa9bd',.28)+wave(17,9,1,'#3f93b0',.25)+wave(36,16,1,'#2f7893',.35)+stroke('M-34-6q8 2 15-1','#fff',2.4,.6),
+  ring:{tilt:62,bands:[[55,13,.9,'#bfeef2',.6],[60,14.5,1.6,'#e4fdff',.85],[66,16,2.6,'#9fdde6',.9]]}},
+ neptune:{col:'#3457c4',air:'#7fa6ff',art:()=>oval(-12,-18,32,20,'#5b86ee',.45)+wave(-52,16,2,'#1c2f80',.55)+wave(-22,8,4,'#6d97f4',.45)+wave(8,6,5,'#203890',.4)+wave(32,20,3,'#1a2b78',.6)
+  +oval(-17,19,16,10,'#14236b',.95)+stroke('M-33 14q10-10 27-6','#cfe2ff',2.2,.85)+stroke('M-28 30q12 4 23-2','#cfe2ff',1.4,.6)
+  +stroke('M-4-27q16-7 36-1M10-20q12-3 24 2M-40-8q10-4 20-1','#fff',2.6,.85)+stroke('M14 33q9 3 18-2','#fff',3.4,.9)+oval(31,13,4,2.2,'#fff',.9),
+  extra:()=>moonlet(-61,32,7.5,'#d8c6c2')},
+ pluto:{col:'#b39580',air:'#f0d9c4',art:()=>oval(2,-37,34,14,'#d8c2a8',.7)
+  +'<path d="M-52-2q14-10 26-4q8 8 4 18q9 8 3 16q-10 4-13 12q-14 4-24-8z" fill="#5a2a1f" opacity=".82"/>'
+  +'<path d="M9 45C-18 31-27 9-13 0C-3-5 6 1 10 10C15-1 27-9 37-1C48 10 37 33 9 45Z" fill="#fbecd6"/><path d="M9 45C-18 31-27 9-13 0C-3-5 6 1 10 10C7 20 7 34 9 45Z" fill="#fff9ec"/>'
+  +stroke('M-12 11l7 3 5-5M-5 14l-1 9 7 4M-6 23l-8 2M1 27l-1 9','#c9a98a',.9,.8)
+  +craters([[-22,-22,8],[14,-27,5],[33,-16,6.5],[-4,-33,3],[-34,19,4],[41,22,3.5],[-31,-6,2.5]]),
+  extra:()=>moonlet(61,-36,11,'#9d9aa0',oval(-2,-6,6,3.5,'#8a4a3c',.8))}};
+// The planets the person did not choose take their site's colour: a banded giant, a cratered
+// rock or an ocean world.
+const AUTO={bands:()=>wave(-52,15,3,'#000',.22)+wave(-32,10,5,'#fff',.26)+wave(-17,5,4,'#000',.16)+wave(-6,13,5,'#fff',.13)+wave(12,8,6,'#000',.24)+wave(24,11,4,'#fff',.22)+wave(40,14,3,'#000',.26)
+  +stroke('M-44-22q9 4 17 0t18 1M2 8q10 4 19 0t20 1','#fff',1.4,.55)+oval(21,27,13,7.5,'#fff',.4)+oval(21,27,8.5,4.5,'#000',.28)+oval(-25,-27,5,2.6,'#fff',.55),
+ craters:()=>oval(-16,-14,26,18,'#000',.16)+oval(20,18,22,19,'#000',.14)+oval(14,-28,22,10,'#fff',.14)+oval(-22,31,20,10,'#fff',.1)
+  +craters([[-24,-22,11],[25,13,13],[-17,29,8],[24,-28,6],[-36,6,5],[5,-39,4],[6,38,4.5],[40,-9,3.5],[-4,-8,2.5]])
+  +stroke('M-8 40l8-9 2-10 9-8','#fff',1.1,.3),
+ land:()=>oval(-14,-16,30,24,'#fff',.14)
+  +'<path d="M-42-24q9-16 27-13q10 5 2 11q9 7-3 12q-10-1-9 9q-6 6-10-2q-13-3-7-17zM8 4q12-13 27-7q14 5 6 16q-10 1-9 11q-5 13-14 8q-4-9-12-13q-4-9 2-15zM-34 20q10-7 17 2q6 9-5 15q-13 1-12-17zM16-34q10-7 20 0q-3 9-13 6z" fill="#a4ecb0" opacity=".66" stroke="#eaffd8" stroke-opacity=".5"/>'
+  +oval(1,-48,23,8,'#fff',.85)+oval(-2,48,26,7,'#fff',.8)+stroke('M-46 2q14-9 28-2t24-5M-2 32q14 7 28 0t22-2M12-18q12-7 26 0','#fff',3.6,.6)};
+const AIR={'#e6dcff':'#cfc4ff'};
+// A ring is half behind its planet and half in front of it.
+const hoop=(r,front)=>`<g transform="rotate(${r.tilt})" fill="none">${r.bands.map(([x,y,w,c,o])=>`<path d="M${-x} 0A${x} ${y} 0 0 ${front?0:1} ${x} 0" stroke="${c}" stroke-width="${w}" opacity="${front?o:o*.7}"/>`).join('')}</g>`;
+function newGlobe(p,col,face){const art=p.look&&ART[p.look],add=!p.url&&!p.look&&p.s===68;
+ const c=art?art.col:col,air=art?art.air:AIR[p.ring]||p.ring||c,h=hash(p.url||'');
+ const ring=art?art.ring:p.ring&&{tilt:p.tilt??-18,bands:[[61,21.5,2,p.ring,.7],[68,24.5,6,p.ring,.9],[74.5,27,1.4,p.ring,.75]]};
+ // Two sites of one kind are turned differently, so that they are not twins.
+ const surface=art?art.art():`<g transform="${p.surf==='craters'?`rotate(${h%360})`:h&1?'scale(-1 1)':''}">${AUTO[p.surf]()}</g>`;
+ return`${ring?hoop(ring,false):''}<g class="pl-new"><circle r="56" fill="${air}" opacity=".08"/><circle r="52.5" fill="${air}" opacity=".13"/><circle r="49.8" fill="${air}" opacity=".3"/><circle r="48" fill="${c}"/><g clip-path="url(#pl-clip)">${surface}</g>
+ <circle r="48" fill="url(#pl-shade)"/><circle r="47.3" fill="none" stroke="url(#pl-rim)" stroke-width="1.4"/>${face?`<circle r="27" fill="url(#pl-face)"/><g class="pl-front">${face}</g>`:''}</g>
+ ${add?'<circle r="58" fill="none" stroke="#cfd4ff" stroke-width="1.6" stroke-dasharray="3 6.1" stroke-linecap="round" opacity=".6"/>':''}${ring?hoop(ring,true):''}${art?.extra?art.extra():''}`}
+const drawing=(p,col,face='')=>S.settings.og_planets?globe(p,col,face):newGlobe(p,col,face);
 function planet(p,i){const add=!p.url,info=add?{name:T('Add#planet'),col:'#414a98',logo:PLUS}:site(p.url),[x,y]=spots[add?HOME:i];
  const el=document.createElement('div');el.className='planet float';el.style.cssText=`left:${x}px;top:${y}px;animation-delay:-${(add?HOME:i)*1.3}s`;
- el.innerHTML=`<button class="ball" data-do="${add?'add':'open'}"><svg width="${p.s}" height="${p.s}" style="--s:${p.s}px" viewBox="-50 -50 100 100" aria-hidden="true">${globe(p,p.col||info.col,`<g class="face" transform="translate(-18.6 -18.6) scale(1.55)">${info.logo}</g>`)}</svg><span></span></button>${add?'':'<button class="del" data-do="del">×</button>'}`;
+ el.innerHTML=`<button class="ball" data-do="${add?'add':'open'}"><svg width="${p.s}" height="${p.s}" style="--s:${p.s}px" viewBox="-50 -50 100 100" aria-hidden="true">${drawing(p,p.col||info.col,`<g class="face" transform="translate(-18.6 -18.6) scale(1.55)">${info.logo}</g>`)}</svg><span></span></button>${add?'':'<button class="del" data-do="del">×</button>'}`;
  el.querySelector('span').textContent=info.name;
  el.querySelector('.ball').setAttribute('aria-label',add?T('Add a site'):T('Open {name}',{name:info.name}));
  if(!add){el.dataset.url=p.url;el.querySelector('.face').dataset.icon=p.url;el.querySelector('.del').setAttribute('aria-label',T('Delete {name}',{name:info.name}));el.querySelector('.del').title=T('Delete shortcut');}
@@ -838,7 +923,7 @@ function land(el,x,y){const r=document.createElement('span');r.className='ripple
 function nameplates(){for(const el of all('.planet[data-url]')){const url=el.dataset.url,name=(S.names&&Object.hasOwn(S.names,url)&&S.names[url])||site(url).name,span=el.querySelector('span');
  if(span.textContent===name)continue;span.textContent=name;el.querySelector('.face text').textContent=name[0].toUpperCase();
  el.querySelector('.ball').setAttribute('aria-label',T('Open {name}',{name}));const del=el.querySelector('.del');del.setAttribute('aria-label',T('Delete {name}',{name}));}}
-function drawPlanets(list){const key=JSON.stringify([list,S.planets]);if(key===drawnPlanets)return;drawnPlanets=key;
+function drawPlanets(list){const key=JSON.stringify([list,S.planets,!!S.settings.og_planets]);if(key===drawnPlanets)return;drawnPlanets=key;
  const before=shown,first=!$('#planets').childElementCount,box=$('#planets');
  const held=box.contains(document.activeElement)?document.activeElement:null,was=held?.closest('.planet'),at=[...box.children].indexOf(was);
  shown=list.slice();box.textContent='';spots=LAYOUTS[layout][1](Math.min(list.length+1,HOME+1));
@@ -957,7 +1042,7 @@ let toolsOf='';
 function arrange(){const s=S.settings,b=document.body,now=Object.hasOwn(LAYOUTS,s.layout)?s.layout:'featherfall',[,,corner=[],side=[]]=LAYOUTS[now];
  const other=now!==layout,moved=other||b.classList.contains('vertical')!==vertical();
  layout=now;b.dataset.layout=now;b.classList.toggle('browser',now!=='featherfall');b.classList.toggle('vertical',vertical());
-  if(other){shown=[];$('#planets').textContent='';}
+  if(other){shown=[];drawnPlanets='';$('#planets').textContent='';}
  if(toolsOf!==now){toolsOf=now;$('#side').innerHTML=side.map(tool).join('');$('#corner').innerHTML=corner.map(tool).join('');}
  const stand=$('#corner [data-do^="set:vertical_tabs"]');if(stand){stand.dataset.do='set:vertical_tabs:'+!vertical();stand.setAttribute('aria-pressed',vertical());}
  all('.opened').forEach(e=>e.textContent=S.tabs.length);all('.slept').forEach(e=>e.textContent=S.tabs.filter(t=>t.asleep).length);
@@ -1096,10 +1181,20 @@ function dress(on){const kept=$('#og-art');if(on===og||!kept)return;og=on;
  for(const k in OG_SKY){const g=$(`#settings [data-do="set:theme:${k}"] g[clip-path]`);if(g)g.innerHTML=(on?OG_SKY:SKY)[k];}}
 const skies=()=>`<div class="skies" role="group" aria-label="${T('Theme')}">`+'<svg class="defs" width="0" height="0" aria-hidden="true"><defs><clipPath id="sky-clip"><circle r="24"/></clipPath><radialGradient id="sky-shade" cx=".32" cy=".28" r=".85"><stop offset="0" stop-color="#fff" stop-opacity=".35"/><stop offset=".5" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".45"/></radialGradient><linearGradient id="sky-dusk" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1b1446"/><stop offset=".5" stop-color="#6e2a6e"/><stop offset=".8" stop-color="#d9586f"/><stop offset="1" stop-color="#ffb066"/></linearGradient></defs></svg>'
  +Object.keys(SKY).map(k=>`<button class="sky" data-do="set:theme:${k}" data-pick="theme:${k}"><svg viewBox="-44 -30 88 60" aria-hidden="true"><path class="rim back" d="M-38 0A38 12 0 0 1 38 0" transform="rotate(-18)"/><g clip-path="url(#sky-clip)">${(og&&OG_SKY[k])||SKY[k]}</g><circle r="24" fill="url(#sky-shade)"/><path class="rim" d="M-38 0A38 12 0 0 0 38 0" transform="rotate(-18)"/></svg><span>${T(THEMES[k][0])}</span></button>`).join('')+'</div>';
+// The icons to choose from; the pictures themselves are in the program too.
+const APP_ICONS={now:['Classic#icon',"<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"256\" height=\"256\" viewBox=\"0 0 100 100\"><rect width=\"100\" height=\"100\" rx=\"30\" fill=\"#171146\"></rect><ellipse cx=\"40\" cy=\"42\" rx=\"34\" ry=\"22\" fill=\"#d25fc0\" opacity=\".45\"></ellipse><ellipse cx=\"62\" cy=\"62\" rx=\"32\" ry=\"22\" fill=\"#3fa9e0\" opacity=\".5\"></ellipse><ellipse cx=\"54\" cy=\"50\" rx=\"22\" ry=\"16\" fill=\"#7d63ff\" opacity=\".6\"></ellipse><circle cx=\"18\" cy=\"20\" r=\"1.3\" fill=\"#fff\" opacity=\"1\"></circle><circle cx=\"82\" cy=\"18\" r=\"1\" fill=\"#fff\" opacity=\"1\"></circle><circle cx=\"86\" cy=\"72\" r=\"1.4\" fill=\"#fff\" opacity=\"1\"></circle><circle cx=\"14\" cy=\"74\" r=\"0.9\" fill=\"#fff\" opacity=\"1\"></circle><circle cx=\"62\" cy=\"12\" r=\"0.8\" fill=\"#fff\" opacity=\"1\"></circle><circle cx=\"30\" cy=\"88\" r=\"1\" fill=\"#fff\" opacity=\"1\"></circle><g transform=\"translate(50 50) rotate(-34) scale(1)\"><path d=\"M0 -38C18 -26 20 0 6 22C3 27 0 30 0 30C0 30-3 27-6 22C-20 0-18 -26 0 -38Z\" fill=\"#f7f5ff\"></path><path d=\"M0 -30V42\" fill=\"none\" stroke=\"#8a7fc4\" stroke-width=\"2.6\" stroke-linecap=\"round\"></path><path d=\"M0 -14L12 -22M0 0L14 -9M0 14L10 7M0 -8L-13 -16M0 8L-13 -1\" fill=\"none\" stroke=\"#8a7fc4\" stroke-width=\"1.4\" stroke-linecap=\"round\"></path></g></svg>"],
+ moon:['Moon#icon',"<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"256\" height=\"256\" viewBox=\"0 0 100 100\"><defs><linearGradient id=\"a\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#0b0e2e\"/><stop offset=\"1\" stop-color=\"#33246b\"/></linearGradient></defs><rect width=\"100\" height=\"100\" rx=\"30\" fill=\"url(#a)\"/><path d=\"M62 14a34 34 0 1 0 24 52A29 29 0 0 1 62 14z\" fill=\"#ffe9a8\"/><g transform=\"translate(52 50) rotate(32) scale(.82)\"><path d=\"M0 -38C18 -26 20 0 6 22C3 27 0 30 0 30C0 30-3 27-6 22C-20 0-18 -26 0 -38Z\" fill=\"#f7f5ff\"/><path d=\"M0 -30V42\" fill=\"none\" stroke=\"#8a7fc4\" stroke-width=\"3\" stroke-linecap=\"round\"/><path d=\"M0 -14L12 -22M0 0L14 -9M0 14L10 7M0 -8L-13 -16M0 8L-13 -1\" fill=\"none\" stroke=\"#8a7fc4\" stroke-width=\"1.8\" stroke-linecap=\"round\"/></g><circle cx=\"18\" cy=\"20\" r=\"1.5\" fill=\"#fff\"/><circle cx=\"84\" cy=\"30\" r=\"1.1\" fill=\"#fff\"/><circle cx=\"24\" cy=\"80\" r=\"1\" fill=\"#fff\"/><circle cx=\"78\" cy=\"86\" r=\"1.4\" fill=\"#fff\"/></svg>"],
+ ring:['Ring#icon',"<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"256\" height=\"256\" viewBox=\"0 0 100 100\"><defs><linearGradient id=\"a\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#1a1450\"/><stop offset=\"1\" stop-color=\"#0c0a26\"/></linearGradient><linearGradient id=\"p\" x1=\"0\" y1=\"0\" x2=\"1\" y2=\"1\"><stop offset=\"0\" stop-color=\"#ff9ac8\"/><stop offset=\"1\" stop-color=\"#6a5cff\"/></linearGradient></defs><rect width=\"100\" height=\"100\" rx=\"30\" fill=\"url(#a)\"/><path d=\"M12 62C4 50 34 28 62 27\" fill=\"none\" stroke=\"#bfe8ff\" stroke-width=\"4\" stroke-linecap=\"round\"/><circle cx=\"50\" cy=\"50\" r=\"23\" fill=\"url(#p)\"/><path d=\"M12 62c8 12 46 4 66-12\" fill=\"none\" stroke=\"#bfe8ff\" stroke-width=\"4\" stroke-linecap=\"round\"/><g transform=\"translate(77 34) rotate(48) scale(.45)\"><path d=\"M0 -38C18 -26 20 0 6 22C3 27 0 30 0 30C0 30-3 27-6 22C-20 0-18 -26 0 -38Z\" fill=\"#f7f5ff\"/><path d=\"M0 -30V42\" fill=\"none\" stroke=\"#8a7fc4\" stroke-width=\"3\" stroke-linecap=\"round\"/><path d=\"M0 -14L12 -22M0 0L14 -9M0 14L10 7M0 -8L-13 -16M0 8L-13 -1\" fill=\"none\" stroke=\"#8a7fc4\" stroke-width=\"1.8\" stroke-linecap=\"round\"/></g><circle cx=\"20\" cy=\"22\" r=\"1.4\" fill=\"#fff\"/><circle cx=\"82\" cy=\"78\" r=\"1.2\" fill=\"#fff\"/><circle cx=\"30\" cy=\"84\" r=\"0.9\" fill=\"#fff\"/></svg>"],
+ comet:['Comet#icon',"<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"256\" height=\"256\" viewBox=\"0 0 100 100\"><defs><linearGradient id=\"a\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#06122e\"/><stop offset=\"1\" stop-color=\"#123b63\"/></linearGradient><linearGradient id=\"t\" x1=\"0\" y1=\"1\" x2=\"1\" y2=\"0\"><stop offset=\"0\" stop-color=\"#6fe0ff\" stop-opacity=\"0\"/><stop offset=\"1\" stop-color=\"#6fe0ff\"/></linearGradient></defs><rect width=\"100\" height=\"100\" rx=\"30\" fill=\"url(#a)\"/><path d=\"M10 90L48 40L62 54Z\" fill=\"url(#t)\"/><path d=\"M8 70L40 46M32 92L56 62\" stroke=\"url(#t)\" stroke-width=\"3\" stroke-linecap=\"round\"/><g transform=\"translate(62 38) rotate(45) scale(.85)\"><path d=\"M0 -38C18 -26 20 0 6 22C3 27 0 30 0 30C0 30-3 27-6 22C-20 0-18 -26 0 -38Z\" fill=\"#f7f5ff\"/><path d=\"M0 -30V42\" fill=\"none\" stroke=\"#8a7fc4\" stroke-width=\"3\" stroke-linecap=\"round\"/><path d=\"M0 -14L12 -22M0 0L14 -9M0 14L10 7M0 -8L-13 -16M0 8L-13 -1\" fill=\"none\" stroke=\"#8a7fc4\" stroke-width=\"1.8\" stroke-linecap=\"round\"/></g><circle cx=\"22\" cy=\"22\" r=\"1.6\" fill=\"#fff\"/><circle cx=\"40\" cy=\"12\" r=\"0.9\" fill=\"#fff\"/><circle cx=\"86\" cy=\"74\" r=\"1.3\" fill=\"#fff\"/><circle cx=\"68\" cy=\"88\" r=\"0.9\" fill=\"#fff\"/></svg>"],
+ cloud:['Cloud#icon',"<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"256\" height=\"256\" viewBox=\"0 0 100 100\"><defs><linearGradient id=\"a\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#7f8cff\"/><stop offset=\"1\" stop-color=\"#c9a8ff\"/></linearGradient></defs><rect width=\"100\" height=\"100\" rx=\"30\" fill=\"url(#a)\"/><g transform=\"translate(52 40) rotate(-42) scale(.78)\"><path d=\"M0 -38C18 -26 20 0 6 22C3 27 0 30 0 30C0 30-3 27-6 22C-20 0-18 -26 0 -38Z\" fill=\"#fff\"/><path d=\"M0 -30V42\" fill=\"none\" stroke=\"#7a6fc0\" stroke-width=\"3\" stroke-linecap=\"round\"/><path d=\"M0 -14L12 -22M0 0L14 -9M0 14L10 7M0 -8L-13 -16M0 8L-13 -1\" fill=\"none\" stroke=\"#7a6fc0\" stroke-width=\"1.8\" stroke-linecap=\"round\"/></g><g fill=\"#fff\"><circle cx=\"30\" cy=\"75\" r=\"14\"/><circle cx=\"50\" cy=\"70\" r=\"19\"/><circle cx=\"71\" cy=\"76\" r=\"13\"/><rect x=\"28\" y=\"74\" width=\"46\" height=\"15\" rx=\"7.5\"/></g><circle cx=\"18\" cy=\"24\" r=\"1.6\" fill=\"#fff\"/><circle cx=\"82\" cy=\"22\" r=\"1.2\" fill=\"#fff\"/><circle cx=\"86\" cy=\"48\" r=\"0.9\" fill=\"#fff\"/></svg>"],
+ aurora:['Aurora',"<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"256\" height=\"256\" viewBox=\"0 0 100 100\"><defs><linearGradient id=\"a\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#04101f\"/><stop offset=\"1\" stop-color=\"#0a2b3a\"/></linearGradient><linearGradient id=\"g\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#8fffc4\"/><stop offset=\"1\" stop-color=\"#2f8bd6\"/></linearGradient></defs><rect width=\"100\" height=\"100\" rx=\"30\" fill=\"url(#a)\"/><clipPath id=\"c\"><rect width=\"100\" height=\"100\" rx=\"30\"/></clipPath><g clip-path=\"url(#c)\"><path d=\"M0 62C20 34 40 66 58 44S84 28 100 34V56C84 50 76 60 62 70S22 66 0 86Z\" fill=\"url(#g)\" opacity=\".85\"/><path d=\"M0 40C18 22 40 40 56 24S86 10 100 16V26C86 22 74 30 60 40S24 36 0 56Z\" fill=\"#a58bff\" opacity=\".55\"/></g><g transform=\"translate(50 50) rotate(28)\"><path d=\"M0 -38C18 -26 20 0 6 22C3 27 0 30 0 30C0 30-3 27-6 22C-20 0-18 -26 0 -38Z\" fill=\"#f4fbff\"/><path d=\"M0 -30V42\" fill=\"none\" stroke=\"#3b7f95\" stroke-width=\"3\" stroke-linecap=\"round\"/><path d=\"M0 -14L12 -22M0 0L14 -9M0 14L10 7M0 -8L-13 -16M0 8L-13 -1\" fill=\"none\" stroke=\"#3b7f95\" stroke-width=\"1.8\" stroke-linecap=\"round\"/></g><circle cx=\"16\" cy=\"16\" r=\"1.3\" fill=\"#fff\"/><circle cx=\"84\" cy=\"82\" r=\"1.2\" fill=\"#fff\"/><circle cx=\"24\" cy=\"90\" r=\"0.9\" fill=\"#fff\"/></svg>"],
+ sunset:['Sunset',"<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"256\" height=\"256\" viewBox=\"0 0 100 100\"><defs><linearGradient id=\"a\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#3a1a5c\"/><stop offset=\"1\" stop-color=\"#ff8a6a\"/></linearGradient></defs><rect width=\"100\" height=\"100\" rx=\"30\" fill=\"url(#a)\"/><circle cx=\"50\" cy=\"66\" r=\"24\" fill=\"#ffe0a0\"/><path d=\"M0 70Q25 60 50 72T100 68V70A30 30 0 0 1 70 100H30A30 30 0 0 1 0 70Z\" fill=\"#2c1140\"/><g transform=\"translate(50 40) rotate(-28) scale(.72)\"><path d=\"M0 -38C18 -26 20 0 6 22C3 27 0 30 0 30C0 30-3 27-6 22C-20 0-18 -26 0 -38Z\" fill=\"#f7f5ff\"/><path d=\"M0 -30V42\" fill=\"none\" stroke=\"#8a7fc4\" stroke-width=\"3\" stroke-linecap=\"round\"/><path d=\"M0 -14L12 -22M0 0L14 -9M0 14L10 7M0 -8L-13 -16M0 8L-13 -1\" fill=\"none\" stroke=\"#8a7fc4\" stroke-width=\"1.8\" stroke-linecap=\"round\"/></g><circle cx=\"20\" cy=\"20\" r=\"1.4\" fill=\"#fff\"/><circle cx=\"80\" cy=\"24\" r=\"1.1\" fill=\"#fff\"/></svg>"]};
+const iconRow=()=>picks('app_icon',T('App icon'),Object.entries(APP_ICONS).map(([k,[name,art]])=>[k,`<img class="appicon" src="data:image/svg+xml,${encodeURIComponent(art)}" width="36" height="36" alt=""><span>${T(name)}</span>`]),T('For the window, the taskbar and the shortcuts.'));
 const BODIES={
- look:()=>card(T('Theme'),opt('theme',`<div><span class="sr" id="l-theme">${T('Theme')}</span>`+skies()+'</div>')+sw('og_themes',T('Original themes'),T('The night, aurora, sea, sunset and fireflies skies as they were before.'))+'<div class="own">'+swatch('own_sky',T('Sky'))+swatch('own_bar',T('Bars'))+'</div>'+opt('accent',`<div class="set"><label class="lab" for="accent" id="l-accent">${T('Highlight colour')}</label><input id="accent" type="color" data-set="accent"></div>`))
+ look:()=>card(T('Theme'),opt('theme',`<div><span class="sr" id="l-theme">${T('Theme')}</span>`+skies()+'</div>')+sw('og_themes',T('Original themes'),T('The night, aurora, sea, sunset and fireflies skies as they were before.'))+sw('og_planets',T('Original planets'),T('The planets as they were drawn before.'))+'<div class="own">'+swatch('own_sky',T('Sky'))+swatch('own_bar',T('Bars'))+'</div>'+opt('accent',`<div class="set"><label class="lab" for="accent" id="l-accent">${T('Highlight colour')}</label><input id="accent" type="color" data-set="accent"></div>`))
   +card(T('Light and dark'),sw('dark_sites',T('Dark mode'),T('Websites with a dark look use it, and settings, panels and menus turn black.'))+sw('dark_pages',T('Darken bright websites'),T('For sites without a dark look. Starts working after a restart.'))+sw('colorblind',T('Colourblind mode'),T('Blue and orange instead of red and green, with marks and shapes besides the colour.')))
   +card(T('Layout'),picks('layout',T('Arranged like'),Object.entries(LAYOUTS).map(([k,[name]])=>[k,name]),T("Tabs, buttons and side bars where that browser has them. The colours and art stay Featherfall's."))+sw('vertical_tabs',T('Tabs down the side'))+range('corners',T('Corners'),0,32,1)+range('planet_size',T('Planet size'),70,130,5)+sw('motion',T('Animations')))
+  +card(T('App icon'),iconRow())
   +card(T('Home screen'),sw('stars',T('Stars'))+sw('shooting_star',T('Shooting star'))+sw('clock',T('Clock')))
   +card(T('Background picture'),`<div class="opt"><label class="row" tabindex="0" role="button"><span>${T('Choose a picture')}</span><b aria-hidden="true">›</b><input id="pick" type="file" accept="image/*" hidden></label><span class="sr" id="l-picture">${T('Background picture')}</span>`+def('picture',' l-picture','data-def="picture" data-do="nopicture"')+'</div>')
   +card('',opt('language','<label class="set">'+lab(T('Language'),'','language')+'<select data-set="language">'+Object.entries(LANGUAGES).map(([code,name])=>`<option value="${code}" lang="${code}">${name}</option>`).join('')+'</select></label>')),
@@ -1348,12 +1443,33 @@ addEventListener('resize',()=>{if(asking&&!$('#suggest').hidden)placeOffers();})
 // A press anywhere on the list leaves the field with the keyboard, so the list stays.
 $('#suggest').addEventListener('mousedown',e=>e.preventDefault());
 // The shooting star; the browser shows the page when it has gone by.
-function go(text,cmd='go'){if(S.page||S.settingsPage){say(cmd,text);return}if(breaking||!text.trim())return;say(cmd,text);$('#adder').hidden=true;
+// The way of the star to a clicked planet: through its middle, from one side of the window to the
+// other, at the angle nearest the usual one that keeps clear of the cloud.
+function aim(ball){const fx=$('#effects').getBoundingClientRect(),k=stageScale(),at=(x,y)=>[(x-fx.left)/k,(y-fx.top)/k];
+ const b=ball.querySelector('svg').getBoundingClientRect(),[px,py]=at(b.left+b.width/2,b.top+b.height/2),c=$('#cloud').getBoundingClientRect();
+ const corners=[[c.left,c.top],[c.right,c.top],[c.left,c.bottom],[c.right,c.bottom]].map(([x,y])=>at(x,y));
+ const way=a=>[Math.cos(a*Math.PI/180),Math.sin(a*Math.PI/180)];
+ const clear=a=>{const[ux,uy]=way(a),d=corners.map(([x,y])=>(y-py)*ux-(x-px)*uy),lo=Math.min(...d),hi=Math.max(...d);return lo>0?lo:hi<0?-hi:-Math.min(hi,-lo)};
+ const angles=[9.6,-9.6,0,20,-20,30,-30,40,-40,50,-50,60,-60,72,-72,84,-84];
+ const angle=angles.find(a=>clear(a)>=12)??angles.reduce((m,a)=>clear(a)>clear(m)?a:m),[ux,uy]=way(angle);
+ const[left,top]=at(0,0),[right,bottom]=at(innerWidth,innerHeight);
+ // How far to the window's edge, forwards (1) or back (-1).
+ const edge=f=>Math.min((f>0?right-px:px-left)/ux,uy*f>0?(bottom-py)/(uy*f):uy*f<0?(top-py)/(uy*f):Infinity)+40;
+ const back=Math.max(500,edge(-1)),on=edge(1)+360,to=t=>`translate(${px+ux*t}px,${py+uy*t}px) rotate(${angle}deg)`;
+ return{x:px,y:py,from:to(-back),to:to(on),hit:1100*back/(back+on)};}
+function go(text,cmd='go',ball){if(S.page||S.settingsPage){say(cmd,text);return}if(breaking||!text.trim())return;say(cmd,text);$('#adder').hidden=true;
  if(still.matches||S.settings.shooting_star===false)return;$('#where').blur();document.body.classList.add('onpage');
  const fx=$('#effects');fx.innerHTML='<div class="abs" id="comet"><i></i><b>★</b></div>';
- for(let i=0;i<22;i++){const p=document.createElement('span'),x=380+Math.random()*500,s=20+Math.random()*60;p.className='puff';
+ // A clicked planet: the star goes through it, and it bursts where the cloud would have.
+ $('#home').className=ball?'breaking through':'breaking';
+ if(ball){const way=aim(ball),comet=$('#comet');comet.className='abs aimed';comet.animate([{transform:way.from},{transform:way.to}],{duration:1100,fill:'forwards'});
+  anim(ball,[{scale:1},{scale:1.3,offset:.3},{scale:1}],{delay:way.hit,duration:420,easing:'ease-out'});
+  for(let i=0;i<12;i++){sparkle(way.x,way.y,Math.cos(i*.524)*120,Math.sin(i*.524)*120,way.hit);
+   const p=document.createElement('span'),s=10+i%4*7;p.className='puff';
+   p.style.cssText=`left:${way.x-s/2}px;top:${way.y-s/2}px;width:${s}px;height:${s}px;animation-delay:${way.hit/1000}s;--x:${Math.cos(i*.524+.26)*(60+i%3*25)}px;--y:${Math.sin(i*.524+.26)*(60+i%3*25)}px`;fx.append(p);}}
+ else for(let i=0;i<22;i++){const p=document.createElement('span'),x=380+Math.random()*500,s=20+Math.random()*60;p.className='puff';
   p.style.cssText=`left:${x}px;top:${320+Math.random()*90}px;width:${s}px;height:${s}px;animation-delay:${.36+(x-380)/1350}s;--x:${180+Math.random()*320}px;--y:${-90+Math.random()*220}px`;fx.append(p);}
- $('#home').className='breaking';breaking=setTimeout(()=>{breaking=0;if(!S.page){$('#home').className='';fx.textContent='';document.body.classList.remove('onpage');}},3000);}
+ breaking=setTimeout(()=>{breaking=0;if(!S.page){$('#home').className='';fx.textContent='';document.body.classList.remove('onpage');}},3000);}
 $('#where').addEventListener('keydown',e=>{if(e.key==='Enter')go(e.target.value)});
 $('#go').addEventListener('submit',e=>{e.preventDefault();go($('#addr').value);$('#addr').blur();});
 $('#addr').addEventListener('focus',e=>{const url=S.url||'';if(e.target.value===shortAddress(url))e.target.value=url;e.target.select()});
@@ -1364,7 +1480,7 @@ addEventListener('click',e=>{if(dragged){dragged=false;if(e.detail)return}
   const el=e.target.closest('[data-do]');if(!e.target.closest('#adder')&&el?.dataset.do!=='add')$('#adder').hidden=true;if(!el){if(S.panel&&!e.target.closest('#panel'))say('panel','');return}
  if(el.getAttribute('aria-disabled')==='true')return;
  const i=el.dataset.do.indexOf(':'),d=i<0?el.dataset.do:el.dataset.do.slice(0,i),arg=i<0?'':el.dataset.do.slice(i+1);
- if(d==='open')go(el.parentElement.dataset.url);
+ if(d==='open')go(el.parentElement.dataset.url,'go',el);
  else if(d==='del'){const p=el.parentElement,[x,y]=[parseFloat(p.style.left),parseFloat(p.style.top)];for(let k=0;k<12;k++)sparkle(x,y-14,Math.cos(k*.52)*110,Math.sin(k*.52)*110,0);
   const done=()=>say('remove',p.dataset.url),a=anim(p,[{transform:'scale(1)',opacity:1},{transform:'scale(0)',opacity:0}],{duration:350,easing:'ease-in',fill:'forwards'});if(a)a.onfinish=done;else done();}
  else if(d==='add'){const f=$('#adder');f.hidden=!f.hidden;f.style.left=Math.max(0,spots[HOME][0]-330)+'px';f.style.top=Math.min(spots[HOME][1]+80,720)+'px';if(!f.hidden)$('#newsite').focus();}
@@ -1520,8 +1636,8 @@ $('#tabmenu').addEventListener('keydown',e=>{const box=e.currentTarget,rows=[...
 const planetEl=url=>all('#planets .planet[data-url]').find(p=>p.dataset.url===url);
 function planetBody(el){const url=menu.url,now=S.planets&&Object.hasOwn(S.planets,url)&&Object.hasOwn(LOOKS,S.planets[url])?S.planets[url]:'auto';
  const look=(k,name,p,col)=>{const b=make('button');b.dataset.m='look';b.dataset.arg=k;b.setAttribute('role','menuitemradio');b.setAttribute('aria-checked',now===k);
-  b.innerHTML=`<svg viewBox="-76 -60 152 120" aria-hidden="true">${globe(p,col)}</svg>`;b.append(make('span','',T(name)));return b};
- const all=[look('auto','Automatic',usual(url),site(url).col),...Object.entries(LOOKS).map(([k,[name,col,surf,ring]])=>look(k,name,{surf,ring:ring?.[0],tilt:ring?.[1]},col))];
+  b.innerHTML=`<svg viewBox="-76 -60 152 120" aria-hidden="true">${drawing(p,col)}</svg>`;b.append(make('span','',T(name)));return b};
+ const all=[look('auto','Automatic',usual(url),site(url).col),...Object.entries(LOOKS).map(([k,[name,col,surf,ring]])=>look(k,name,{look:k,surf,ring:ring?.[0],tilt:ring?.[1]},col))];
  const rows=[0,5].map(i=>{const r=make('div','looks');r.setAttribute('role','group');r.setAttribute('aria-label',T('Planet'));r.append(...all.slice(i,i+5));return r});
  return[make('p','theirs',el.querySelector('span').textContent),...rows,make('hr'),item('edit',T('Edit shortcuts'),'settings'),item('delete',T('Delete shortcut'),'close')];}
 function openPlanetMenu(el,x,y){closeTabMenu();unask();$('#adder').hidden=true;qrFor=null;

@@ -324,5 +324,14 @@
 "Page stopped": "Pagina interrotta",
 "This page stopped working": "Questa pagina ha smesso di funzionare",
 "Featherfall needs the Microsoft Edge WebView2 Runtime, which is not on this PC.\n\nOpen Microsoft's download page now? Install the \"Evergreen\" runtime, then start Featherfall again.": "Featherfall richiede il runtime Microsoft Edge WebView2, che non è presente su questo PC.\n\nAprire ora la pagina di download di Microsoft? Installa il runtime «Evergreen», poi riavvia Featherfall.",
-"Featherfall could not start.\n\n{error}": "Impossibile avviare Featherfall.\n\n{error}"
+"Featherfall could not start.\n\n{error}": "Impossibile avviare Featherfall.\n\n{error}",
+"App icon": "Icona dell’app",
+"For the window, the taskbar and the shortcuts.": "Per la finestra, la barra delle applicazioni e i collegamenti.",
+"Classic#icon": "Classica",
+"Moon#icon": "Luna",
+"Ring#icon": "Anello",
+"Comet#icon": "Cometa",
+"Cloud#icon": "Nuvola",
+"Original planets": "Pianeti originali",
+"The planets as they were drawn before.": "I pianeti com’erano disegnati prima."
 }

@@ -4,7 +4,18 @@
 use std::cell::RefCell;
 use std::collections::HashSet;
 use std::collections::VecDeque;
+use std::os::windows::ffi::OsStrExt;
 use std::rc::Rc;
+use tao::platform::windows::IconExtWindows;
+use tao::window::Icon;
+use windows::Win32::System::Com::{
+    CLSCTX_INPROC_SERVER, CoCreateInstance, CoTaskMemFree, IPersistFile, STGM_READWRITE,
+};
+use windows::Win32::UI::Shell::{
+    FOLDERID_Desktop, FOLDERID_Programs, IShellLinkW, KF_FLAG_DEFAULT, SHCNE_ASSOCCHANGED,
+    SHCNF_IDLIST, SHChangeNotify, SHGetKnownFolderPath, ShellLink,
+};
+use windows_core::PCWSTR;
 
 use adblock::Engine;
 use tao::event_loop::EventLoopProxy;
@@ -740,4 +751,58 @@ pub fn tell(text: &str) {
 /// A yes or no question.
 pub fn ask(text: &str) -> bool {
     message(text, MB_YESNO | MB_ICONWARNING) == IDYES
+}
+
+/// Shows one of the icons build.rs packed on the window and the taskbar, and puts it on the
+/// shortcuts the installer made.
+pub fn app_icon(window: &Window, resource: u16) {
+    if let Ok(icon) = Icon::from_resource(resource, None) {
+        window.set_window_icon(Some(icon.clone()));
+        window.set_taskbar_icon(Some(icon));
+    }
+    if let Err(e) = shortcut_icons(resource) {
+        eprintln!("featherfall: shortcut icons: {e}");
+    }
+}
+
+/// The desktop and Start menu shortcuts, where they lead to this program.
+fn shortcut_icons(resource: u16) -> Result<(), Box<dyn std::error::Error>> {
+    let program = std::env::current_exe()?;
+    let wide = |text: &std::ffi::OsStr| -> Vec<u16> { text.encode_wide().chain([0]).collect() };
+    let mut changed = false;
+    for folder in [&FOLDERID_Desktop, &FOLDERID_Programs] {
+        let path = unsafe {
+            let found = SHGetKnownFolderPath(folder, KF_FLAG_DEFAULT, None)?;
+            let path = found.to_string();
+            CoTaskMemFree(Some(found.0 as *const _));
+            std::path::PathBuf::from(path?).join("Featherfall.lnk")
+        };
+        if !path.is_file() {
+            continue;
+        }
+        unsafe {
+            let link: IShellLinkW = CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER)?;
+            let file: IPersistFile = link.cast()?;
+            file.Load(PCWSTR(wide(path.as_os_str()).as_ptr()), STGM_READWRITE)?;
+            let mut target = [0u16; 1024];
+            link.GetPath(&mut target, std::ptr::null_mut(), 0)?;
+            let end = target.iter().position(|&c| c == 0).unwrap_or(0);
+            let target = String::from_utf16_lossy(&target[..end]);
+            // Another copy of the program keeps its own shortcuts as they are.
+            if !target.eq_ignore_ascii_case(&program.to_string_lossy()) {
+                continue;
+            }
+            // A negative number asks for the resource of that number.
+            link.SetIconLocation(
+                PCWSTR(wide(program.as_os_str()).as_ptr()),
+                -i32::from(resource),
+            )?;
+            file.Save(PCWSTR(wide(path.as_os_str()).as_ptr()), true)?;
+            changed = true;
+        }
+    }
+    if changed {
+        unsafe { SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST, None, None) };
+    }
+    Ok(())
 }

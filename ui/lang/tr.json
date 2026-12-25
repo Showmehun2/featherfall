@@ -319,5 +319,14 @@
 "Page stopped": "Sayfa durdu",
 "This page stopped working": "Bu sayfa çalışmayı bıraktı",
 "Featherfall needs the Microsoft Edge WebView2 Runtime, which is not on this PC.\n\nOpen Microsoft's download page now? Install the \"Evergreen\" runtime, then start Featherfall again.": "Featherfall, bu bilgisayarda bulunmayan Microsoft Edge WebView2 Runtime'ı gerektiriyor.\n\nMicrosoft'un indirme sayfası şimdi açılsın mı? “Evergreen” çalışma zamanını kurup Featherfall'ı yeniden başlatın.",
-"Featherfall could not start.\n\n{error}": "Featherfall başlatılamadı.\n\n{error}"
+"Featherfall could not start.\n\n{error}": "Featherfall başlatılamadı.\n\n{error}",
+"App icon": "Uygulama simgesi",
+"For the window, the taskbar and the shortcuts.": "Pencere, görev çubuğu ve kısayollar için.",
+"Classic#icon": "Klasik",
+"Moon#icon": "Ay",
+"Ring#icon": "Halka",
+"Comet#icon": "Kuyruklu yıldız",
+"Cloud#icon": "Bulut",
+"Original planets": "Özgün gezegenler",
+"The planets as they were drawn before.": "Gezegenlerin önceki çizimleri."
 }
