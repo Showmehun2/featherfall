@@ -218,9 +218,16 @@ impl App {
                 (Some(_), state) => state,
             }),
             "downloads": downloads,
+            "downloading": self.downloads.summary(),
             "siteOff": self.sites.is_off(icon_key(&tab.url), tab.private),
             "page": !tab.url.is_empty() && tab.reveal.is_none(),
             "settingsPage": tab.settings,
+            // Whether the back arrow leads anywhere: on a page as the engine says; the
+            // settings give back the page they took the place of.
+            "back": tab.view.as_ref().is_some_and(|view| {
+                tab.settings
+                    || (!tab.url.is_empty() && tab.reveal.is_none() && win::can_go_back(view))
+            }),
             "section": self.section,
             "languages": tab.settings.then_some(translate::LANGUAGES),
             "translated": translate::original(&tab.url).is_some(),
@@ -231,6 +238,7 @@ impl App {
             "memory": self.memory,
             "shortcuts": self.saved.shortcuts,
             "names": self.saved.names,
+            "planets": self.saved.planets,
             "settings": self.saved.settings,
             "panel": (!self.panel.is_empty()).then_some(&self.panel),
             "extensions": extensions,

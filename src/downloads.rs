@@ -46,6 +46,8 @@ pub struct Item<H> {
     private: bool,
     /// Its private tab is gone: dropped from the list as soon as it no longer runs.
     forgotten: bool,
+    /// Finished since the list was last looked at.
+    unseen: bool,
     pub path: String,
     received: u64,
     total: u64,
@@ -88,6 +90,7 @@ impl<H> List<H> {
             tab,
             private,
             forgotten: false,
+            unseen: progress.state == State::Done,
             path: progress.path,
             received: progress.received,
             total: progress.total,
@@ -112,6 +115,7 @@ impl<H> List<H> {
             }
             item.received = now.received;
             item.total = now.total;
+            item.unseen |= item.state != State::Done && now.state == State::Done;
             item.state = now.state;
         }
         self.items.retain(|i| !i.forgotten || i.state.busy());
@@ -142,6 +146,31 @@ impl<H> List<H> {
     /// Empties the list of everything that is not running or paused; the files stay.
     pub fn clear(&mut self) {
         self.items.retain(|i| i.state.busy());
+    }
+
+    /// The person has looked at the list.
+    pub fn seen(&mut self) {
+        for item in &mut self.items {
+            item.unseen = false;
+        }
+    }
+
+    /// What the button in the bar shows: how many are under way, how far they are together
+    /// in percent (nothing when a size is not known), and whether one finished unseen.
+    pub fn summary(&self) -> Value {
+        let busy = || self.items.iter().filter(|i| i.state.busy());
+        let (mut received, mut total) = (0u64, 0u64);
+        for item in busy() {
+            received = received.saturating_add(item.received.min(item.total));
+            total = total.saturating_add(item.total);
+        }
+        let known = busy().all(|i| i.total > 0);
+        let part = (known && total > 0).then(|| (received as f64 / total as f64 * 100.0) as u8);
+        json!({
+            "busy": busy().count(),
+            "part": part,
+            "done": self.items.iter().any(|i| i.unseen),
+        })
     }
 
     /// Newest first, as the browser's page takes it.
@@ -373,5 +402,36 @@ mod tests {
             assert!(!shown_name(path).contains(['/', '\\']), "{path}");
         }
         assert_eq!(shown_name("x/a\u{202e}txt.exe\r\n\0"), "atxt.exe");
+    }
+
+    #[test]
+    fn the_button_shows_progress_and_what_finished() {
+        let at = |received, total, state| Progress {
+            path: "a.zip".into(),
+            received,
+            total,
+            state,
+        };
+        let mut list: List<()> = List::default();
+        assert_eq!(
+            list.summary(),
+            json!({"busy": 0, "part": null, "done": false})
+        );
+        list.add(1, false, at(10, 100, State::Running), ());
+        list.add(1, false, at(50, 100, State::Paused), ());
+        assert_eq!(
+            list.summary(),
+            json!({"busy": 2, "part": 30, "done": false})
+        );
+        list.add(1, false, at(5, 0, State::Running), ());
+        assert_eq!(list.summary()["part"], Value::Null);
+        list.refresh(|()| at(100, 100, State::Done));
+        assert_eq!(
+            list.summary(),
+            json!({"busy": 0, "part": null, "done": true})
+        );
+        list.seen();
+        list.refresh(|()| at(100, 100, State::Done));
+        assert_eq!(list.summary()["done"], false);
     }
 }

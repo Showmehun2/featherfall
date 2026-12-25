@@ -35,7 +35,8 @@ If yours does not,
 
 ## What it does
 
-- A home sky with up to nine shortcut planets. Add, remove, rename or drag them. Planets show
+- A home sky with up to nine shortcut planets. Add, remove, rename or drag them; right-click one to
+  choose which planet it is. Planets show
   each website's own icon.
 - H.264 video and AAC sound play, as in Edge.
 - The engine is Microsoft's WebView2 Runtime, which Microsoft keeps updated.
