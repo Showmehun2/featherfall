@@ -79,7 +79,7 @@ Settings has a tab of its own (Ctrl+,), and is black while **Dark mode** is on.
 
 | Section | What is there |
 |---|---|
-| Look | Theme, highlight colour, dark mode, tabs down the side, corners, planet size, stars, shooting star, clock, background picture, language (English or Hungarian) |
+| Look | Theme, the original skies of before, highlight colour, dark mode, tabs down the side, corners, planet size, stars, shooting star, clock, background picture, language (English or Hungarian) |
 | Search | DuckDuckGo, Brave Search, Startpage, Google or Bing; suggestions; translation language |
 | Privacy | Ad blocker, tracker blocker, cookie pop-ups, permissions, strict tracking protection, proxy, forget everything on close, clear data now |
 | Passwords | Set up, unlock, add, import and delete saved passwords |
