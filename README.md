@@ -43,7 +43,9 @@ If yours does not,
 - H.264 video and AAC sound play, as in Edge.
 - The engine is Microsoft's WebView2 Runtime, which Microsoft keeps updated.
 - The blocker can be turned off for one site: click the shield above the page.
-- Tabs, private tabs, back and forward. Tabs you do not look at go to sleep.
+- Tabs, private tabs, back and forward. Tabs you do not look at go to sleep, and after five
+  minutes are closed until you click them again. A tab where you typed something is kept.
+- A minimized window gives memory back.
 - An ad and tracker blocker using Brave's [adblock-rust](https://github.com/brave/adblock-rust),
   and hiding of many cookie pop-ups.
 - Camera, microphone, location and notification requests are refused unless you turn that off.

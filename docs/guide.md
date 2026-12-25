@@ -33,7 +33,11 @@ choose Featherfall yourself.
 
 - **Tabs** are at the top. Click a tab to show it, × or the middle mouse button to close it,
   + for a new one. Up to 12.
-- A **moon** on a tab means it is asleep to save memory. Click it to wake it.
+- A **moon** on a tab means it is asleep to save memory. Click it to wake it. After five
+  minutes asleep a tab is closed to free its memory: it stays in the row, loads again when you
+  click it, and **Back** starts over. Tabs where you typed something, or stopped a long video
+  part of the way, are not closed. Private tabs are never closed. When your computer is nearly
+  out of memory, sleeping tabs are closed at once.
 - 🕶 means a private tab. 🔊 means the tab plays sound: click it to mute or unmute.
 - **Back, Reload, Forward**, and **Home** (back to the sky).
 - **Address bar:** type an address or a search. While you type, matching bookmarks and history
@@ -110,6 +114,7 @@ proxy.
 |---|---|
 | Search with | DuckDuckGo, Brave Search, Startpage, Google or Bing |
 | Sleep unused tabs | After 30 seconds, 1 minute, 5 minutes, or never |
+| Close sleeping tabs after | 1, 5 or 20 minutes, 1 hour, or never |
 | Animations | Off stops the moving things |
 | Use fewer processes (less memory) | Lets pages share fewer processes |
 | Reopen tabs next time | Opens your tabs again at the next start (not private ones) |
