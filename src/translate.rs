@@ -3,7 +3,7 @@
 use crate::model::{encode, is_web};
 
 /// The languages a page can be put into: code and own name.
-pub const LANGUAGES: [(&str, &str); 16] = [
+pub const LANGUAGES: [(&str, &str); 19] = [
     ("en", "English"),
     ("hu", "Magyar"),
     ("de", "Deutsch"),
@@ -11,12 +11,15 @@ pub const LANGUAGES: [(&str, &str); 16] = [
     ("es", "Español"),
     ("it", "Italiano"),
     ("pt", "Português"),
+    ("nl", "Nederlands"),
     ("ro", "Română"),
+    ("cs", "Čeština"),
     ("sk", "Slovenčina"),
     ("pl", "Polski"),
     ("uk", "Українська"),
     ("ru", "Русский"),
     ("tr", "Türkçe"),
+    ("id", "Bahasa Indonesia"),
     ("zh-CN", "中文"),
     ("ja", "日本語"),
     ("ko", "한국어"),

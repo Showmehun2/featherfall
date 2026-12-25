@@ -21,6 +21,7 @@ use webview2_com::{
     WindowCloseRequestedEventHandler, take_pwstr,
 };
 use windows::Win32::Foundation::{CloseHandle, HWND};
+use windows::Win32::Globalization::{GetUserPreferredUILanguages, MUI_LANGUAGE_NAME};
 use windows::Win32::Graphics::Dwm::{
     DWMWA_BORDER_COLOR, DWMWA_CAPTION_COLOR, DWMWA_TEXT_COLOR, DWMWA_USE_IMMERSIVE_DARK_MODE,
     DWMWINDOWATTRIBUTE, DwmSetWindowAttribute,
@@ -714,6 +715,18 @@ pub fn watch(view: &WebView, id: usize, proxy: EventLoopProxy<Told>) -> windows_
             &mut token,
         )
     }
+}
+
+/// The name of the language Windows shows itself in, such as "de-DE".
+pub fn display_language() -> Option<String> {
+    // Room for a list of them, of which the first is the one shown.
+    let mut names = [0u16; 512];
+    let (mut count, mut length) = (0, names.len() as u32);
+    let list = Some(PWSTR(names.as_mut_ptr()));
+    unsafe { GetUserPreferredUILanguages(MUI_LANGUAGE_NAME, &mut count, list, &mut length) }
+        .ok()?;
+    let first = names.split(|&unit| unit == 0).next()?;
+    (!first.is_empty()).then(|| String::from_utf16_lossy(first))
 }
 
 fn message(text: &str, style: MESSAGEBOX_STYLE) -> MESSAGEBOX_RESULT {

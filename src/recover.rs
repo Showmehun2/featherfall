@@ -8,6 +8,8 @@ use std::time::{Duration, Instant};
 
 use serde::de::DeserializeOwned;
 
+use crate::lang;
+
 /// Where Microsoft offers the WebView2 runtime.
 pub const RUNTIME_PAGE: &str = "https://developer.microsoft.com/microsoft-edge/webview2/";
 
@@ -92,30 +94,35 @@ fn escape(text: &str) -> String {
 
 /// Shown in place of a page whose process ended. Its own button, and the browser's reload,
 /// both go back to the page.
-pub fn crash_page(url: &str) -> String {
+pub fn crash_page(language: &str, url: &str) -> String {
     let shown = escape(url);
     let quoted = serde_json::Value::from(url)
         .to_string()
         .replace('<', "\\u003c");
     format!(
-        "<!doctype html><meta charset=\"utf-8\"><title>Page stopped</title>\
+        "<!doctype html><html lang=\"{language}\"><meta charset=\"utf-8\"><title>{title}</title>\
 <style>body{{background:#0d1130;color:#e8ebff;font:16px system-ui;text-align:center;padding:18vh 24px}}\
 a{{display:inline-block;margin-top:16px;padding:10px 28px;border-radius:20px;background:#5b6cff;color:#fff;text-decoration:none}}\
 p{{overflow-wrap:anywhere;opacity:.7}}</style>\
-<h1>This page stopped working</h1><p>{shown}</p><a href=\"{shown}\">Reload</a>\
-<script>if(performance.getEntriesByType('navigation')[0]?.type==='reload')location.replace({quoted})</script>"
+<h1>{heading}</h1><p>{shown}</p><a href=\"{shown}\">{reload}</a>\
+<script>if(performance.getEntriesByType('navigation')[0]?.type==='reload')location.replace({quoted})</script>",
+        title = escape(&lang::tr(language, "Page stopped")),
+        heading = escape(&lang::tr(language, "This page stopped working")),
+        reload = escape(&lang::tr(language, "Reload")),
     )
 }
 
 /// What to tell someone when the browser cannot start.
-pub fn start_message(runtime_missing: bool, error: &str) -> String {
+pub fn start_message(language: &str, runtime_missing: bool, error: &str) -> String {
     if runtime_missing {
-        "Featherfall needs the Microsoft Edge WebView2 Runtime, which is not on this PC.\n\n\
-         Open Microsoft's download page now? Install the \"Evergreen\" runtime, then start \
-         Featherfall again."
-            .into()
+        lang::tr(
+            language,
+            "Featherfall needs the Microsoft Edge WebView2 Runtime, which is not on this PC.\n\n\
+             Open Microsoft's download page now? Install the \"Evergreen\" runtime, then start \
+             Featherfall again.",
+        )
     } else {
-        format!("Featherfall could not start.\n\n{error}")
+        lang::tr(language, "Featherfall could not start.\n\n{error}").replace("{error}", error)
     }
 }
 
@@ -158,7 +165,7 @@ mod tests {
 
     #[test]
     fn the_crash_page_cannot_be_broken_out_of() {
-        let page = crash_page("https://a.example/\"></a><script>alert(1)</script>");
+        let page = crash_page("en", "https://a.example/\"></a><script>alert(1)</script>");
         assert_eq!(page.matches("<script>").count(), 1);
         assert!(!page.contains("\"></a><script>"));
     }

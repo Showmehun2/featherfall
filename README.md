@@ -97,7 +97,10 @@ see [docs/ram.md](docs/ram.md).
 - Tabs along the top or down the left side, coloured tab groups, and two pages side by side.
 - The QR code is made on your PC; the address is sent nowhere.
 - Bright websites can be darkened (after a restart).
-- English or Hungarian.
+- The interface is in English, German, Spanish, French, Italian, Portuguese (Brazil), Dutch,
+  Polish, Romanian, Czech, Slovak, Hungarian, Turkish, Russian, Ukrainian, Indonesian, Chinese
+  (Simplified), Japanese or Korean. A first start follows the language of Windows; Settings
+  changes it at once.
 - It asks GitHub at start, and every six hours, whether a newer version has been released. The
   menu then offers it: one click downloads the installer from the release, checks it, installs
   it and opens Featherfall again with your tabs. Nothing is downloaded or installed before that.

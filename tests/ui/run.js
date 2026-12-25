@@ -10,9 +10,15 @@ const font = (name) => fs.readFileSync(path.join(__dirname, '../../ui/fonts', na
 const HTML = fs.readFileSync(path.join(__dirname, '../../ui/index.html'), 'utf8')
   .replace('__OUTFIT__', font('outfit-latin.woff2')).replace('__OUTFIT_EXT__', font('outfit-latin-ext.woff2'));
 const shots = process.argv[2];
+// Each language by its own name, as the page offers them.
+const NAMED = Object.fromEntries([...HTML.match(/const LANGUAGES=\{(.*?)\};/)[1].matchAll(/(?:'([^']+)'|(\w+)):'([^']+)'/g)]
+  .map((m) => [m[1] || m[2], m[3]]));
+// The words of every language, as src/lang.rs has them.
+const lang = path.join(__dirname, '../../ui/lang');
+const WORDS = Object.fromEntries(fs.readdirSync(lang).map((f) => [f.slice(0, -5), JSON.parse(fs.readFileSync(path.join(lang, f), 'utf8'))]));
 
 // What src/app.rs does with the page's messages, as far as the page can tell.
-function fakeApp() {
+function fakeApp(WORDS) {
   const S = {
     settings: { theme: 'night', search: 'duckduckgo', blocker: true, cookie_popups: true, block_permissions: true, strict_tracking: true,
       do_not_track: true, clean_links: true, sleep_after: 30, close_after: 300, round: true, motion: true, share_processes: false,
@@ -44,6 +50,8 @@ function fakeApp() {
     if (!t) return;
     // Icons are no longer part of the state: they come before it, when the set changes.
     if (JSON.stringify(S.icons) !== S.sentIcons) { S.sentIcons = JSON.stringify(S.icons); window.ff.icons(JSON.parse(S.sentIcons)); }
+    // As the app does: the words of the chosen language only, and only when it changes.
+    if (S.worded !== S.settings.language) { S.worded = S.settings.language; window.ff.words(S.worded, WORDS[S.worded]); }
     window.ff.apply(JSON.parse(JSON.stringify({
       page: !!t.url && !t.reveal, settingsPage: !!t.settings, translated: !!t.translated,
       tabs: S.tabs.map((x) => ({ id: x.id, title: x.title, host: x.url.replace(/^.*?:\/\//, '').split(/[/?#]/)[0],
@@ -284,7 +292,7 @@ async function tabsAndPopups(browser, errors) {
     p = await browser.newPage({ viewport: { width: 1280, height: 860 } });
     p.on('pageerror', (e) => errors.push(e.message));
     p.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
-    await p.addInitScript(fakeApp);
+    await p.addInitScript(fakeApp, WORDS);
     await p.route('http://ff.test/', (r) => r.fulfill({ contentType: 'text/html; charset=utf-8', body: HTML }));
     await p.goto('http://ff.test/');
     await p.waitForTimeout(500);
@@ -707,7 +715,7 @@ async function home(browser, errors) {
   const p = await browser.newPage({ viewport: { width: 1280, height: 860 } });
   p.on('pageerror', (e) => errors.push(e.message));
   p.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
-  await p.addInitScript(fakeApp);
+  await p.addInitScript(fakeApp, WORDS);
   await p.route('http://ff.test/', (r) => r.fulfill({ contentType: 'text/html; charset=utf-8', body: HTML }));
   await p.goto('http://ff.test/');
   const wait = (ms) => p.waitForTimeout(ms);
@@ -836,12 +844,163 @@ async function home(browser, errors) {
   await p.close();
 }
 
+// ---- Languages: every screen is in the chosen one, and nothing overflows in any ----
+async function languages(browser, errors) {
+  const p = await browser.newPage({ viewport: { width: 1280, height: 860 } });
+  p.on('pageerror', (e) => errors.push(e.message));
+  p.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
+  await p.addInitScript(fakeApp, WORDS);
+  await p.route('http://ff.test/', (r) => r.fulfill({ contentType: 'text/html; charset=utf-8', body: HTML }));
+  await p.goto('http://ff.test/');
+  await p.waitForTimeout(500);
+  const wait = (ms) => p.waitForTimeout(ms);
+  const shot = async (name) => shots && p.screenshot({ path: path.join(shots, name + '.png') });
+  const app = async (cmd, arg = '') => { await p.evaluate(([c, a]) => window.app.command(c, a), [cmd, String(arg)]); await wait(60); };
+  const set = async (change) => { await p.evaluate((change) => { Object.assign(window.app.S, change); window.app.show(); }, change); await wait(60); };
+
+  // Something for every list to show.
+  await p.evaluate(() => { const { S, command } = window.app; S.settings.shooting_star = false; S.settings.motion = false;
+    command('go', 'https://a.example/'); command('bookmark', ''); command('new', ''); command('go', 'https://b.example/');
+    S.downloads = ['running', 'paused', 'done', 'failed', 'cancelled'].map((state, i) => ({ id: i + 1, name: i ? 'a.zip' : '', received: 2500000, total: 10000000, state, resume: state === 'paused' }));
+    S.downloading = { busy: 2, part: 40, done: false }; command('new', ''); });
+  await wait(300);
+
+  // Each screen, by name, and how to get there from the last.
+  const home = async () => { await app('panel', ''); await p.keyboard.press('Escape'); const id = await p.evaluate(() => window.app.S.tabs.find((t) => !t.url && !t.settings)?.id);
+    if (id) await app('pick', id); else await app('new'); };
+  const page = async () => { await home(); await app('pick', await p.evaluate(() => window.app.S.tabs.find((t) => t.url === 'https://b.example/').id)); };
+  const panel = (name) => async () => { await page(); await app('panel', name); };
+  const section = (name) => async () => { await home(); await app('settings', name); };
+  const SCREENS = {
+    home,
+    'planet-menu': async () => { await home(); await p.click('.planet[data-url] .ball', { button: 'right', force: true }); },
+    'add-site': async () => { await home(); await p.click('#planets [data-do="add"]', { force: true }); },
+    'tab-menu': async () => { await page(); await p.locator('#tabs .tab').nth(0).click({ button: 'right' }); },
+    'tab-group': async () => { await page(); await p.locator('#tabs .tab').nth(0).click({ button: 'right' }); await p.click('#tabmenu [data-m="group"]'); },
+    suggest: async () => { await home(); await p.fill('#where', 'a'); await wait(100); },
+    menu: async () => { await panel('menu')(); },
+    update: async () => { await set({ update: '9.9.9', updateState: 'ready' }); await panel('update')(); },
+    downloads: panel('downloads'), bookmarks: panel('bookmarks'), history: panel('history'), privacy: panel('privacy'),
+    'passwords-none': panel('passwords'),
+    'passwords-open': async () => { await app('pwcreate', 'a long one'); if (!(await p.evaluate(() => window.app.S.logins.length))) await app('pwadd', JSON.stringify({ site: 'b.example', user: '', password: 'x' })); await panel('passwords')(); },
+    'passwords-locked': async () => { await app('pwlock'); await panel('passwords')(); },
+    ...Object.fromEntries(['look', 'search', 'privacy', 'passwords', 'tabs', 'shortcuts', 'extensions', 'about'].map((s) => ['settings-' + s, section(s)])),
+  };
+  const go = async (name) => { await p.keyboard.press('Escape'); await set({ update: null, updateState: null }); await SCREENS[name](); await wait(250); };
+
+  // Every screen, with each word of the dictionary marked: what is left unmarked was never
+  // looked up. Then only names, addresses, numbers and units may be left.
+  const marked = (v) => (typeof v === 'string' ? `\u27e6${v}\u27e7` : Object.fromEntries(Object.entries(v).map(([k, x]) => [k, marked(x)])));
+  await p.evaluate((words) => window.ff.words('en', words), Object.fromEntries(Object.entries(WORDS.en).map(([k, v]) => [k, marked(v)])));
+  const unmarked = () => p.evaluate(() => {
+    const texts = [];
+    const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    for (let n; (n = walk.nextNode());) if (!n.parentElement.closest('script,style,svg') && n.parentElement.checkVisibility()) texts.push(n.data);
+    for (const e of document.querySelectorAll('[title],[aria-label],[placeholder],svg title')) if (e.checkVisibility())
+      texts.push(e.title, e.getAttribute('aria-label'), e.getAttribute('placeholder'));
+    return texts.filter(Boolean).map((text) => { let rest = text, was;
+      do { was = rest; rest = rest.replace(/\u27e6[^\u27e6\u27e7]*\u27e7/g, ''); } while (rest !== was);
+      return rest; });
+  });
+  // Names of the person's sites and files, of other programs and of languages; units.
+  const NAMES = new RegExp('https?://[^ ]*|\\b[\\w-]+\\.(example|com|org|zip|pdf|json|csv|html)\\b|A <b>bad</b> name|<b>marked</b>|socks5|'
+    + 'a weather|a news|Brave Search|Featherfall|YouTube|TikTok|Instagram|Roblox|Wikipedia|DuckDuckGo|Startpage|Brave|Google|Bing|Qwant|Ecosia|GitHub|Windows|Bitwarden|Microsoft|WebView2|'
+    + 'Opera GX|Opera|Chrome|Edge|Firefox|Vivaldi|Safari|Arc|Zen|' + Object.values(NAMED).join('|').replace(/[()]/g, '\\$&')
+    + '|\\b([KMG]B|Ctrl|Shift|M|T|L|D|[0-9]+ ?(sec|min|minute|hour|second|hr)s?|minutes?|hours?|seconds?|QR)\\b', 'g');
+  const missed = new Set();
+  for (const name of Object.keys(SCREENS)) {
+    await go(name);
+    for (const rest of await unmarked()) if (/\p{L}{2}/u.test(rest.replace(NAMES, ''))) missed.add(`${name}: ${rest.trim()}`);
+  }
+  assert.deepStrictEqual([...missed], [], 'every word on screen comes from the dictionary');
+
+  // The language is chosen in Look, by its own name, and takes effect at once.
+  await set({ worded: '' });
+  await go('settings-look');
+  const chooser = '#settings select[data-set="language"]';
+  assert.deepStrictEqual(await p.$$eval(chooser + ' option', (all) => all.map((o) => [o.value, o.textContent, o.lang])),
+    Object.entries(NAMED).map(([code, name]) => [code, name, code]));
+  for (const code of ['ru', 'ja', 'hu', 'en']) {
+    await p.focus(chooser);
+    await p.selectOption(chooser, code);
+    await wait(150);
+    assert.deepStrictEqual((await p.evaluate(() => window.app.S.sent.at(-1))), ['set:language', code]);
+    assert.equal(await p.evaluate(() => document.documentElement.lang), code);
+    assert.equal(await p.locator('#settings nav button').first().textContent(), WORDS[code].Look);
+    assert.equal(await p.evaluate(() => document.activeElement.dataset.set), 'language', 'focus stays on the chooser');
+  }
+  // Numbers, sizes and counts go by the language.
+  await app('set:language', 'de');
+  await go('downloads');
+  assert.match(await p.textContent('#dls'), /2,5 MB von 10,0 MB/);
+  await app('set:language', 'pl');
+  const running = async (n) => { await set({ downloading: { busy: n, part: 1, done: false } }); return p.getAttribute('#bottom .dlbtn', 'aria-label'); };
+  await home();
+  assert.deepStrictEqual([await running(1), await running(2), await running(5)], ['Pobrane, trwa 1', 'Pobrane, trwają 2', 'Pobrane, trwa 5']);
+
+  // Nothing spills out of its button or panel, or out of the window.
+  const spills = () => p.evaluate(() => {
+    const wrong = [];
+    const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    for (let n; (n = walk.nextNode());) {
+      const e = n.parentElement;
+      // Names from websites may be cut short.
+      if (!n.data.trim() || e.closest('script,style,svg,.theirs,#tabs .t,#planets,#suggest,.login') || !e.checkVisibility({ visibilityProperty: true, opacityProperty: true })) continue;
+      // Words only a screen reader gets are kept in a box of one pixel.
+      let hidden = false;
+      for (let at = e; at; at = at.parentElement) if (at.getBoundingClientRect().width <= 1.5 && getComputedStyle(at).overflow !== 'visible') hidden = true;
+      if (hidden) continue;
+      const range = document.createRange(); range.selectNodeContents(n);
+      const box = e.closest('button,select,label,.row,.opt,#panel,#tabmenu,#settings,.bar');
+      for (const r of range.getClientRects()) {
+        if (!r.width) continue;
+        const b = box?.getBoundingClientRect();
+        if (r.left < -1 || r.right > innerWidth + 1) wrong.push('out of the window: ' + n.data);
+        else if (b && (r.left < b.left - 1 || r.right > b.right + 1 || (box.matches('button') && (r.top < b.top - 2 || r.bottom > b.bottom + 2)))) wrong.push('out of its box: ' + n.data);
+      }
+      for (let at = e; at && at !== box?.parentElement; at = at.parentElement) {
+        const s = getComputedStyle(at);
+        if (s.overflowX !== 'visible' && s.display !== 'inline' && at.scrollWidth > at.clientWidth + 1) { wrong.push('cut short: ' + n.data); break; }
+      }
+    }
+    for (const e of document.querySelectorAll('#panel,#tabmenu,#settings,#settings .spage')) if (e.checkVisibility() && e.scrollWidth > e.clientWidth + 1) wrong.push('scrolls sideways: ' + (e.id || e.className));
+    return [...new Set(wrong)];
+  });
+  const LOOKED = ['de', 'ru', 'uk', 'ja', 'zh-CN', 'ko', 'fr', 'tr'];
+  const found = [];
+  const check = async (what) => { for (const w of await spills()) found.push(`${what}: ${w}`); };
+  for (const [width, height] of [[1280, 860], [760, 520]]) {
+    await p.setViewportSize({ width, height });
+    for (const code of Object.keys(WORDS)) {
+      await app('set:language', code);
+      for (const name of Object.keys(SCREENS)) {
+        await go(name);
+        await check(`${code} ${width} ${name}`);
+        if (LOOKED.includes(code) && ['home', 'menu', 'tab-menu', 'planet-menu', 'passwords-none', 'settings-look', 'settings-privacy', 'settings-tabs'].includes(name)) await shot(`lang-${code}-${width}-${name}`);
+      }
+    }
+    for (const layout of ['chrome', 'edge', 'firefox', 'brave', 'opera', 'operagx']) {
+      await app('set:layout', layout);
+      for (const code of ['de', 'ru']) {
+        await app('set:language', code);
+        for (const name of ['home', 'menu', 'tab-menu', 'settings-look']) { await go(name); await check(`${code} ${width} ${layout} ${name}`); await shot(`lang-${code}-${width}-${layout}-${name}`); }
+      }
+      await app('set:layout', 'featherfall');
+    }
+  }
+  // One line for each text: the first place it spills, and how many there are.
+  const spilt = new Map();
+  for (const f of found) { const [at, ...rest] = f.split(': '), key = rest.join(': '), had = spilt.get(key); spilt.set(key, had ? [had[0], had[1] + 1] : [at, 1]); }
+  assert.deepStrictEqual([...spilt].map(([what, [at, n]]) => `${what} (${at}, ${n} times)`), [], 'nothing overflows');
+  await p.close();
+}
+
 // ---- Layouts: the tabs, bars and buttons as in other browsers ----
 async function layouts(browser, errors) {
   const p = await browser.newPage({ viewport: { width: 1280, height: 860 } });
   p.on('pageerror', (e) => errors.push(e.message));
   p.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
-  await p.addInitScript(fakeApp);
+  await p.addInitScript(fakeApp, WORDS);
   await p.route('http://ff.test/', (r) => r.fulfill({ contentType: 'text/html; charset=utf-8', body: HTML }));
   await p.goto('http://ff.test/');
   const wait = (ms) => p.waitForTimeout(ms);
@@ -1005,7 +1164,7 @@ async function layouts(browser, errors) {
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
-  await page.addInitScript(fakeApp);
+  await page.addInitScript(fakeApp, WORDS);
   await page.route('http://ff.test/', (r) => r.fulfill({ contentType: 'text/html; charset=utf-8', body: HTML }));
   await page.goto('http://ff.test/');
 
@@ -1867,7 +2026,7 @@ async function layouts(browser, errors) {
   vp.on('pageerror', (e) => errors.push(e.message));
   vp.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
   await vp.clock.install();
-  await vp.addInitScript(fakeApp);
+  await vp.addInitScript(fakeApp, WORDS);
   await vp.route('http://ff.test/', (r) => r.fulfill({ contentType: 'text/html; charset=utf-8', body: HTML }));
   await vp.goto('http://ff.test/');
   const pause = (ms = 250) => vp.waitForTimeout(ms);
@@ -1978,7 +2137,7 @@ async function layouts(browser, errors) {
   await vp.setInputFiles('#panel [data-send="pwimport"]', { name: 'passwords.csv', mimeType: 'text/csv', buffer: Buffer.from('url,username,password\nhttps://a.example,me,pw\n') });
   await pause();
   assert.deepStrictEqual(await told(), ['pwimport', 'url,username,password\nhttps://a.example,me,pw\n']);
-  assert.match(await note(), /Added 1 passwords/);
+  assert.match(await note(), /Added 1 password\./);
   // In Hungarian the panel's own words change too, but not the names in it.
   await tell('set:language', 'hu');
   await pause(400);
@@ -2142,6 +2301,7 @@ async function layouts(browser, errors) {
   await tabsAndPopups(browser, errors);
   await home(browser, errors);
   await layouts(browser, errors);
+  await languages(browser, errors);
 
   assert.deepStrictEqual(errors, []);
   console.log('all checks passed');

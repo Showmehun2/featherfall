@@ -358,7 +358,8 @@ impl App {
                     Restart::Yes => {}
                     Restart::Already => return Ok(()),
                     Restart::GiveUp => {
-                        win::tell("The web engine keeps stopping. Please start Featherfall again.");
+                        let said = "The web engine keeps stopping. Please start Featherfall again.";
+                        win::tell(&lang::tr(&self.saved.settings.language, said));
                         self.close_passwords();
                         self.save();
                         std::process::exit(1);
@@ -395,7 +396,10 @@ impl App {
                     tab.view = None;
                     tab.asleep = false;
                 } else if let Some(view) = &tab.view {
-                    view.load_html(&recover::crash_page(&tab.url))?;
+                    view.load_html(&recover::crash_page(
+                        &self.saved.settings.language,
+                        &tab.url,
+                    ))?;
                 }
             }
         }

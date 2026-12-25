@@ -87,12 +87,13 @@ impl App {
 
 /// Runs the setup that replaces this program and starts the new one. The last thing done
 /// before ending.
-pub(super) fn run_setup(file: &Path) {
+pub(super) fn run_setup(file: &Path, language: &str) {
     // /SILENT shows only how far it is.
     let started = std::process::Command::new(file)
         .args(["/SILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/RELAUNCH=1"])
         .spawn();
     if let Err(e) = started {
-        win::tell(&format!("The update could not be started: {e}"));
+        let said = lang::tr(language, "The update could not be started: {error}");
+        win::tell(&said.replace("{error}", &e.to_string()));
     }
 }

@@ -4,6 +4,7 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
+use crate::lang;
 use crate::translate;
 
 /// Places for shortcuts on the home sky. The last one is the Add button's until it is needed.
@@ -45,7 +46,7 @@ pub struct Settings {
     pub dark_sites: bool,
     /// Ask GitHub at start whether a newer version is out.
     pub update_check: bool,
-    /// Language of the browser's own screens: "en" or "hu".
+    /// Language of the browser's own screens: a code of [`lang::LANGUAGES`].
     pub language: String,
     /// Seconds out of sight before a tab sleeps; 0 is never.
     pub sleep_after: u64,
@@ -174,7 +175,12 @@ impl Settings {
     /// The language a page is to be translated into.
     pub fn translation(&self) -> &str {
         if self.translate_to.is_empty() {
-            &self.language
+            // Google knows Portuguese by its short name.
+            if self.language == "pt-BR" {
+                "pt"
+            } else {
+                &self.language
+            }
         } else {
             &self.translate_to
         }
@@ -187,7 +193,10 @@ impl Settings {
 
     /// The settings as a first start has them.
     pub fn defaults() -> Self {
-        let mut settings = Self::default();
+        let mut settings = Self {
+            language: lang::system().into(),
+            ..Self::default()
+        };
         settings.upgrade();
         settings
     }
@@ -233,7 +242,7 @@ impl Settings {
                 return;
             }
             "language" => {
-                if matches!(value, "en" | "hu") {
+                if lang::is(value) {
                     self.language = value.into();
                 }
                 return;

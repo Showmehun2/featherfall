@@ -16,6 +16,7 @@ impl App {
                     // A page that has just begun has no icons yet.
                     if command == "ready" {
                         self.icons_sent.borrow_mut().clear();
+                        self.words_sent.borrow_mut().clear();
                     }
                     let close = self.command(&command, &arg)?;
                     if close {

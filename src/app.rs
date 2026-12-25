@@ -27,6 +27,7 @@ use crate::extras::{self, Closed, Sites};
 use crate::files;
 use crate::icons::{self, Icons};
 use crate::import;
+use crate::lang;
 use crate::library::Library;
 use crate::look;
 use crate::model::{
@@ -145,6 +146,8 @@ struct App {
     sent: RefCell<String>,
     /// Which icons it was last given.
     icons_sent: RefCell<String>,
+    /// The language whose words it was last given.
+    words_sent: RefCell<String>,
     window: Window,
     context: WebContext,
     proxy: EventLoopProxy<Told>,
@@ -473,7 +476,12 @@ fn start(events: &EventLoop<Told>) -> Result<App, Box<dyn std::error::Error>> {
         win::show_other();
         std::process::exit(0);
     }
-    let mut saved: Saved = recover::load(&folder.join("saved.json")).unwrap_or_default();
+    // A first start speaks the language of Windows; a choice once saved stays.
+    let mut saved: Saved = recover::load(&folder.join("saved.json")).unwrap_or_else(|| {
+        let mut first = Saved::default();
+        first.settings.language = lang::system().into();
+        first
+    });
     saved.settings.upgrade();
     if saved.settings.clear_on_close {
         // Also here, in case the last run ended without closing properly.
@@ -537,6 +545,7 @@ fn start(events: &EventLoop<Told>) -> Result<App, Box<dyn std::error::Error>> {
         ui,
         sent: RefCell::default(),
         icons_sent: RefCell::default(),
+        words_sent: RefCell::default(),
         window,
         context,
         proxy,
@@ -621,10 +630,20 @@ fn start(events: &EventLoop<Told>) -> Result<App, Box<dyn std::error::Error>> {
     Ok(app)
 }
 
+/// The language to say something in before the browser has started.
+fn saved_language() -> String {
+    std::env::var_os("LOCALAPPDATA")
+        .and_then(|local| {
+            recover::load::<Saved>(&PathBuf::from(local).join("Featherfall/saved.json"))
+        })
+        .map_or_else(|| lang::system().into(), |saved| saved.settings.language)
+}
+
 pub fn run() {
+    lang::detect(win::display_language().as_deref());
     // Without the runtime there is no page to say so on.
     if wry::webview_version().map_or(true, |v| v.is_empty()) {
-        if win::ask(&recover::start_message(true, "")) {
+        if win::ask(&recover::start_message(&saved_language(), true, "")) {
             let _ = std::process::Command::new("explorer")
                 .arg(recover::RUNTIME_PAGE)
                 .spawn();
@@ -636,7 +655,11 @@ pub fn run() {
         Ok(app) => app,
         Err(e) => {
             // There is no console to print to.
-            win::tell(&recover::start_message(false, &e.to_string()));
+            win::tell(&recover::start_message(
+                &saved_language(),
+                false,
+                &e.to_string(),
+            ));
             std::process::exit(1);
         }
     };
@@ -707,7 +730,7 @@ pub fn run() {
             .fold(next_tick, Instant::min);
         *flow = if close {
             if let Some(setup) = app.installer.take() {
-                updates::run_setup(&setup);
+                updates::run_setup(&setup, &app.saved.settings.language);
             }
             ControlFlow::Exit
         } else {

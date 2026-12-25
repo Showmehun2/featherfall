@@ -143,12 +143,28 @@ impl App {
         Ok(())
     }
 
+    /// Gives the browser's page the words of the chosen language, and of no other, when it is
+    /// another one than last time.
+    fn send_words(&self) -> wry::Result<()> {
+        let code = &self.saved.settings.language;
+        if *self.words_sent.borrow() == *code {
+            return Ok(());
+        }
+        let script = format!("ff.words({},{})", json!(code), lang::words(code));
+        self.ui.evaluate_script(&script)?;
+        self.words_sent.borrow_mut().clone_from(code);
+        // The state follows even if it is the same, so that the page is drawn in them.
+        self.sent.borrow_mut().clear();
+        Ok(())
+    }
+
     /// Sends the browser's page what to show.
     pub(super) fn show(&self) -> wry::Result<()> {
         // The browser's own page may sleep while minimized; it is told when the window is back.
         if !self.ready || self.tabs.is_empty() || self.minimized.is_some() {
             return Ok(());
         }
+        self.send_words()?;
         self.send_icons()?;
         let tab = &self.tabs[self.current()];
         let settings = &self.saved.settings;

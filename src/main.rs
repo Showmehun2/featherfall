@@ -11,6 +11,7 @@ mod extras;
 mod files;
 mod icons;
 mod import;
+mod lang;
 mod library;
 mod look;
 mod model;
