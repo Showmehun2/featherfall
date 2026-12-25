@@ -74,6 +74,22 @@ memory would only make the number smaller while you look, and make scrolling stu
 hidden tab gives back is moved out of memory, mostly into Windows' compressed store: what the
 tabs *hold* stays much the same until they sleep or are closed.
 
+### Version 0.3.0 against 0.4.0
+
+Same machine, five tabs with four hidden, medians of three runs, private working set (held in
+brackets):
+
+| when | five Wikipedia tabs 0.3.0 | 0.4.0 | five heavy pages 0.3.0 | 0.4.0 |
+|---|---|---|---|---|
+| just opened (25 s) | 468 MB (579) | 225 MB (574) | 773 MB (900) | 444 MB (940) |
+| asleep (75 s) | 212 MB (495) | 212 MB (491) | 219 MB (735) | 236 MB (764) |
+| window minimized | 110 MB (490) | 113 MB (485) | 118 MB (731) | 123 MB (759) |
+| just brought back | 144 MB (498) | 148 MB (494) | 149 MB (740) | 151 MB (759) |
+
+Only the first row got better, which is what was changed. The held numbers did not go down;
+on the heavy pages they read 30 to 40 MB higher. The heavy pages also differ a lot from run to
+run (397 to 521 MB for 0.4.0 in the first row).
+
 ## Research for a CEF browser
 
 > Research from when a CEF engine was being considered. Featherfall uses WebView2.
