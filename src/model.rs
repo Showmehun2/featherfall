@@ -121,9 +121,14 @@ pub const ENGINES: [(&str, &str); 5] = [
 
 impl Settings {
     /// Which of the open addresses are written down for the next start. None when everything
-    /// is to be forgotten on close, whatever "reopen tabs" says.
-    pub fn tabs_to_keep<'a>(&self, open: impl Iterator<Item = &'a str>) -> Vec<String> {
-        if !self.restore_tabs || self.clear_on_close {
+    /// is to be forgotten on close, whatever "reopen tabs" says. `updating` keeps them for the
+    /// start that follows an update.
+    pub fn tabs_to_keep<'a>(
+        &self,
+        open: impl Iterator<Item = &'a str>,
+        updating: bool,
+    ) -> Vec<String> {
+        if !(self.restore_tabs || updating) || self.clear_on_close {
             return Vec::new();
         }
         open.filter(|url| is_web(url)).map(String::from).collect()
@@ -657,11 +662,25 @@ mod tests {
     fn forgetting_on_close_keeps_no_tabs() {
         let mut s = Settings::default();
         let open = ["https://a.example/", "about:blank", ""];
-        assert!(s.tabs_to_keep(open.into_iter()).is_empty());
+        assert!(s.tabs_to_keep(open.into_iter(), false).is_empty());
         s.restore_tabs = true;
-        assert_eq!(s.tabs_to_keep(open.into_iter()), ["https://a.example/"]);
+        assert_eq!(
+            s.tabs_to_keep(open.into_iter(), false),
+            ["https://a.example/"]
+        );
         s.clear_on_close = true;
-        assert!(s.tabs_to_keep(open.into_iter()).is_empty());
+        assert!(s.tabs_to_keep(open.into_iter(), false).is_empty());
+    }
+
+    #[test]
+    fn open_tabs_are_back_after_an_update() {
+        let open = ["https://a.example/"];
+        let mut s = Settings::default();
+        s.restore_tabs = false;
+        assert_eq!(s.tabs_to_keep(open.into_iter(), true), open);
+        // But not for someone who asked to be forgotten.
+        s.clear_on_close = true;
+        assert!(s.tabs_to_keep(open.into_iter(), true).is_empty());
     }
 
     #[test]

@@ -19,6 +19,7 @@ mod rest;
 
 #[cfg(windows)]
 mod app;
+mod update;
 #[cfg(windows)]
 mod win;
 #[cfg(windows)]

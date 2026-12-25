@@ -525,6 +525,29 @@ pub fn memory_load() -> u32 {
     }
 }
 
+/// An experiment, in the tests' program only: ways to get memory back from a hidden page
+/// that keeps running.
+pub fn trim(view: &WebView) {
+    #[cfg(feature = "test-hooks")]
+    {
+        let way = std::env::var("FEATHERFALL_TEST_TRIM").unwrap_or_default();
+        if way == "again" {
+            let _ = view.set_memory_usage_level(wry::MemoryUsageLevel::Normal);
+            let _ = view.set_memory_usage_level(wry::MemoryUsageLevel::Low);
+        } else if way == "suspend"
+            && let Ok(web) = view.webview().cast::<ICoreWebView2_3>()
+        {
+            let back = web.clone();
+            let _ = unsafe {
+                web.TrySuspend(&TrySuspendCompletedHandler::create(Box::new(
+                    move |_, _| back.Resume(),
+                )))
+            };
+        }
+    }
+    let _ = view;
+}
+
 /// Stops a hidden page's scripts and lets Windows take its memory back. A page that plays
 /// sound is left alone; returns false for it.
 pub fn sleep(view: &WebView) -> bool {

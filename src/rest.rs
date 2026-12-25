@@ -11,6 +11,14 @@ pub fn close_now(idle: Duration, after: u64, load: u32) -> bool {
     after > 0 && (idle >= Duration::from_secs(after) || load >= FULL)
 }
 
+/// How long a tab is out of sight before its memory is handed back. It keeps running.
+pub const TRIM: Duration = Duration::from_secs(5);
+
+/// Whether an unseen tab is told to use little memory now. `busy` is playing or downloading.
+pub fn trim_now(idle: Duration, already: bool, busy: bool) -> bool {
+    !already && !busy && idle >= TRIM
+}
+
 /// The script every page starts with, answering to the event `name`.
 pub fn keeper(name: &str) -> String {
     include_str!("keeper.js").replace("__EVENT__", name)
@@ -33,6 +41,16 @@ mod tests {
         assert!(close_now(idle, 300, 90));
         // Never is never.
         assert!(!close_now(idle, 0, 99));
+    }
+
+    #[test]
+    fn an_unseen_tab_hands_memory_back_after_a_few_seconds() {
+        let secs = Duration::from_secs;
+        assert!(!trim_now(secs(4), false, false));
+        assert!(trim_now(secs(5), false, false));
+        // Once is enough, and a tab that is playing or downloading is left alone.
+        assert!(!trim_now(secs(60), true, false));
+        assert!(!trim_now(secs(60), false, true));
     }
 
     #[test]

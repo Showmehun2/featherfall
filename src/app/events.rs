@@ -152,13 +152,25 @@ impl App {
                 tab.seen = now;
                 tab.keep = None;
                 tab.asked = None;
+                tab.trimmed = false;
                 continue;
+            }
+            let idle = tab.seen.elapsed();
+            if let Some(view) = &tab.view
+                && !tab.asleep
+                && rest::trim_now(
+                    idle,
+                    tab.trimmed,
+                    self.downloads.busy(tab.id) || win::playing(view),
+                )
+            {
+                win::trim(view);
+                tab.trimmed = true;
             }
             // A tab that is downloading stays awake.
             if after == 0 || self.downloads.busy(tab.id) {
                 continue;
             }
-            let idle = tab.seen.elapsed();
             let Some(view) = &tab.view else { continue };
             if !tab.asleep {
                 if idle < Duration::from_secs(after) || win::playing(view) {

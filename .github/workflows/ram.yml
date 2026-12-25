@@ -1,5 +1,5 @@
 # Run by hand only. Measures memory on real Windows, three times over on three machines:
-# once for each set of switches in tools/ram/windows.js, or, given an older commit, that
+# once for each way in tools/ram/windows.js, or, given an older commit, that
 # program against this one.
 name: Memory
 
@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       against:
-        description: Full commit to compare with (empty tries the switches instead)
+        description: Full commit to compare with (empty tries the ways instead)
         type: string
         default: ""
 
@@ -25,7 +25,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Try the switches
+      - name: Try the ways
         if: inputs.against == ''
         run: |
           cargo build --release --features test-hooks

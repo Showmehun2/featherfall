@@ -116,6 +116,8 @@ struct Tab {
     /// Its page's answer to whether closing it would lose something, and when it was asked.
     keep: Option<bool>,
     asked: Option<Instant>,
+    /// Told to hand memory back since it went out of sight.
+    trimmed: bool,
 }
 
 struct App {
@@ -305,7 +307,7 @@ impl App {
             .filter(|url| !forget && is_web(url))
             .map(String::from)
             .collect();
-        let tabs = self.saved.settings.tabs_to_keep(open(false));
+        let tabs = self.saved.settings.tabs_to_keep(open(false), false);
         self.saved.pinned = pinned;
         self.saved.tabs = tabs;
         let _ = std::fs::create_dir_all(&self.folder);

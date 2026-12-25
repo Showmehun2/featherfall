@@ -75,6 +75,7 @@ impl App {
             group: "",
             keep: None,
             asked: None,
+            trimmed: false,
         });
         id
     }
@@ -174,6 +175,7 @@ impl App {
         self.tabs[at].asleep = false;
         self.tabs[at].keep = None;
         self.tabs[at].asked = None;
+        self.tabs[at].trimmed = false;
         if self.tabs[at].view.is_none() && !self.tabs[at].url.is_empty() {
             // It was closed to save memory.
             let (private, url) = (self.tabs[at].private, self.tabs[at].url.clone());
