@@ -8,6 +8,10 @@ use crate::translate;
 
 /// Places for shortcuts on the home sky. The last one is the Add button's until it is needed.
 pub const SHORTCUTS: usize = 9;
+/// The planet looks a shortcut can be given; ui/index.html draws them.
+pub const PLANETS: [&str; 9] = [
+    "mercury", "venus", "earth", "mars", "jupiter", "saturn", "uranus", "neptune", "pluto",
+];
 /// Most tabs at once.
 pub const TABS: usize = 12;
 
@@ -447,6 +451,8 @@ pub struct Saved {
     pub shortcuts: Vec<String>,
     /// Names the person gave to shortcuts, by address.
     pub names: BTreeMap<String, String>,
+    /// Planet looks the person chose for shortcuts, by address; the others are automatic.
+    pub planets: BTreeMap<String, String>,
     /// Open pages, kept only when the person asked for that.
     pub tabs: Vec<String>,
     /// Pages of pinned tabs: they are there again at the next start.
@@ -467,6 +473,7 @@ impl Default for Saved {
             .map(String::from)
             .to_vec(),
             names: BTreeMap::new(),
+            planets: BTreeMap::new(),
             tabs: Vec::new(),
             pinned: Vec::new(),
         }
@@ -516,6 +523,7 @@ impl Saved {
     pub fn remove_shortcut(&mut self, site: &str) {
         self.shortcuts.retain(|s| s != site);
         self.names.remove(site);
+        self.planets.remove(site);
     }
 
     /// Puts a shortcut at another place, the others closing up.
@@ -539,7 +547,20 @@ impl Saved {
         }
     }
 
-    /// The window's "move" (`site place`) and "rename" (`site name`) messages.
+    /// Gives a shortcut a planet look; anything that is not one makes it automatic again.
+    pub fn set_planet(&mut self, site: &str, look: &str) {
+        if !self.shortcuts.iter().any(|s| s == site) {
+            return;
+        }
+        if PLANETS.contains(&look) {
+            self.planets.insert(site.into(), look.into());
+        } else {
+            self.planets.remove(site);
+        }
+    }
+
+    /// The window's "move" (`site place`), "rename" (`site name`) and "planet"
+    /// (`site look`) messages.
     pub fn arrange(&mut self, command: &str, arg: &str) {
         let (site, rest) = arg.split_once(' ').unwrap_or((arg, ""));
         match command {
@@ -549,6 +570,7 @@ impl Saved {
                 }
             }
             "rename" => self.rename_shortcut(site, rest),
+            "planet" => self.set_planet(site, rest),
             _ => {}
         }
     }
@@ -859,5 +881,27 @@ mod tests {
         assert_eq!(saved.names.len(), 1);
         saved.remove_shortcut("roblox.com");
         assert!(saved.names.is_empty());
+    }
+
+    #[test]
+    fn shortcuts_take_a_planet_look() {
+        let mut saved = Saved::default();
+        saved.arrange("planet", "roblox.com mars");
+        saved.arrange("planet", "youtube.com saturn");
+        saved.arrange("planet", "nowhere.org earth");
+        assert_eq!(saved.planets.len(), 2);
+        assert_eq!(saved.planets["roblox.com"], "mars");
+        // It is kept between starts, and a file from before has none.
+        let kept: Saved = serde_json::from_str(&serde_json::to_string(&saved).unwrap()).unwrap();
+        assert_eq!(kept.planets, saved.planets);
+        let old: Saved = serde_json::from_str("{}").unwrap();
+        assert!(old.planets.is_empty());
+        // "Automatic", an unknown look and a removed shortcut leave nothing behind.
+        saved.arrange("planet", "roblox.com auto");
+        saved.arrange("planet", "youtube.com <b>");
+        assert!(saved.planets.is_empty());
+        saved.arrange("planet", "roblox.com pluto");
+        saved.remove_shortcut("roblox.com");
+        assert!(saved.planets.is_empty());
     }
 }

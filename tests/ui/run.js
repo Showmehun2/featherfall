@@ -20,7 +20,7 @@ function fakeApp() {
       vertical_tabs: false, dark_pages: false, update_check: true, language: 'en',
       accent: '', own_sky: '#0d1130', own_bar: '#20265a', colorblind: false, stars: true, shooting_star: true, clock: false,
       trackers: true, suggestions: true, translate_to: '', og_themes: false },
-    names: {},
+    names: {}, planets: {},
     shortcuts: ['youtube.com', 'tiktok.com', 'instagram.com', 'roblox.com', 'wikipedia.org'],
     tabs: [], marks: [], seen: [], query: '', current: 0, next: 1, panel: '', icons: {}, memory: 212, sent: [], extensions: ['A <b>bad</b> name'],
   };
@@ -51,7 +51,7 @@ function fakeApp() {
         asleep: x.asleep, muted: x.muted, sound: x.sound, private: x.private, pinned: !!x.pinned, group: x.group || '', split: S.split === x.id, current: x.id === S.current })),
       groups: S.groups || {}, update: S.update || null, updateState: S.updateState || null, qr: S.panel === 'qr' && t.url ? { size: 3, path: 'M0 0h1v1h-1z' } : null,
       bookmarked: S.marks.some((m) => m.url === t.url),
-      names: S.names, siteOff: !!S.siteOff, url: t.url, blocked: t.url ? 7 : 0, memory: S.memory, shortcuts: S.shortcuts, settings: S.settings, defaults: S.defaults,
+      names: S.names, planets: S.planets, back: !!t.url && !t.reveal && t.visits > 1, downloading: S.downloading || { busy: 0, part: null, done: false }, siteOff: !!S.siteOff, url: t.url, blocked: t.url ? 7 : 0, memory: S.memory, shortcuts: S.shortcuts, settings: S.settings, defaults: S.defaults,
       panel: S.panel || null, downloads: S.panel === 'downloads' ? S.downloads || [] : [],
       ...contract(t),
     })));
@@ -105,6 +105,7 @@ function fakeApp() {
     // A search is a visit to the engine's page.
     if (cmd === 'search') { cmd = 'go'; arg = 'https://duckduckgo.com/?q=' + encodeURIComponent(arg); }
     if (cmd === 'go' && arg.trim()) {
+      t.visits = (t.visits || 0) + 1;
       const star = !t.url && S.settings.motion && S.settings.shooting_star;
       t.url = t.last = /^https?:/.test(arg) ? arg : arg.includes('.') ? 'https://' + arg : 'https://duckduckgo.com/?q=' + encodeURIComponent(arg);
       if (star) { t.reveal = 1; setTimeout(() => { t.reveal = 0; show(); }, 1500); }
@@ -154,6 +155,7 @@ function fakeApp() {
       else { a.group ||= ['blue', 'green', 'yellow', 'red', 'pink', 'purple'].find((c) => !S.tabs.some((x) => x.group === c)) || 'blue'; b.group = a.group; gather(b); }
     } else if (cmd === 'groupnew') { const g = byId(arg); newTab(g.private); const made = tab(); made.group = g.group || ''; gather(made); }
     else if (cmd === 'namegroup') { const i = arg.indexOf(' '); (S.groups ||= {})[byId(arg.slice(0, i)).group] = arg.slice(i + 1); }
+    else if (cmd === 'planet') { const [site, look] = arg.split(' '); if (look === 'auto') delete S.planets[site]; else S.planets[site] = look; }
     else if (cmd === 'move' || cmd === 'rename') {
       const i = arg.indexOf(' '), site = arg.slice(0, i), rest = arg.slice(i + 1), from = S.shortcuts.indexOf(site);
       if (from < 0) return show();
@@ -700,6 +702,140 @@ async function tabsAndPopups(browser, errors) {
   await p.close();
 }
 
+// ---- The home sky: the cloud, the back arrow, the downloads button and the planets' menu. ----
+async function home(browser, errors) {
+  const p = await browser.newPage({ viewport: { width: 1280, height: 860 } });
+  p.on('pageerror', (e) => errors.push(e.message));
+  p.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
+  await p.addInitScript(fakeApp);
+  await p.route('http://ff.test/', (r) => r.fulfill({ contentType: 'text/html; charset=utf-8', body: HTML }));
+  await p.goto('http://ff.test/');
+  const wait = (ms) => p.waitForTimeout(ms);
+  await wait(1200);
+  const shot = async (name) => shots && p.screenshot({ path: path.join(shots, name + '.png') });
+  const app = async (cmd, arg = '') => { await p.evaluate(([c, a]) => window.app.command(c, a), [cmd, String(arg)]); await wait(150); };
+  const told = (cmd) => p.evaluate((c) => window.app.S.sent.filter((m) => m[0] === c).map((m) => m[1]), cmd);
+  const places = (bar) => p.evaluate((b) => [b, ...[...document.querySelectorAll(b + ' button, ' + b + ' form')].map((e) => e)].map((e) => {
+    const r = (typeof e === 'string' ? document.querySelector(e) : e).getBoundingClientRect(); return [r.x, r.y, r.width, r.height].map(Math.round).join(); }), bar);
+  const arrow = (bar) => p.$eval(bar + ' [data-do="back"]', (e) => getComputedStyle(e).visibility);
+
+  // The cloud: its layers drift, and hold still with animations off.
+  const drifting = () => p.evaluate(() => ['.cloudback', '.cloudwisps'].map((s) => getComputedStyle(document.querySelector(s)).animationName));
+  await shot('home-night');
+  assert.deepStrictEqual(await drifting(), ['cl-drift', 'cl-wisp']);
+  await p.click('#where');
+  await p.keyboard.type('moon');
+  await wait(300);
+  await shot('home-cloud-suggest');
+  assert.ok(await p.evaluate(() => { const list = document.getElementById('suggest').getBoundingClientRect(), field = document.getElementById('where').getBoundingClientRect();
+    return Math.abs(list.top - field.bottom - 2) < 2; }), 'the list hangs from the field');
+  await p.keyboard.press('Escape');
+  await p.evaluate(() => { document.activeElement.blur(); document.getElementById('where').value = ''; });
+  for (const theme of ['aurora', 'sea', 'sunset', 'fireflies', 'blossom']) { await app('set:theme', theme); await wait(900); await shot('home-' + theme); }
+  await app('set:theme', 'night');
+  await app('private');
+  await wait(1500);
+  await shot('home-private');
+  await app('close');
+  await app('set:motion', 'false');
+  assert.deepStrictEqual(await drifting(), ['none', 'none']);
+  await app('set:motion', 'true');
+  await p.emulateMedia({ reducedMotion: 'reduce' });
+  assert.deepStrictEqual(await drifting(), ['none', 'none']);
+  await p.emulateMedia({ reducedMotion: 'no-preference' });
+
+  // No arrow back without a way back; the bar and its other buttons stay where they are.
+  assert.equal(await arrow('#bottom'), 'hidden');
+  await p.keyboard.press('Alt+ArrowLeft');
+  assert.deepStrictEqual(await told('back'), []);
+  const bottom = await places('#bottom .bar');
+  await p.evaluate(() => { window.app.S.settings.shooting_star = false; });
+  await app('go', 'https://a.example/');
+  assert.equal(await arrow('#top'), 'hidden', 'the first page has nothing before it');
+  await wait(900);
+  const top = await places('#top');
+  await shot('bar-no-back');
+  await app('go', 'https://b.example/');
+  assert.equal(await arrow('#top'), 'visible');
+  assert.deepStrictEqual(await places('#top'), top);
+  await shot('bar-back');
+  await app('home');
+  assert.equal(await arrow('#bottom'), 'hidden');
+  assert.deepStrictEqual(await places('#bottom .bar'), bottom);
+
+  // Downloads: a button beside the shield, showing how far they are.
+  const button = () => p.$eval('#bottom .dlbtn', (e) => [e.previousElementSibling.className.includes('shield'), e.classList.contains('busy'), e.classList.contains('done'), e.getAttribute('aria-label'), e.style.getPropertyValue('--part')]);
+  assert.deepStrictEqual(await button(), [true, false, false, 'Downloads', '']);
+  await p.evaluate(() => { window.app.S.downloading = { busy: 2, part: 40, done: false }; window.app.show(); });
+  assert.deepStrictEqual(await button(), [true, true, false, 'Downloads, 2 running', '40']);
+  await shot('download-running');
+  await app('set:language', 'hu');
+  assert.equal((await button())[3], 'Letöltések, 2 folyamatban');
+  await app('set:language', 'en');
+  await p.evaluate(() => { window.app.S.downloading = { busy: 0, part: null, done: true }; window.app.show(); });
+  assert.deepStrictEqual(await button(), [true, false, true, 'Downloads, finished', '']);
+  await shot('download-done');
+  await p.click('#bottom .dlbtn');
+  await wait(400);
+  assert.deepStrictEqual((await told('panel')).at(-1), 'downloads');
+  assert.match(await p.textContent('#panel'), /No downloads yet/);
+  await p.keyboard.press('Escape');
+  await wait(200);
+  await p.evaluate(() => { window.app.S.downloading = null; window.app.show(); });
+
+  // A right click on a planet, or the menu key, chooses which planet it is.
+  const ball = '.planet[data-url="youtube.com"] .ball';
+  const surface = () => p.$eval(ball, (e) => e.querySelector('svg > circle:nth-of-type(2)').getAttribute('fill'));
+  const usual = await surface();
+  const checked = () => p.$$eval('#tabmenu [aria-checked="true"]', (all) => all.map((e) => e.textContent.trim()));
+  await p.click(ball, { button: 'right', force: true });
+  await wait(300);
+  assert.equal(await p.$$eval('#tabmenu .looks button', (b) => b.length), 10);
+  assert.deepStrictEqual(await checked(), ['Automatic']);
+  assert.equal(await p.evaluate(() => document.activeElement.textContent.trim()), 'Automatic');
+  await shot('planet-menu');
+  await p.keyboard.press('ArrowRight');
+  await p.keyboard.press('ArrowDown');
+  assert.equal(await p.evaluate(() => document.activeElement.textContent.trim()), 'Saturn');
+  await p.keyboard.press('Enter');
+  await wait(300);
+  assert.deepStrictEqual((await told('planet')).at(-1), 'youtube.com saturn');
+  assert.equal(await p.isVisible('#tabmenu'), false);
+  assert.equal(await surface(), '#bd9540');
+  assert.equal(await p.evaluate(() => document.activeElement.getAttribute('aria-label')), 'Open YouTube', 'focus stays on the planet');
+  for (const key of ['Shift+F10', 'ContextMenu']) {
+    await p.keyboard.press(key);
+    await wait(200);
+    assert.deepStrictEqual(await checked(), ['Saturn'], key);
+    await p.keyboard.press('Escape');
+    assert.equal(await p.isVisible('#tabmenu'), false);
+    assert.equal(await p.evaluate(() => document.activeElement.getAttribute('aria-label')), 'Open YouTube');
+  }
+  // Every look draws, and the menu fits a small window, in Hungarian too.
+  for (const [i, look] of ['mercury', 'venus', 'earth', 'mars', 'jupiter', 'uranus', 'neptune', 'pluto'].entries()) await app('planet', ['youtube.com', 'tiktok.com', 'instagram.com', 'roblox.com', 'wikipedia.org'][i % 5] + ' ' + look);
+  await app('add', 'a.org'); await app('add', 'b.org'); await app('add', 'c.org');
+  for (const [site, look] of [['youtube.com', 'mercury'], ['tiktok.com', 'venus'], ['instagram.com', 'earth'], ['roblox.com', 'mars'], ['wikipedia.org', 'jupiter'], ['a.org', 'uranus'], ['b.org', 'neptune'], ['c.org', 'pluto']]) await app('planet', `${site} ${look}`);
+  await wait(1600);
+  await shot('planet-looks');
+  await app('set:language', 'hu');
+  await p.setViewportSize({ width: 760, height: 520 });
+  await wait(600);
+  await p.click(ball, { button: 'right', force: true });
+  await wait(400);
+  await shot('planet-menu-760-hu');
+  assert.ok(await p.evaluate(() => { const m = document.getElementById('tabmenu'), r = m.getBoundingClientRect();
+    return r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight && m.scrollWidth <= m.clientWidth && [...m.querySelectorAll('.looks span')].every((s) => s.scrollWidth <= s.parentElement.clientWidth); }));
+  await p.click('#tabmenu [data-arg="auto"]');
+  await app('set:language', 'en');
+  await wait(300);
+  assert.equal(await surface(), usual);
+  await p.click(ball, { button: 'right', force: true });
+  await p.click('#tabmenu [data-m="delete"]');
+  await wait(900);
+  assert.deepStrictEqual((await told('remove')).at(-1), 'youtube.com');
+  await p.close();
+}
+
 (async () => {
   const browser = await chromium.launch();
   const page = await browser.newPage({ viewport: { width: 1280, height: 860 } });
@@ -1022,13 +1158,14 @@ async function tabsAndPopups(browser, errors) {
   await wait(100);
   assert.equal(await visible('#panel'), false, 'a click elsewhere closes the menu');
 
-  // The shield on the home screen, a right click on a planet and Ctrl+, open the settings.
+  // The shield on the home screen, a planet's menu and Ctrl+, open the settings.
   await press('#bottom .shield');
   assert.deepStrictEqual(await last(), ['settings', 'privacy']);
   assert.equal(await page.textContent('#settings h1'), 'Privacy');
   await leaveSettings();
   await page.click('.planet[data-url="youtube.com"] .ball', { button: 'right', force: true });
   await wait(300);
+  await press('#tabmenu [data-m="edit"]');
   assert.deepStrictEqual(await last(), ['settings', 'shortcuts']);
   assert.equal(await page.textContent('#settings h1'), 'Shortcuts');
   await leaveSettings();
@@ -1085,8 +1222,10 @@ async function tabsAndPopups(browser, errors) {
   await wait(1500);
   await press('#top [data-do="reload"]');
   assert.deepStrictEqual(await last(), ['reload', '']);
+  // A second page, so that there is somewhere to go back to.
+  await page.evaluate(() => window.app.command('go', 'https://en.wikipedia.org/wiki/Moon'));
+  await wait(200);
   await press('#top [data-do="back"]');
-  assert.equal(await visible('#cloud'), true);
   assert.equal(await visible('#cloud'), true);
   await click('#bottom [data-do="forward"]');
   assert.equal(await visible('#top'), true);
@@ -1801,6 +1940,7 @@ async function tabsAndPopups(browser, errors) {
   await form.close();
 
   await tabsAndPopups(browser, errors);
+  await home(browser, errors);
 
   assert.deepStrictEqual(errors, []);
   console.log('all checks passed');

@@ -274,7 +274,7 @@ impl App {
                     self.fetch_icon(site.clone());
                 }
             }
-            "move" | "rename" => {
+            "move" | "rename" | "planet" => {
                 self.saved.arrange(command, arg);
                 self.save();
             }
@@ -319,6 +319,10 @@ impl App {
             "suggest" => self.send_suggestions(arg)?,
             "panel" => {
                 self.query.clear();
+                // Opening or leaving the downloads counts as having seen what finished.
+                if arg == "downloads" || self.panel == "downloads" {
+                    self.downloads.seen();
+                }
                 self.panel = arg.to_string();
                 self.layout()?;
                 if !arg.is_empty() {

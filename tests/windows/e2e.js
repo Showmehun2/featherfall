@@ -473,6 +473,19 @@ $h=[ff.front]::GetForegroundWindow(); (Get-Process | Where-Object MainWindowHand
     await stateWhere('the page', s => !s.settingsPage && s.page && s.url.includes('?kept'));
   });
 
+  await check('the back arrow is offered only with a page to go back to', async () => {
+    await oneTab();
+    await say('new');
+    await stateWhere('a new tab, with nothing behind it', s => s.tabs.length === 2 && !s.back);
+    await open(`${base}/plain?first`, '?first');
+    await stateWhere('the first page', s => s.page && s.back === false);
+    await open(`${base}/plain?second`, '?second');
+    await stateWhere('the second page', s => s.back === true);
+    await say('back');
+    await stateWhere('the first page again', s => s.url.includes('?first') && s.back === false);
+    await say('close');
+  });
+
   await check('tabs are grouped from their menu', async () => {
     await oneTab();
     const first = (await state()).tabs[0].id;

@@ -261,6 +261,9 @@ impl App {
             }
         }
         self.downloads.refresh(webview::progress);
+        if self.panel == "downloads" {
+            self.downloads.seen();
+        }
         self.kept.retain(|(id, _)| self.downloads.busy(*id));
         self.sleep_and_close(now);
         self.rest();
