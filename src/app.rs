@@ -501,7 +501,8 @@ fn start(events: &EventLoop<Told>) -> Result<App, Box<dyn std::error::Error>> {
         .with_taskbar_icon(icon)
         .build(events)?;
     // At once, so that no white strip shows while the engine starts.
-    let sky = look::sky(&saved.settings.theme, &saved.settings.own_sky, false);
+    let s = &saved.settings;
+    let sky = look::sky(&s.theme, &s.own_sky, false, s.og_themes);
     win::title_bar(&window, sky);
     let proxy = events.create_proxy();
     let mut context = WebContext::new(Some(folder.join("web")));

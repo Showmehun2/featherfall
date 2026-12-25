@@ -24,15 +24,17 @@ const BETWEEN: f64 = 10.0;
 const NIGHT: [u8; 3] = [0x0d, 0x11, 0x30];
 
 /// The sky behind the browser: the theme's, a private tab's, or the person's own, which is
-/// darkened if light, as the page does it.
-pub fn sky(theme: &str, own: &str, private: bool) -> [u8; 3] {
+/// darkened if light, as the page does it. `og` asks for the skies as they were before.
+pub fn sky(theme: &str, own: &str, private: bool, og: bool) -> [u8; 3] {
     if private {
         return [0x13, 0x0f, 0x30];
     }
     match theme {
-        "aurora" => [0x06, 0x23, 0x2b],
+        "aurora" if og => [0x06, 0x23, 0x2b],
+        "aurora" => [0x06, 0x1b, 0x29],
         "sea" => [0x08, 0x14, 0x2f],
-        "sunset" => [0x2d, 0x13, 0x30],
+        "sunset" if og => [0x2d, 0x13, 0x30],
+        "sunset" => [0x2b, 0x0e, 0x33],
         "fireflies" => [0x06, 0x16, 0x0f],
         "blossom" => [0x2a, 0x18, 0x36],
         "own" => hex(own).map_or(NIGHT, darkened),
@@ -115,7 +117,7 @@ mod tests {
 
     /// The sky colour the page's styles give a selector.
     fn styled(selector: &str) -> [u8; 3] {
-        let rule = &PAGE[PAGE.find(selector).expect(selector)..];
+        let rule = &PAGE[PAGE.rfind(selector).expect(selector)..];
         let rule = &rule[..rule.find('}').unwrap()];
         let at = rule.find("--sky:#").expect(selector) + 7;
         [0, 2, 4].map(|i| u8::from_str_radix(&rule[at + i..at + i + 2], 16).unwrap())
@@ -125,21 +127,27 @@ mod tests {
     #[test]
     fn the_title_bar_has_the_colour_of_every_sky() {
         assert_eq!(
-            sky("night", "", false),
+            sky("night", "", false, false),
             styled("body{background:var(--sky)")
         );
         for theme in ["aurora", "sea", "sunset", "fireflies", "blossom"] {
             let selector = format!("body[data-theme={theme}]{{--sky");
-            assert_eq!(sky(theme, "", false), styled(&selector), "{theme}");
+            assert_eq!(sky(theme, "", false, false), styled(&selector), "{theme}");
         }
-        assert_eq!(sky("aurora", "", true), styled("body.private{"));
+        assert_eq!(sky("aurora", "", true, false), styled("body.private{"));
+        assert_eq!(sky("aurora", "", false, true), [0x06, 0x23, 0x2b]);
+        assert_eq!(sky("sunset", "", false, true), [0x2d, 0x13, 0x30]);
+        assert_eq!(sky("sea", "", false, true), sky("sea", "", false, false));
     }
 
     #[test]
     fn a_light_sky_of_ones_own_is_darkened_as_the_page_darkens_it() {
-        assert_eq!(sky("own", "#102030", false), [0x10, 0x20, 0x30]);
-        assert_eq!(sky("own", "#ffffff", false), [115, 115, 115]);
-        assert_eq!(sky("own", "not a colour", false), sky("night", "", false));
+        assert_eq!(sky("own", "#102030", false, false), [0x10, 0x20, 0x30]);
+        assert_eq!(sky("own", "#ffffff", false, false), [115, 115, 115]);
+        assert_eq!(
+            sky("own", "not a colour", false, false),
+            sky("night", "", false, false)
+        );
     }
 
     #[test]

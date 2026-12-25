@@ -161,7 +161,12 @@ impl App {
         let sky = if tab.settings && settings.dark_sites {
             [0; 3]
         } else {
-            look::sky(&settings.theme, &settings.own_sky, tab.private)
+            look::sky(
+                &settings.theme,
+                &settings.own_sky,
+                tab.private,
+                settings.og_themes,
+            )
         };
         if self.painted.replace(sky) != sky {
             win::title_bar(&self.window, sky);
