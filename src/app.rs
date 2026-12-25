@@ -18,6 +18,7 @@ use wry::{
     MemoryUsageLevel, NewWindowResponse, Rect, WebContext, WebView, WebViewBuilder,
     WebViewBuilderExtWindows, WebViewExtWindows,
 };
+use zeroize::Zeroizing;
 
 use crate::addons;
 use crate::blocker;
@@ -37,12 +38,14 @@ use crate::rest;
 use crate::suggest;
 use crate::translate;
 use crate::update;
+use crate::vault::session::{self, Session};
 use crate::win::{self, Rules};
 use crate::win_extras;
 
 mod commands;
 mod events;
 mod extra;
+mod passwords;
 mod quiet;
 mod screen;
 mod tabs;
@@ -100,6 +103,12 @@ pub enum Told {
     Keep(usize, bool),
     /// A view's process ended; 0 is the browser's own page.
     Failed(usize, Failed),
+    /// The thread making the vault's key is done.
+    Unlocked(Box<session::Opened>),
+    /// What login.js answered in a page.
+    Form(session::Asked, Zeroizing<String>),
+    /// A page or a part of one came with a certificate that is wrong, from this address.
+    BadCertificate(String),
 }
 
 struct Tab {
@@ -197,6 +206,8 @@ struct App {
     /// The sky the title bar was last painted in.
     painted: std::cell::Cell<[u8; 3]>,
     restarts: Restarts,
+    /// The password manager.
+    passwords: Session,
     /// Held as long as the browser runs, so that only one runs on this data.
     _lock: std::fs::File,
 }
@@ -537,6 +548,7 @@ fn start(events: &EventLoop<Told>) -> Result<App, Box<dyn std::error::Error>> {
         lists,
         lists_on: std::cell::Cell::new(on),
         saved,
+        passwords: Session::new(&folder),
         folder,
         switches,
         started_proxy,
@@ -664,6 +676,7 @@ pub fn run() {
             }
         }
         if close && closing.is_none() {
+            app.close_passwords();
             app.save();
             if app.saved.settings.clear_on_close {
                 app.library.clear_history();

@@ -14,6 +14,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use zeroize::{Zeroize, Zeroizing};
 
+pub mod session;
+
 /// Shortest master password taken.
 pub const SHORTEST: usize = 8;
 const MAGIC: &[u8] = b"FFPW\x01";
@@ -61,6 +63,9 @@ pub enum Error {
     NotALogin,
     NotAList,
     Locked,
+    Elsewhere,
+    NotSecure,
+    Certificate,
 }
 
 impl Error {
@@ -78,6 +83,11 @@ impl Error {
                 "That is not a password list. Use a .csv file or an unencrypted Bitwarden .json."
             }
             Error::Locked => "Unlock your passwords first.",
+            Error::Elsewhere => "That login is not for this page.",
+            Error::NotSecure => "Open a secure (https) page first.",
+            Error::Certificate => {
+                "This site's certificate is not valid. Nothing is filled in or saved here."
+            }
         }
     }
 }
@@ -141,14 +151,22 @@ pub fn site_of(address: &str) -> Option<String> {
         Some(_) => return None,
         None => text,
     };
-    let authority = rest.split(['/', '?', '#']).next().unwrap_or_default();
+    // Browsers read "\" as "/" here, so it ends the host too.
+    let authority = rest.split(['/', '\\', '?', '#']).next().unwrap_or_default();
     // What stands before an "@" is a name to sign in with, not where one goes.
     let host = authority.rsplit('@').next().unwrap_or_default();
     let host = host.split(':').next().unwrap_or_default();
     let host = host.trim_end_matches('.').to_ascii_lowercase();
     let host = host.strip_prefix("www.").unwrap_or(&host);
     let named = host == "localhost" || host.contains('.');
-    (named && !host.contains(|c: char| c.is_whitespace() || c == '\\')).then(|| host.to_string())
+    (named && !host.contains(|c: char| c.is_whitespace() || c == ',')).then(|| host.to_string())
+}
+
+/// The site of a page that passwords may go to and come from: only over https.
+fn secure_site(page: &str) -> Option<String> {
+    page.starts_with("https://")
+        .then(|| site_of(page))
+        .flatten()
 }
 
 fn derive(master: &str, salt: &[u8], cost: Cost) -> Result<Zeroizing<[u8; 32]>, Error> {
@@ -161,10 +179,16 @@ fn derive(master: &str, salt: &[u8], cost: Cost) -> Result<Zeroizing<[u8; 32]>, 
     Ok(key)
 }
 
+/// Where a file is written before it takes the place of `path`.
+fn part(path: &Path) -> PathBuf {
+    let mut name = path.as_os_str().to_owned();
+    name.push(".part");
+    name.into()
+}
+
 /// Writes beside the file and renames, so that there is never half a vault.
 fn replace(path: &Path, bytes: &[u8]) -> Result<(), Error> {
-    let mut part = path.as_os_str().to_owned();
-    part.push(".part");
+    let part = part(path);
     let write = || {
         let mut file = std::fs::File::create(&part)?;
         file.write_all(bytes)?;
@@ -177,6 +201,22 @@ fn replace(path: &Path, bytes: &[u8]) -> Result<(), Error> {
 impl Vault {
     pub fn exists(file: &Path) -> bool {
         file.exists() || file.with_extension("bak").exists()
+    }
+
+    /// Deletes the file, the copy beside it and whatever was left half written: for a
+    /// forgotten master password.
+    pub fn wipe(file: &Path) -> Result<(), Error> {
+        let copy = file.with_extension("bak");
+        let mut done = Ok(());
+        for path in [file, &copy, &part(file), &part(&copy)] {
+            // All of them are tried, whichever cannot be deleted.
+            if let Err(e) = std::fs::remove_file(path)
+                && e.kind() != std::io::ErrorKind::NotFound
+            {
+                done = Err(Error::Disk);
+            }
+        }
+        done
     }
 
     pub fn create(file: &Path, master: &str, cost: Cost) -> Result<Vault, Error> {
@@ -290,11 +330,7 @@ impl Vault {
 
     /// The logins a page may be offered: its own site's, and only over https.
     pub fn matching(&self, page: &str) -> Vec<&Login> {
-        let Some(site) = page
-            .starts_with("https://")
-            .then(|| site_of(page))
-            .flatten()
-        else {
+        let Some(site) = secure_site(page) else {
             return Vec::new();
         };
         self.data.logins.iter().filter(|l| l.site == site).collect()
@@ -354,6 +390,25 @@ impl Vault {
     }
 }
 
+/// Where an entry's login belongs, given all that it has for an address: the first that names
+/// a website, or else the entry's name, which may be one. But an entry for something else,
+/// such as an app ("android://…"), belongs to no site, whatever its name reads like.
+fn belongs<'a>(addresses: impl Iterator<Item = &'a str>, name: &'a str) -> &'a str {
+    let mut other = false;
+    // Some put several addresses into one cell.
+    for address in addresses.flat_map(|a| a.split([',', '\n'])) {
+        if site_of(address).is_some() {
+            return address;
+        }
+        other |= address.split_once("://").is_some_and(|(scheme, _)| {
+            !["http", "https"]
+                .iter()
+                .any(|s| scheme.trim().eq_ignore_ascii_case(s))
+        });
+    }
+    if other { "" } else { name }
+}
+
 /// The site, name and password of every entry of an export that has a password.
 fn read_export(text: &str) -> Result<Vec<[String; 3]>, Error> {
     let text = text.trim_start_matches('\u{feff}').trim_start();
@@ -398,10 +453,7 @@ fn read_export(text: &str) -> Result<Vec<[String; 3]>, Error> {
         if secret.is_empty() {
             continue;
         }
-        // Without an address the entry's name may be one.
-        let site = Some(cell(address))
-            .filter(|a| site_of(a).is_some())
-            .unwrap_or_else(|| cell(title));
+        let site = belongs([cell(address)].into_iter(), cell(title));
         out.push([site.into(), cell(user).into(), secret.into()]);
     }
     Ok(out)
@@ -416,14 +468,12 @@ fn read_bitwarden(text: &str) -> Result<Vec<[String; 3]>, Error> {
     let entry = |item: &Value| {
         let login = &item["login"];
         let password = login["password"].as_str().filter(|p| !p.is_empty())?;
-        let site = login["uris"]
+        let addresses = login["uris"]
             .as_array()
             .into_iter()
             .flatten()
-            .filter_map(|u| u["uri"].as_str())
-            .find(|u| site_of(u).is_some())
-            .or_else(|| item["name"].as_str())
-            .unwrap_or_default();
+            .filter_map(|u| u["uri"].as_str());
+        let site = belongs(addresses, item["name"].as_str().unwrap_or_default());
         let user = login["username"].as_str().unwrap_or_default();
         Some([site.into(), user.into(), password.into()])
     };
@@ -682,6 +732,76 @@ mod tests {
                 .added,
             1
         );
+    }
+
+    #[test]
+    fn a_host_ends_where_a_browser_ends_it() {
+        // A browser reads "\" as "/": what follows is the path, not the site.
+        assert_eq!(
+            site_of("https://evil.test\\@bank.test/").as_deref(),
+            Some("evil.test")
+        );
+        let (_, mut vault) = fresh("backslash");
+        vault.add("bank.test", "me", "x").unwrap();
+        assert!(vault.matching("https://evil.test\\@bank.test/").is_empty());
+        // No site has a comma in its name.
+        assert_eq!(site_of("a.test,https://b.test"), None);
+    }
+
+    #[test]
+    fn an_apps_password_is_not_given_to_a_website_of_a_like_name() {
+        // "com.someone.app" is a web address that whoever owns "someone.app" has.
+        let csv = "name,url,username,password\n\
+            com.someone.app,android://hash@com.someone.app/,me,pw1\n\
+            shop.test,iosapp://shop,me,pw2\n";
+        let json = r#"{"encrypted":false,"items":[
+            {"type":1,"name":"com.someone.app","login":{"username":"me","password":"pw3",
+             "uris":[{"uri":"androidapp://com.someone.app"}]}}]}"#;
+        let (_, mut vault) = fresh("apps");
+        for (text, skipped) in [(csv, 2), (json, 1)] {
+            let done = vault.import(text).unwrap();
+            assert_eq!((done.added, done.skipped), (0, skipped), "{text}");
+        }
+        assert!(vault.logins().is_empty());
+        // Where there is no address at all, or only a stub of one, the name still counts.
+        let csv = "name,url,username,password\nplain.test,,me,pw\nstub.test,http://,me,pw\n";
+        assert_eq!(vault.import(csv).unwrap().added, 2);
+    }
+
+    #[test]
+    fn several_addresses_in_one_cell_are_one_login_at_the_first_site() {
+        let (_, mut vault) = fresh("several");
+        let text = "name,login_uri,login_username,login_password\n\
+            A,\"https://first.test/in,https://second.test\",me,pw\n\
+            B,\"android://x@com.b/\nhttps://third.test\",me,pw\n";
+        assert_eq!(vault.import(text).unwrap().added, 2);
+        assert_eq!(
+            all(&vault),
+            [("first.test", "me", "pw"), ("third.test", "me", "pw")]
+        );
+    }
+
+    #[test]
+    fn wiping_leaves_nothing_of_the_vault_behind() {
+        let (file, mut vault) = fresh("wipe");
+        vault.add("example.com", "me", "pw").unwrap();
+        let folder = file.parent().unwrap();
+        // What a write that was cut short leaves.
+        std::fs::write(folder.join("passwords.vault.part"), b"half").unwrap();
+        std::fs::write(folder.join("passwords.bak.part"), b"half").unwrap();
+        std::fs::write(folder.join("saved.json"), b"not the vault's").unwrap();
+        Vault::wipe(&file).unwrap();
+        let left: Vec<_> = std::fs::read_dir(folder)
+            .unwrap()
+            .map(|e| e.unwrap().file_name())
+            .collect();
+        assert_eq!(left, ["saved.json"]);
+        assert!(!Vault::exists(&file));
+        // Nothing there is nothing to delete.
+        assert_eq!(Vault::wipe(&file), Ok(()));
+        // What cannot be deleted is said.
+        std::fs::create_dir_all(file.join("in the way")).unwrap();
+        assert_eq!(Vault::wipe(&file), Err(Error::Disk));
     }
 
     #[test]

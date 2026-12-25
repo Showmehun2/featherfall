@@ -108,7 +108,7 @@ end;
 procedure CurUninstallStepChanged(Step: TUninstallStep);
 begin
   if (Step = usPostUninstall) and DirExists(ExpandConstant('{localappdata}\Featherfall')) then
-    if SuppressibleMsgBox('Also delete your Featherfall data (settings, shortcuts, cookies)?',
+    if SuppressibleMsgBox('Also delete your Featherfall data (settings, shortcuts, cookies and saved passwords)?',
       mbConfirmation, MB_YESNO or MB_DEFBUTTON2, IDNO) = IDYES then
       DelTree(ExpandConstant('{localappdata}\Featherfall'), True, True, True);
 end;

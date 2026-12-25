@@ -9,7 +9,10 @@ impl App {
             Told::Ui(message) => {
                 // The page may have changed itself; tell it again how things are.
                 self.sent.borrow_mut().clear();
+                // It may hold the master password: it is wiped once it has been read.
+                let message = Zeroizing::new(message);
                 if let Ok((command, arg)) = serde_json::from_str::<(String, String)>(&message) {
+                    let arg = Zeroizing::new(arg);
                     // A page that has just begun has no icons yet.
                     if command == "ready" {
                         self.icons_sent.borrow_mut().clear();
@@ -146,6 +149,9 @@ impl App {
                 self.save();
             }
             Told::Failed(id, what) => self.failed(id, what)?,
+            Told::Unlocked(opened) => self.unlocked(*opened)?,
+            Told::Form(asked, answer) => self.form_answered(asked, &answer)?,
+            Told::BadCertificate(address) => self.passwords.distrust(&address),
             Told::Focused(ui) => {
                 self.ui_focused = ui;
                 if !ui {
@@ -265,6 +271,7 @@ impl App {
         if count.is_multiple_of(3) && self.minimized.is_none() {
             self.memory = win::memory(&self.ui) / (1024 * 1024);
         }
+        self.password_tick();
         self.show()
     }
 }

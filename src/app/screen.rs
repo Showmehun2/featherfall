@@ -202,7 +202,7 @@ impl App {
             .then(|| addons::qr(&tab.url))
             .flatten()
             .map(|(size, path)| json!({ "size": size, "path": path }));
-        let state = json!({
+        let mut state = json!({
             "qr": qr,
             "groups": self.group_names,
             "update": self.release.as_ref().map(|r| &r.version),
@@ -229,6 +229,7 @@ impl App {
             "panel": (!self.panel.is_empty()).then_some(&self.panel),
             "extensions": extensions,
         });
+        self.password_state(&mut state);
         // Most ticks change nothing; the page then has nothing to redraw.
         let script = format!("ff.apply({state})");
         if *self.sent.borrow() == script {

@@ -359,6 +359,7 @@ impl App {
                     Restart::Already => return Ok(()),
                     Restart::GiveUp => {
                         win::tell("The web engine keeps stopping. Please start Featherfall again.");
+                        self.close_passwords();
                         self.save();
                         std::process::exit(1);
                     }

@@ -770,17 +770,39 @@ function fakeApp() {
   await form.route('**/*', (route) => route.fulfill({ contentType: 'text/html', body: route.request().url().includes('/steps')
     ? '<input id="search" type="search"><form><input id="mail" type="email" autocomplete="username"><button>Next</button></form>'
     : '<input id="news" type="email" name="newsletter"><form id="f"><input id="user" name="login"><input id="hid" type="password" hidden><input id="pw" type="password"></form>' }));
-  const run = (data) => form.evaluate(`(${login})(${JSON.stringify(data)})`);
+  // Put together as src/vault/session.rs does it: the data is JSON, never pieced into the code.
+  const run = (data) => form.evaluate(`(${login}\n)(${JSON.stringify(data)})`);
   const values = () => form.evaluate(() => [...document.querySelectorAll('input')].map((e) => e.value));
   await form.goto('https://www.example.com/sign-in');
-  assert.strictEqual(await run(null), null, 'nothing typed, nothing read');
+  assert.strictEqual(await run({ host: 'example.com' }), null, 'nothing typed, nothing read');
   assert.strictEqual(await run({ host: 'evil.test', user: 'me', password: 'pw' }), 'elsewhere');
   assert.deepStrictEqual(await values(), ['', '', '', '']);
   await form.evaluate(() => { window.told = []; for (const e of document.querySelectorAll('input')) e.addEventListener('input', () => window.told.push(e.id)); });
   assert.strictEqual(await run({ host: 'example.com', user: 'me', password: 'pw' }), 'filled');
   assert.deepStrictEqual(await values(), ['', 'me', '', 'pw'], 'the name before the password, not the newsletter box');
   assert.deepStrictEqual(await form.evaluate(() => window.told), ['user', 'pw'], 'the page hears of it');
-  assert.deepStrictEqual(await run(null), { user: 'me', password: 'pw' });
+  assert.deepStrictEqual(await run({ host: 'example.com' }), { user: 'me', password: 'pw' });
+  assert.strictEqual(await run({ host: 'evil.test' }), 'elsewhere', 'another site\'s form is not read');
+  const odd = 'a"b\'c\\d</script>\u2028e`${f}';
+  assert.strictEqual(await run({ host: 'example.com', user: odd, password: odd }), 'filled');
+  assert.deepStrictEqual(await values(), ['', odd, '', odd], 'what is filled in stays data');
+  for (const host of ['login.example.com', 'example.com.evil.test', 'wwwexample.com']) {
+    await form.goto(`https://${host}/sign-in`);
+    assert.strictEqual(await run({ host: 'example.com', user: 'me', password: 'pw' }), 'elsewhere', host);
+  }
+  // A page that took the place of the one the browser looked at, and lies about its name.
+  await form.goto('https://evil.test/sign-in');
+  await form.fill('#pw', 'planted');
+  await form.evaluate(() => {
+    window.peeked = [];
+    const find = document.querySelectorAll.bind(document), replace = String.prototype.replace;
+    document.querySelectorAll = (q) => { window.peeked.push(q); return find(q); };
+    String.prototype.replace = function (...a) { return String(this) === location.hostname ? 'example.com' : replace.apply(this, a); };
+  });
+  assert.strictEqual(await run({ host: 'example.com', user: 'me', password: 'pw' }), 'elsewhere', 'a page cannot pass for another site');
+  assert.strictEqual(await run({ host: 'example.com' }), 'elsewhere', 'nor have what it shows kept as that site\'s password');
+  assert.deepStrictEqual(await form.evaluate(() => window.peeked), [], 'nothing of the page\'s own runs before the check');
+  assert.strictEqual(await form.inputValue('#pw'), 'planted');
   // A form that asks for the name first.
   await form.goto('https://example.com/steps');
   assert.strictEqual(await run({ host: 'example.com', user: 'me', password: 'pw' }), 'name');

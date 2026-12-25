@@ -390,6 +390,7 @@ impl App {
                     "(document.getElementById(document.getElementById('top').hidden?'where':'addr')).focus()",
                 )?;
             }
+            _ if command.starts_with("pw") => self.password_command(command, arg)?,
             _ => {
                 if let Some(name) = command.strip_prefix("set:") {
                     self.saved.settings.set(name, arg);
