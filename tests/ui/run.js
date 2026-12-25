@@ -18,7 +18,8 @@ function fakeApp() {
       do_not_track: true, clean_links: true, sleep_after: 30, close_after: 300, round: true, motion: true, share_processes: false,
       restore_tabs: false, clear_on_close: false, dark_sites: true, extensions: false, proxy_on: false, proxy: '', corners: 32, planet_size: 100,
       vertical_tabs: false, dark_pages: false, update_check: true, language: 'en',
-      accent: '', own_sky: '#0d1130', own_bar: '#20265a', stars: true, shooting_star: true, clock: false, suggestions: true },
+      accent: '', own_sky: '#0d1130', own_bar: '#20265a', stars: true, shooting_star: true, clock: false,
+      trackers: true, suggestions: true, translate_to: '' },
     names: {},
     shortcuts: ['youtube.com', 'tiktok.com', 'instagram.com', 'roblox.com', 'wikipedia.org'],
     tabs: [], marks: [], seen: [], query: '', current: 0, next: 1, panel: '', icons: {}, memory: 212, sent: [], extensions: ['A <b>bad</b> name'],
@@ -49,14 +50,55 @@ function fakeApp() {
       groups: S.groups || {}, update: S.update || null, updateState: S.updateState || null, qr: S.panel === 'qr' && t.url ? { size: 3, path: 'M0 0h1v1h-1z' } : null,
       bookmarked: S.marks.some((m) => m.url === t.url),
       names: S.names, siteOff: !!S.siteOff, url: t.url, blocked: t.url ? 7 : 0, memory: S.memory, shortcuts: S.shortcuts, settings: S.settings,
-      panel: S.panel || null, downloads: S.panel === 'downloads' ? S.downloads || [] : [], extensions: S.panel === 'extensions' ? S.extensions : [],
+      panel: S.panel || null, downloads: S.panel === 'downloads' ? S.downloads || [] : [],
+      ...contract(t),
     })));
+  };
+
+  // ---- The settings tab and the password vault, as the contract has them ----
+  Object.assign(S, { section: 'look', vault: 'none', master: '', logins: [], login: 1 });
+  const siteOf = (url) => url.replace(/^https?:\/\//, '').split(/[/?#]/)[0].replace(/^www\./, '');
+  const contract = (t) => {
+    const open = S.vault === 'open', asked = open && (S.panel === 'passwords' || !!t.settings);
+    return { settingsPage: !!t.settings, section: S.section, vault: S.vault,
+      languages: t.settings ? [['en', 'English'], ['hu', 'Magyar'], ['de', 'Deutsch']] : [],
+      logins: asked ? S.logins.map(({ id, site, user }) => ({ id, site, user })) : [],
+      matches: open && t.url.startsWith('https://') ? S.logins.filter((l) => l.site === siteOf(t.url)).map((l) => l.id) : [],
+      extensions: S.panel === 'extensions' || (t.settings && S.section === 'extensions') ? S.extensions : [] };
+  };
+  const add = (site, user, password) => S.logins.push({ id: S.login++, site: siteOf(site), user, password });
+  // True when the command is one of the new ones, dealt with here.
+  const ours = (cmd, arg) => {
+    const t = tab();
+    let note = '', secret = null;
+    if (cmd === 'settings') {
+      let s = S.tabs.find((x) => x.settings);
+      if (!s) { newTab(false); s = tab(); s.settings = true; }
+      S.current = s.id; S.panel = ''; if (arg) S.section = arg;
+    } else if (cmd === 'section') S.section = arg;
+    else if (cmd === 'pwcreate') { if (arg.length >= 8) { S.master = arg; S.vault = 'open'; } else note = 'Use at least 8 characters.'; }
+    else if (cmd === 'pwunlock') { if (arg === S.master) S.vault = 'open'; else note = 'Wrong password.'; }
+    else if (cmd === 'pwlock') S.vault = 'locked';
+    else if (cmd === 'pwadd') { const l = JSON.parse(arg); add(l.site, l.user, l.password); }
+    else if (cmd === 'pwdel') S.logins = S.logins.filter((l) => l.id !== +arg);
+    else if (cmd === 'pwwipe') { if (arg === 'yes') { S.vault = 'none'; S.logins = []; S.master = ''; } }
+    else if (cmd === 'pwshow') secret = S.logins.find((l) => l.id === +arg);
+    else if (cmd === 'pwimport') { add('imported.example', 'from-a-file', 'x'); note = 'Added 1 passwords.'; }
+    else if (cmd === 'pwsave') add(t.url, 'typed-here', 'y');
+    else if (cmd === 'pwfill' || cmd === 'pwcopy' || cmd === 'pwuser') {}
+    else if (cmd === 'pwkey') S.panel = 'passwords';
+    else { if (cmd === 'go' && t.settings) t.settings = false; return false; }
+    show();
+    if (note) window.ff.note(note);
+    if (secret) window.ff.secret(secret.id, secret.password);
+    return true;
   };
   const has = (e, q) => (e.url + ' ' + e.title).toLowerCase().includes(q.toLowerCase());
   const found = () => { if (S.panel === 'history' || S.panel === 'bookmarks')
     window.ff.found(S.panel, (S.panel === 'history' ? S.seen : S.marks).filter((e) => has(e, S.query)), {}); };
   const command = (cmd, arg) => {
     S.sent.push([cmd, arg]);
+    if (ours(cmd, arg)) return;
     let t = tab();
     // A search is a visit to the engine's page.
     if (cmd === 'search') { cmd = 'go'; arg = 'https://duckduckgo.com/?q=' + encodeURIComponent(arg); }
@@ -654,75 +696,169 @@ async function tabsAndPopups(browser, errors) {
   assert.equal(await count('#planets .planet'), 9);
   assert.equal(await count('#effects > *'), 0, 'stardust is swept up');
 
-  // Menu and every panel.
+  // The three-lines menu is short: what is used all the time, and the two blockers apart.
+  const labels = () => page.evaluate(() => [...document.querySelectorAll('#panel .row')].map((r) => r.querySelector('span').textContent));
+  const MENU = ['New private tab', 'Bookmarks', 'History', 'Downloads', 'Ad blocker', 'Tracker blocker', 'Settings'];
+  const orbless = () => page.evaluate(() => [...document.querySelectorAll('#panel .row')].filter((r) => !r.querySelector('.orb svg')).map((r) => r.textContent));
+  const settingsNow = (...names) => page.evaluate((n) => n.map((k) => window.app.S.settings[k]), names);
   await menu();
+  assert.deepStrictEqual(await labels(), MENU);
+  assert.deepStrictEqual(await orbless(), [], 'every menu row has its little planet');
   await shot('menu');
-  const orbs = () => page.evaluate(() => { const rows = [...document.querySelectorAll('#panel .row')]; return [rows.length > 8, rows.filter((r) => !r.querySelector('.orb svg')).map((r) => r.textContent)]; });
-  assert.deepStrictEqual(await orbs(), [true, []], 'every menu row has its little planet');
   await page.evaluate(() => { window.row = document.querySelector('#panel .row'); window.row.focus(); window.app.S.memory = 333; window.app.show(); });
   assert.equal(await page.evaluate(() => window.row.isConnected && document.activeElement === window.row), true, 'memory does not redraw the menu');
-  assert.equal(await page.textContent('#panel .mem'), '333 MB');
-  for (const v of ['theme', 'privacy', 'settings', 'extensions', 'picture']) {
-    await press(`#panel [data-do="panel:${v}"]`);
-    await wait(400);
-    await inWindow('#panel');
-    await shot('panel-' + v);
-    if (v === 'extensions') assert.equal(await page.textContent('#panel li'), 'A <b>bad</b> name');
-    await press('#panel [data-do="panel:menu"]');
-  }
-
-  // Every toggle turns over and back; focus stays on it.
-  for (const [panel, names] of [['privacy', ['blocker', 'cookie_popups', 'do_not_track', 'block_permissions', 'strict_tracking', 'clean_links', 'clear_on_close']],
-    ['customise', ['stars', 'shooting_star', 'clock']], ['settings', ['motion', 'share_processes', 'restore_tabs', 'proxy_on', 'dark_sites']], ['extensions', ['extensions']]]) {
-    await press(`#panel [data-do="panel:${panel}"]`);
-    for (const name of names) {
-      const was = await page.evaluate((n) => window.app.S.settings[n], name);
-      await press(`#panel [data-do^="set:${name}:"]`);
-      assert.equal(await page.evaluate((n) => window.app.S.settings[n], name), !was, name);
-      await press(`#panel [data-do^="set:${name}:"]`);
-    }
-    await press('#panel [data-do="panel:menu"]');
-  }
-  await press('#panel [data-do="panel:privacy"]');
-  await press('#panel [data-do="clear"]');
-  assert.deepStrictEqual(await last(), ['clear', '']);
-  await press('#panel [data-do="panel:menu"]');
+  assert.equal(await page.textContent('#bottom .ram'), '333 MB');
+  await inWindow('#panel');
+  // Each blocker has a switch of its own.
+  await press('#panel [data-do="set:blocker:false"]');
+  assert.deepStrictEqual(await settingsNow('blocker', 'trackers'), [false, true]);
+  await press('#panel [data-do="set:trackers:false"]');
+  assert.deepStrictEqual(await settingsNow('blocker', 'trackers'), [false, false]);
+  assert.equal(await page.getAttribute('#panel [data-do="set:trackers:true"]', 'role'), 'switch');
+  assert.equal(await page.getAttribute('#panel [data-do="set:trackers:true"]', 'aria-checked'), 'false');
+  await press('#panel [data-do="set:blocker:true"]');
+  await press('#panel [data-do="set:trackers:true"]');
   await press('#panel [data-do="panel:downloads"]');
   await press('#panel [data-do="downloads"]');
   assert.deepStrictEqual(await last(), ['downloads', '']);
   await press('#panel [data-do="panel:menu"]');
-  await press('#panel [data-do="panel:extensions"]');
-  await press('#panel [data-do="extfolder"]');
-  assert.deepStrictEqual(await last(), ['extfolder', '']);
-  await press('#panel [data-do="panel:menu"]');
 
-  // Settings lists and the proxy field.
-  await press('#panel [data-do="panel:settings"]');
-  await press('#panel [data-do="panel:search"]');
-  await press('#panel [data-do="set:search:brave"]');
-  await press('#panel [data-do="panel:settings"]');
-  await press('#panel [data-do="panel:sleep"]');
-  await press('#panel [data-do="set:sleep_after:0"]');
-  await press('#panel [data-do="panel:settings"]');
+  // ---- Settings: a page of its own ----
+  const settingsPage = async (section = '') => { await page.evaluate((s) => window.app.command('settings', s), section); await wait(300); };
+  const leaveSettings = async () => { await page.evaluate(() => window.app.command('close', '')); await wait(300); };
+  const words = () => page.textContent('#settings');
+  const switchOn = (name) => page.getAttribute(`#settings [data-sw="${name}"]`, 'aria-checked');
+  await press('#panel [data-do="settings"]');
+  assert.deepStrictEqual(await last(), ['settings', '']);
+  await wait(400);
+  assert.equal(await visible('#settings'), true);
+  assert.equal(await visible('#panel'), false, 'the menu closes');
+  assert.equal(await visible('#top'), true, 'the bar stays');
+  assert.equal(await visible('#cloud'), false);
+  assert.equal(await visible('#star'), false, 'there is no page to bookmark');
+  assert.equal(await page.textContent('#tabs .tab.on .t'), 'Settings');
+  assert.equal(await count('#tabs .tab.on .mini svg path'), 1, 'a settings tab has a gear');
+  assert.deepStrictEqual(await page.evaluate(() => [...document.querySelectorAll('#settings nav button')].map((b) => b.textContent.trim())),
+    ['Look', 'Search', 'Privacy', 'Passwords', 'Tabs', 'Shortcuts', 'Extensions and downloads', 'About']);
+  assert.equal(await page.getAttribute('#settings nav [aria-current]', 'data-do'), 'section:look');
+  await press('#settings [data-do="section:privacy"]');
+  assert.deepStrictEqual(await last(), ['section', 'privacy']);
+  assert.equal(await page.getAttribute('#settings nav [aria-current]', 'data-do'), 'section:privacy');
+  assert.equal(await page.textContent('#settings h1'), 'Privacy');
+  assert.equal(await page.evaluate(() => document.activeElement.dataset.do), 'section:privacy', 'focus stays on the section list');
+  await settingsPage('tabs');
+  assert.equal(await page.evaluate(() => document.activeElement.dataset.do), 'section:tabs', 'a section opened from elsewhere takes the focus along');
+
+  // Every switch turns over and back; focus stays on it.
+  for (const [section, names] of [['privacy', ['blocker', 'trackers', 'cookie_popups', 'strict_tracking', 'block_permissions', 'do_not_track', 'clean_links', 'proxy_on', 'clear_on_close']],
+    ['look', ['dark_sites', 'dark_pages', 'vertical_tabs', 'motion', 'stars', 'shooting_star', 'clock']],
+    ['search', ['suggestions']], ['tabs', ['restore_tabs', 'share_processes']], ['extensions', ['extensions']], ['about', ['update_check']]]) {
+    await settingsPage(section);
+    for (const name of names) {
+      const sw = `#settings [role="switch"][data-sw="${name}"]`;
+      const [was] = await settingsNow(name);
+      assert.equal(await switchOn(name), String(was), name);
+      await press(sw);
+      assert.deepStrictEqual(await settingsNow(name), [!was], name);
+      assert.equal(await switchOn(name), String(!was), name);
+      assert.equal(await page.evaluate(() => document.activeElement.dataset.sw), name, 'focus stays');
+      await press(sw);
+    }
+  }
+
+  // Search: the engine, what typing sends, and the language pages are translated into.
+  await settingsPage('search');
+  await press('#settings [data-do="set:search:brave"]');
+  assert.deepStrictEqual(await settingsNow('search'), ['brave']);
+  assert.equal(await page.getAttribute('#settings [data-do="set:search:brave"]', 'aria-pressed'), 'true');
+  assert.match(await words(), /What you type in the address bar goes to your search engine while you type\./);
+  assert.match(await words(), /Google sees/);
+  assert.deepStrictEqual(await page.evaluate(() => [...document.querySelectorAll('#settings select[data-set="translate_to"] option')].map((o) => o.value)), ['', 'en', 'hu', 'de']);
+  await page.selectOption('#settings select[data-set="translate_to"]', 'de');
+  await wait(150);
+  assert.deepStrictEqual(await settingsNow('translate_to'), ['de']);
+  await shot('settings-search');
+
+  // Privacy: typing in the proxy field survives a new state.
+  await settingsPage('privacy');
   await page.fill('#proxy input', '10.0.0.1:8080');
   await page.evaluate(() => window.app.show());
   assert.equal(await page.inputValue('#proxy input'), '10.0.0.1:8080', 'typing survives a new state');
   await page.press('#proxy input', 'Enter');
   await wait(100);
-  assert.equal(await page.evaluate(() => window.app.S.settings.proxy), '10.0.0.1:8080');
+  assert.deepStrictEqual(await settingsNow('proxy'), ['10.0.0.1:8080']);
+  await shot('settings-privacy');
+
+  await settingsPage('tabs');
+  await press('#settings [data-do="set:sleep_after:0"]');
+  await press('#settings [data-do="set:close_after:1200"]');
+  assert.deepStrictEqual(await settingsNow('sleep_after', 'close_after'), [0, 1200]);
+  assert.equal(await page.getAttribute('#settings [data-do="set:close_after:1200"]', 'aria-pressed'), 'true');
+  await shot('settings-tabs');
+
+  await settingsPage('extensions');
+  assert.equal(await page.textContent('#settings .exts li'), 'A <b>bad</b> name');
+  await press('#settings [data-do="extfolder"]');
+  assert.deepStrictEqual(await last(), ['extfolder', '']);
+  await press('#settings [data-do="downloads"]');
+  assert.deepStrictEqual(await last(), ['downloads', '']);
+  await shot('settings-extensions');
+
+  // About: clearing, importing and exporting, and updates.
+  await settingsPage('about');
+  await press('#settings [data-do="clear"]');
+  assert.deepStrictEqual(await last(), ['clear', '']);
+  await page.setInputFiles('#settings [data-send="importbookmarks"]', { name: 'b.html', mimeType: 'text/html', buffer: Buffer.from('<a href="https://a.example">A</a>') });
+  await wait(200);
+  assert.deepStrictEqual(await last(), ['importbookmarks', '<a href="https://a.example">A</a>']);
+  await page.setInputFiles('#settings [data-send="importsettings"]', { name: 's.json', mimeType: 'application/json', buffer: Buffer.from('{}') });
+  await wait(200);
+  assert.deepStrictEqual(await last(), ['importsettings', '{}']);
+  await press('#settings [data-do="exportsettings"]');
+  assert.deepStrictEqual(await last(), ['exportsettings', '']);
+  await page.evaluate(() => window.ff.note('<b>done</b>'));
+  assert.equal(await page.textContent('#settings .note'), '<b>done</b>');
+  await page.evaluate(() => { window.app.S.update = '9.9.9'; window.app.S.updateState = 'ready'; window.app.show(); });
+  await wait(150);
+  assert.match(await words(), /Featherfall 9\.9\.9 is out\./);
+  await press('#settings [data-do="getupdate"]');
+  assert.deepStrictEqual(await last(), ['getupdate', '']);
+  await shot('settings-about');
+  await page.evaluate(() => { delete window.app.S.update; delete window.app.S.updateState; window.app.show(); });
 
   // Themes: each shows its sky only, and only that sky moves.
-  await press('#panel [data-do="panel:menu"]');
-  await press('#panel [data-do="panel:theme"]');
+  await settingsPage('look');
   for (const t of ['aurora', 'sea', 'sunset', 'fireflies', 'blossom', 'night']) {
-    await press(`#panel [data-do="set:theme:${t}"]`);
+    await press(`#settings [data-do="set:theme:${t}"]`);
     await wait(900);
     const skies = await page.evaluate(() => [...document.querySelectorAll('.stars > .scene, .stars > .aurora')]
       .filter((e) => getComputedStyle(e).visibility === 'visible').map((e) => e.classList.contains('aurora') ? 'aurora' : e.classList[1]));
     assert.deepStrictEqual(skies, t === 'night' ? [] : [t]);
     assert.equal(await visible('#luna'), t === 'night', 'the moon belongs to the starry night: ' + t);
+    assert.equal(await page.getAttribute(`#settings [data-do="set:theme:${t}"]`, 'aria-pressed'), 'true');
+  }
+
+  // Background picture: made no larger than a screen.
+  const big = await page.evaluate(() => { const c = document.createElement('canvas'); c.width = 4000; c.height = 3000;
+    const g = c.getContext('2d'); g.fillStyle = '#386'; g.fillRect(0, 0, 4000, 3000); return c.toDataURL('image/png').split(',')[1]; });
+  await page.setInputFiles('#pick', { name: 'big.png', mimeType: 'image/png', buffer: Buffer.from(big, 'base64') });
+  await page.waitForFunction(() => document.body.classList.contains('photo'));
+  assert.deepStrictEqual(await page.evaluate(async () => { const i = document.getElementById('photo'); await i.decode(); return [i.naturalWidth, i.naturalHeight]; }), [1333, 1000]);
+  await shot('picture');
+  await page.setInputFiles('#pick', { name: 'x.png', mimeType: 'image/png', buffer: Buffer.from('nonsense') });
+  await wait(200);
+  assert.match(await page.textContent('#settings label.row:has(#pick)'), /Not a picture/);
+  await press('#settings [data-do="nopicture"]');
+  assert.equal(await page.evaluate(() => document.body.classList.contains('photo')), false);
+  await leaveSettings();
+  assert.equal(await visible('#settings'), false);
+  assert.equal(await visible('#cloud'), true);
+  for (const t of ['aurora', 'sea', 'sunset', 'fireflies', 'blossom', 'night']) {
+    await page.evaluate((t) => window.app.command('set:theme', t), t);
+    await wait(900);
     await shot('theme-' + t);
   }
+  await menu();
   await page.keyboard.press('Escape');
   await wait(100);
   assert.equal(await visible('#panel'), false);
@@ -731,21 +867,22 @@ async function tabsAndPopups(browser, errors) {
   await wait(100);
   assert.equal(await visible('#panel'), false, 'a click elsewhere closes the menu');
 
-  // Background picture: made no larger than a screen.
-  const big = await page.evaluate(() => { const c = document.createElement('canvas'); c.width = 4000; c.height = 3000;
-    const g = c.getContext('2d'); g.fillStyle = '#386'; g.fillRect(0, 0, 4000, 3000); return c.toDataURL('image/png').split(',')[1]; });
-  await menu();
-  await press('#panel [data-do="panel:picture"]');
-  await page.setInputFiles('#pick', { name: 'big.png', mimeType: 'image/png', buffer: Buffer.from(big, 'base64') });
-  await page.waitForFunction(() => document.body.classList.contains('photo'));
-  assert.deepStrictEqual(await page.evaluate(async () => { const i = document.getElementById('photo'); await i.decode(); return [i.naturalWidth, i.naturalHeight]; }), [1333, 1000]);
-  await shot('picture');
-  await page.setInputFiles('#pick', { name: 'x.png', mimeType: 'image/png', buffer: Buffer.from('nonsense') });
-  await wait(200);
-  assert.match(await page.textContent('#panel label'), /Not a picture/);
-  await press('#panel [data-do="nopicture"]');
-  assert.equal(await page.evaluate(() => document.body.classList.contains('photo')), false);
-  await page.keyboard.press('Escape');
+  // The shield on the home screen, a right click on a planet and Ctrl+, open the settings.
+  await press('#bottom .shield');
+  assert.deepStrictEqual(await last(), ['settings', 'privacy']);
+  assert.equal(await page.textContent('#settings h1'), 'Privacy');
+  await leaveSettings();
+  await page.click('.planet[data-url="youtube.com"] .ball', { button: 'right', force: true });
+  await wait(300);
+  assert.deepStrictEqual(await last(), ['settings', 'shortcuts']);
+  assert.equal(await page.textContent('#settings h1'), 'Shortcuts');
+  await leaveSettings();
+  await page.evaluate(() => document.activeElement.blur());
+  await page.keyboard.press('Control+,');
+  await wait(300);
+  assert.deepStrictEqual(await last(), ['settings', '']);
+  assert.equal(await visible('#settings'), true);
+  await leaveSettings();
 
   // The shooting star, then the page's bar.
   await press('#where');
@@ -774,7 +911,8 @@ async function tabsAndPopups(browser, errors) {
   await wait(900);
   assert.equal(await page.evaluate(() => { const m = document.getElementById('luna').getBoundingClientRect(), t = document.getElementById('top').getBoundingClientRect(); return m.width > 16 && m.bottom <= t.top; }), true);
   await menu();
-  assert.deepStrictEqual(await orbs(), [true, []]);
+  assert.deepStrictEqual(await labels(), MENU);
+  assert.deepStrictEqual(await orbless(), []);
   await inWindow('#panel');
   await shot('page-menu');
   await page.keyboard.press('Escape');
@@ -931,6 +1069,61 @@ async function tabsAndPopups(browser, errors) {
     await page.keyboard.press('Escape');
     await page.evaluate(() => window.app.command('home', ''));
   }
+  // ---- The settings page fits any window, tabs along the top or down the side ----
+  const SECTIONS = ['look', 'search', 'privacy', 'passwords', 'tabs', 'shortcuts', 'extensions', 'about'];
+  // Nothing wider than the page, and every control within its width.
+  const squeezed = () => page.evaluate(() => { const box = document.getElementById('settings'), r = box.getBoundingClientRect();
+    return [box.scrollWidth - box.clientWidth, ...[...box.querySelectorAll('button, input:not([hidden]), select')].filter((e) => e.offsetWidth)
+      .filter((e) => { const b = e.getBoundingClientRect(); return b.left < r.left - 1 || b.right > r.right + 1; }).map((e) => e.dataset.do || e.dataset.set || e.name || e.id)]; });
+  for (const vertical of ['false', 'true']) {
+    for (const [w, h] of [[760, 520], [1024, 700], [1280, 860], [1920, 1080]]) {
+      await page.setViewportSize({ width: w, height: h });
+      await page.evaluate((v) => window.app.command('set:vertical_tabs', v), vertical);
+      for (const section of SECTIONS) {
+        await settingsPage(section);
+        assert.deepStrictEqual(await squeezed(), [0], `${section} at ${w}x${h}, tabs ${vertical}`);
+        assert.equal(await page.textContent('#settings nav [aria-current]'), await page.textContent('#settings h1'));
+      }
+      await inWindow('#settings, #settings nav button, #top, #top .ib, #addr');
+      await settingsPage('look');
+      await shot(`settings-${w}x${h}${vertical === 'true' ? '-side' : ''}`);
+      await leaveSettings();
+    }
+  }
+  await page.evaluate(() => window.app.command('set:vertical_tabs', 'false'));
+  await page.setViewportSize({ width: 1280, height: 860 });
+  await wait(600);
+
+  // ---- Dark mode: the settings page, panels and popups turn black ----
+  const fill = (sel) => page.evaluate((s) => getComputedStyle(document.querySelector(s)).backgroundColor, sel);
+  const BLACK = 'rgb(0, 0, 0)';
+  for (const dark of ['false', 'true']) {
+    await page.evaluate((v) => { window.app.command('set:dark_sites', v); window.app.S.marks = [{ url: 'https://dark.example/', title: 'Dark' }]; }, dark);
+    const black = async (sel) => assert.equal(await fill(sel) === BLACK, dark === 'true', `${sel} with dark mode ${dark}: ${await fill(sel)}`);
+    await settingsPage('look');
+    await black('#settings');
+    await wait(1200); // the bar and the tab rail have arrived
+    await shot(dark === 'true' ? 'settings-dark' : 'settings-night');
+    await menu();
+    await black('#panel');
+    await shot(dark === 'true' ? 'menu-dark' : 'menu-light');
+    await page.keyboard.press('Escape');
+    await page.fill('#addr', 'dar');
+    await wait(200);
+    await black('#suggest');
+    await shot(dark === 'true' ? 'suggest-dark' : 'suggest-light');
+    await page.evaluate(() => document.activeElement.blur());
+    for (const section of ['privacy', 'about']) { await settingsPage(section); await shot(`settings-${section}-${dark === 'true' ? 'dark' : 'night'}`); }
+    await leaveSettings();
+  }
+  // Blossom, with dark mode off.
+  await page.evaluate(() => { window.app.command('set:theme', 'blossom'); window.app.command('set:dark_sites', 'false'); });
+  await settingsPage('look');
+  await wait(900);
+  await shot('settings-blossom');
+  await leaveSettings();
+  await page.evaluate(() => { window.app.command('set:theme', 'night'); window.app.command('set:dark_sites', 'true'); });
+
   // One tab keeps its own width, also in a small window.
   await page.evaluate(() => { while (window.app.S.tabs.length > 1) window.app.command('close', ''); });
   await page.setViewportSize({ width: 760, height: 520 });
@@ -980,19 +1173,6 @@ async function tabsAndPopups(browser, errors) {
   await page.keyboard.press('Escape');
   await wait(100);
 
-  // Bookmarks and settings files are read by the page and sent as text.
-  await page.evaluate(() => window.app.command('panel', 'move'));
-  await wait(200);
-  await page.setInputFiles('#panel [data-send="importbookmarks"]', { name: 'b.html', mimeType: 'text/html', buffer: Buffer.from('<a href="https://a.example">A</a>') });
-  await wait(200);
-  assert.deepStrictEqual(await last(), ['importbookmarks', '<a href="https://a.example">A</a>']);
-  await press('#panel [data-do="exportsettings"]');
-  assert.deepStrictEqual(await last(), ['exportsettings', '']);
-  await page.evaluate(() => window.ff.note('<b>done</b>'));
-  assert.equal(await page.textContent('#panel .note'), '<b>done</b>');
-  await page.keyboard.press('Escape');
-  await wait(100);
-
   // Keyboard focus is not lost when things are drawn again.
   await page.setViewportSize({ width: 1280, height: 860 });
   await page.evaluate(() => { window.app.command('home', ''); window.app.command('panel', ''); });
@@ -1003,13 +1183,36 @@ async function tabsAndPopups(browser, errors) {
   await key('#bottom [data-do="panel:menu"]');
   assert.equal(await focused(), 'private', 'an opened menu takes focus');
   assert.equal(await page.getAttribute('#panel', 'aria-label'), 'Menu');
-  await key('#panel [data-do="panel:privacy"]');
-  assert.equal(await focused(), 'Back');
-  await key('#panel [data-do^="set:cookie_popups"]');
-  assert.match(await focused(), /^set:cookie_popups/, 'a changed switch keeps focus');
-  assert.equal(await page.getAttribute('#panel [data-do^="set:cookie_popups"]', 'role'), 'switch');
+  await key('#panel [data-do^="set:blocker"]');
+  assert.match(await focused(), /^set:blocker:true/, 'a changed switch keeps focus');
+  await key(null);
   await key(null, 'Escape');
   assert.equal(await focused(), 'Menu', 'closing gives focus back');
+  await page.evaluate(() => window.app.command('panel', 'privacy'));
+  await wait(150);
+  assert.equal(await focused(), 'Back', 'the privacy panel takes focus too');
+  await key(null, 'Escape');
+  // The settings page from the keyboard: the section list takes focus, and it can be seen.
+  await page.evaluate(() => document.activeElement.blur());
+  await key(null, 'Control+,');
+  await wait(200);
+  assert.equal(await focused(), 'section:look', 'the section list takes focus');
+  const ring = () => page.evaluate(() => { const s = getComputedStyle(document.activeElement); return [s.outlineStyle, s.outlineColor]; });
+  await key(null, 'Tab'); await key(null, 'Tab');
+  assert.equal(await focused(), 'section:privacy');
+  assert.equal((await ring())[0], 'solid', 'focus is visible');
+  await key(null);
+  assert.equal(await focused(), 'section:privacy');
+  assert.equal(await page.textContent('#settings h1'), 'Privacy');
+  for (let i = 0; i < 12 && !await page.evaluate(() => document.activeElement.dataset.sw); i++) await key(null, 'Tab');
+  assert.equal(await page.evaluate(() => document.activeElement.dataset.sw), 'blocker');
+  await key(null, ' ');
+  assert.deepStrictEqual(await settingsNow('blocker'), [false]);
+  assert.equal(await page.evaluate(() => document.activeElement.dataset.sw), 'blocker', 'the switch keeps focus');
+  await key(null);
+  assert.deepStrictEqual(await settingsNow('blocker'), [true]);
+  await page.keyboard.press('Control+w');
+  await wait(300);
   await page.focus('#tabs .t');
   await page.evaluate(() => { window.app.S.tabs[0].title = 'Renamed'; window.app.S.tabs[0].private = true; window.app.show(); });
   assert.match(await focused(), /^Renamed(, asleep)?, private$/);
@@ -1035,38 +1238,37 @@ async function tabsAndPopups(browser, errors) {
   const look = (sel, prop) => page.evaluate(([sel, prop]) => getComputedStyle(document.querySelector(sel))[prop], [sel, prop]);
   assert.equal(await page.getAttribute('body', 'style') || '', '');
   assert.equal(await visible('#clock'), false);
-  await menu();
-  await press('#panel [data-do="panel:customise"]');
-  const slide = (name, value) => page.evaluate(([n, v]) => { const i = document.querySelector(`#panel [data-set="${n}"]`); i.focus(); i.value = v;
-    i.dispatchEvent(new Event('input', { bubbles: true })); i.dispatchEvent(new Event('change', { bubbles: true })); }, [name, value]);
   const planet = async () => (await page.locator('[data-url="youtube.com"] svg').boundingBox()).width;
   const small = await planet();
+  await settingsPage('look');
+  const slide = (name, value) => page.evaluate(([n, v]) => { const i = document.querySelector(`#settings [data-set="${n}"]`); i.focus(); i.value = v;
+    i.dispatchEvent(new Event('input', { bubbles: true })); i.dispatchEvent(new Event('change', { bubbles: true })); }, [name, value]);
   await slide('planet_size', '130');
   await slide('corners', '0');
   await slide('accent', '#ff8800');
   await wait(400);
-  assert.ok(await planet() > small * 1.2);
   assert.equal(await look('#tabs .tab.on', 'borderRadius'), '0px');
   assert.equal(await look('#tabs .tab.on', 'backgroundColor'), 'rgb(255, 136, 0)');
   assert.equal(await page.evaluate(() => document.activeElement.dataset.set), 'accent', 'focus stays on the control');
-  await press('#panel [data-do^="set:clock:"]');
-  assert.match(await page.textContent('#clock'), /\d\d.\d\d/);
-  await press('#panel [data-do^="set:stars:"]');
-  assert.equal(await look('.stars > circle', 'display'), 'none');
-  await inWindow('#panel');
+  await press('#settings [data-sw="clock"]');
+  await press('#settings [data-sw="stars"]');
   await shot('customise');
-  await press('#panel [data-do="panel:shortcuts"]');
+  await settingsPage('shortcuts');
   const order = () => page.evaluate(() => window.app.S.shortcuts.slice());
   const before = await order();
-  await press('#panel .sort:nth-of-type(1) [data-do="move:0:1"]');
+  await press('#settings .sort:nth-of-type(1) [data-do="move:0:1"]');
   assert.deepStrictEqual((await order()).slice(0, 2), [before[1], before[0]]);
-  await page.fill('#panel .sort input >> nth=0', 'My <b>videos</b>');
-  await page.press('#panel .sort input >> nth=0', 'Tab');
+  await page.fill('#settings .sort input >> nth=0', 'My <b>videos</b>');
+  await page.press('#settings .sort input >> nth=0', 'Tab');
   await wait(100);
   const first = (await order())[0];
-  assert.equal(await page.textContent(`.planet[data-url="${first}"] span`), 'My <b>videos</b>');
   await shot('shortcuts');
-  await page.keyboard.press('Escape');
+  await leaveSettings();
+  await wait(600);
+  assert.ok(await planet() > small * 1.2);
+  assert.match(await page.textContent('#clock'), /\d\d.\d\d/);
+  assert.equal(await look('.stars > circle', 'display'), 'none');
+  assert.equal(await page.textContent(`.planet[data-url="${first}"] span`), 'My <b>videos</b>');
   // Dragging one planet onto another's place moves it and opens nothing.
   await wait(1500);
   const was = await order();
@@ -1084,11 +1286,10 @@ async function tabsAndPopups(browser, errors) {
   await wait(600);
   assert.equal(await look('#tabs', 'backgroundColor'), 'rgb(0, 68, 0)');
   assert.notEqual(await look('body', 'backgroundColor'), 'rgb(255, 255, 255)');
-  await menu();
-  await press('#panel [data-do="panel:theme"]');
-  assert.equal(await count('#panel input[type=color]'), 2);
+  await settingsPage('look');
+  assert.equal(await count('#settings input[type=color]:visible'), 3, 'sky, bars and highlight');
   await shot('theme-own');
-  await page.keyboard.press('Escape');
+  await leaveSettings();
   await page.evaluate(() => window.app.command('private', ''));
   await wait(600);
   assert.equal(await look('#tabs', 'backgroundColor'), 'rgb(50, 36, 103)');
@@ -1099,19 +1300,12 @@ async function tabsAndPopups(browser, errors) {
   assert.equal(await count('#comet'), 0);
   assert.equal(await visible('#top'), true);
 
-  // Tabs are pinned from the menu or with a right click, and dragged along the row.
+  // Tabs are pinned, unpinned with a right click, and dragged along the row.
   await page.evaluate(() => { window.app.command('new', ''); window.app.command('go', 'https://example.com/'); });
   await wait(900);
   const ids = () => page.evaluate(() => window.app.S.tabs.map((t) => t.id));
   const row = await ids(), newest = row[row.length - 1];
-  await menu();
-  await press('#panel [data-do="pip"]');
-  assert.deepStrictEqual(await page.evaluate(() => window.app.S.sent.at(-1)), ['pip', '']);
-  await menu();
-  await press('#panel [data-do="screenshot"]');
-  assert.deepStrictEqual(await page.evaluate(() => window.app.S.sent.at(-1)), ['screenshot', '']);
-  await menu();
-  await press('#panel [data-do="pin"]');
+  await page.evaluate((id) => window.app.command('pin', String(id)), newest);
   await wait(600);
   assert.equal((await ids())[0], newest);
   assert.equal(await count('#tabs .tab.pin'), 1);
@@ -1144,16 +1338,16 @@ async function tabsAndPopups(browser, errors) {
   await wait(1400);
   const rail = await page.locator('#tabs').boundingBox();
   assert(rail.width < 230 && rail.height > 150 && rail.height < 500, 'the tabs stand down the side, in a rail as long as they are');
-  assert((await page.textContent('#panel')).includes('Olvasó nézet'));
+  assert((await page.textContent('#panel')).includes('Követésblokkoló'));
   await shot('vertical-hu');
-  await page.evaluate(() => window.app.command('panel', 'settings'));
-  await wait(400);
-  assert((await page.textContent('#panel')).includes('Lapok oldalt'));
+  await settingsPage('look');
+  assert((await words()).includes('Lapok oldalt'));
   await shot('settings-hu');
   await page.evaluate(() => window.app.command('set:language', 'en'));
   await wait(300);
-  assert((await page.textContent('#panel')).includes('Tabs down the side'), 'English comes back');
+  assert((await words()).includes('Tabs down the side'), 'English comes back');
   assert.equal(await page.getAttribute('#tabs>.ib', 'aria-label'), 'New tab');
+  await leaveSettings();
   // A newer version: a dot on the menu button, a row in the menu, and a panel to get it.
   await page.evaluate(() => { window.app.S.update = '9.9.9'; window.app.S.updateState = 'ready'; window.app.command('panel', 'menu'); });
   await wait(300);
@@ -1172,12 +1366,205 @@ async function tabsAndPopups(browser, errors) {
     assert((await page.textContent('#panel')).includes(says), state);
   }
 
-  // How long a sleeping tab is kept.
-  await page.evaluate(() => window.app.command('panel', 'settings'));
-  await wait(300);
-  await press('#panel [data-do="panel:close"]');
-  await press('#panel [data-do="set:close_after:1200"]');
-  assert.equal(await page.evaluate(() => window.app.S.settings.close_after), '1200');
+  // ---- Passwords: the key in the address bar, the side panel and the settings section ----
+  const vp = await browser.newPage({ viewport: { width: 1280, height: 860 } });
+  vp.on('pageerror', (e) => errors.push(e.message));
+  vp.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
+  await vp.clock.install();
+  await vp.addInitScript(fakeApp);
+  await vp.route('http://ff.test/', (r) => r.fulfill({ contentType: 'text/html; charset=utf-8', body: HTML }));
+  await vp.goto('http://ff.test/');
+  const pause = (ms = 250) => vp.waitForTimeout(ms);
+  const snap = async (name) => shots && vp.screenshot({ path: path.join(shots, name + '.png') });
+  const told = () => vp.evaluate(() => window.app.S.sent.at(-1));
+  const sentAny = (cmd) => vp.evaluate((c) => window.app.S.sent.some(([x]) => x === c), cmd);
+  const tell = (cmd, arg = '') => vp.evaluate(([c, a]) => window.app.command(c, a), [cmd, arg]);
+  const act = async (sel) => { await vp.click(sel); await pause(); };
+  const type = async (box, values) => { for (const [name, value] of Object.entries(values)) await vp.fill(`${box} [name="${name}"]`, value);
+    await vp.press(`${box} [name="${Object.keys(values).at(-1)}"]`, 'Enter'); await pause(); };
+  // Whether a secret is anywhere on the page: in its text, its attributes or a field.
+  const holds = (secret) => vp.evaluate((s) => document.documentElement.outerHTML.includes(s) || [...document.querySelectorAll('input')].some((i) => i.value.includes(s)), secret);
+  const note = () => vp.textContent('#panel .vault .note');
+  const active = () => vp.evaluate(() => document.activeElement.name || document.activeElement.id || document.activeElement.dataset.do);
+  await pause(500);
+  await tell('set:shooting_star', 'false');
+  await tell('go', 'https://shop.example/signin');
+  await pause();
+  assert.equal(await vp.isVisible('#key'), false, 'no key before there is a vault');
+  await vp.keyboard.press('Control+Shift+L');
+  await pause();
+  assert.deepStrictEqual(await told(), ['pwkey', '']);
+  assert.equal(await vp.isVisible('#panel .vault'), true);
+  // Setting up: the master password twice, and a plain warning that it cannot be got back.
+  assert.match(await vp.textContent('#panel'), /cannot be recovered/);
+  assert.equal(await active(), 'master');
+  await type('#panel', { master: 'short', again: 'short' });
+  assert.match(await note(), /at least 8 characters/);
+  await type('#panel', { master: 'correct horse battery', again: 'correct horse batter' });
+  assert.match(await note(), /do not match/);
+  assert.equal(await sentAny('pwcreate'), false, 'nothing is sent until it is right');
+  await snap('passwords-setup');
+  await type('#panel', { master: 'correct horse battery', again: 'correct horse battery' });
+  assert.deepStrictEqual(await told(), ['pwcreate', 'correct horse battery']);
+  assert.equal(await holds('correct horse'), false, 'the master password does not stay on the page');
+  assert.match(await vp.textContent('#panel'), /No passwords yet/);
+  assert.equal(await vp.isVisible('#key'), true);
+
+  // Adding one: the site of the page is filled in, and nothing typed is kept afterwards.
+  await act('#panel summary');
+  assert.equal(await vp.inputValue('#panel [name="site"]'), 'shop.example');
+  await type('#panel', { user: '<b>me</b>', password: 'hunter22-secret' });
+  assert.deepStrictEqual(await told(), ['pwadd', JSON.stringify({ site: 'shop.example', user: '<b>me</b>', password: 'hunter22-secret' })]);
+  assert.equal(await holds('hunter22-secret'), false);
+  assert.equal(await vp.textContent('#panel .login .who b'), 'shop.example');
+  assert.equal(await vp.textContent('#panel .login .who span'), '<b>me</b>', 'names are shown as text');
+  await act('#panel [data-do="pwfill:1"]');
+  assert.deepStrictEqual(await told(), ['pwfill', '1']);
+  await act('#panel [data-do="pwsave"]');
+  assert.deepStrictEqual(await told(), ['pwsave', '']);
+  assert.equal(await vp.locator('#panel .login').count(), 2);
+  assert.equal(await vp.locator('#key.fresh').count(), 1, 'a dot when there is a password for this page');
+  for (const cmd of ['pwuser', 'pwcopy']) {
+    await act(`#panel .login [data-do="${cmd}:1"]`);
+    assert.deepStrictEqual(await told(), [cmd, '1']);
+  }
+  // Shown for a short while only, or until hidden.
+  const secrets = () => vp.locator('#panel .secret:visible').count();
+  await act('#panel .login [data-do="pwshow:1"]');
+  assert.equal(await vp.textContent('#panel .secret:visible'), 'hunter22-secret');
+  await snap('passwords-open');
+  await vp.clock.fastForward(20000);
+  await pause();
+  assert.equal(await secrets(), 0);
+  assert.equal(await holds('hunter22-secret'), false);
+  await act('#panel .login [data-do="pwshow:1"]');
+  await act('#panel .login [data-do="pw-hide:1"]');
+  assert.equal(await secrets(), 0);
+  assert.equal(await holds('hunter22-secret'), false);
+  // Deleting asks once more.
+  await act('#panel .login [data-do="pw-del:2"]');
+  assert.equal(await sentAny('pwdel'), false);
+  assert.match(await vp.textContent('#panel .login:nth-child(2)'), /Delete for good\?/);
+  await act('#panel .login [data-do="pw-del:2"]');
+  assert.deepStrictEqual(await told(), ['pwdel', '2']);
+  assert.equal(await vp.locator('#panel .login').count(), 1);
+  // Searching, which a later state does not undo.
+  await vp.evaluate(() => { window.app.S.logins.push({ id: 7, site: 'wikipedia.org', user: 'anna', password: 'a' }, { id: 8, site: 'github.com', user: 'bob', password: 'b' }); window.app.show(); });
+  await pause();
+  assert.equal(await vp.locator('#panel .login').count(), 3);
+  await vp.fill('#panel [name="find"]', 'ann');
+  await pause();
+  assert.equal(await vp.locator('#panel .login').count(), 1);
+  await vp.evaluate(() => { window.app.S.memory = 300; window.app.show(); });
+  await pause();
+  assert.equal(await vp.inputValue('#panel [name="find"]'), 'ann');
+  assert.equal(await vp.locator('#panel .login').count(), 1);
+  await vp.fill('#panel [name="find"]', '');
+
+  // Locked: no names stay; a wrong password says so and is cleared from the field.
+  await act('#panel [data-do="pwlock"]');
+  assert.deepStrictEqual(await told(), ['pwlock', '']);
+  assert.doesNotMatch(await vp.textContent('#panel'), /wikipedia|anna/);
+  assert.match(await vp.textContent('#panel'), /locked/);
+  await vp.fill('#panel [name="master"]', 'half typed');
+  await vp.evaluate(() => { window.app.S.memory = 301; window.app.show(); });
+  await pause();
+  assert.equal(await vp.inputValue('#panel [name="master"]'), 'half typed', 'a new state leaves what is being typed');
+  await snap('passwords-locked');
+  await type('#panel', { master: 'wrong one' });
+  assert.deepStrictEqual(await told(), ['pwunlock', 'wrong one']);
+  assert.match(await note(), /Wrong password/);
+  assert.equal(await vp.inputValue('#panel [name="master"]'), '');
+  await type('#panel', { master: 'correct horse battery' });
+  assert.equal(await vp.locator('#panel .login').count(), 3);
+  assert.equal(await holds('correct horse'), false);
+  // A list from another browser.
+  await vp.setInputFiles('#panel [data-send="pwimport"]', { name: 'passwords.csv', mimeType: 'text/csv', buffer: Buffer.from('url,username,password\nhttps://a.example,me,pw\n') });
+  await pause();
+  assert.deepStrictEqual(await told(), ['pwimport', 'url,username,password\nhttps://a.example,me,pw\n']);
+  assert.match(await note(), /Added 1 passwords/);
+  // In Hungarian the panel's own words change too, but not the names in it.
+  await tell('set:language', 'hu');
+  await pause(400);
+  assert.ok((await vp.textContent('#panel .logins')).includes('Jelszó másolása'), 'the list\'s buttons are translated');
+  assert.equal(await vp.textContent('#panel .login .who b'), 'shop.example');
+  await tell('set:language', 'en');
+  await pause(400);
+  // Closed, the panel keeps nothing; the key opens it again.
+  await vp.keyboard.press('Escape');
+  await pause();
+  assert.equal(await vp.isVisible('#panel'), false);
+  assert.equal(await vp.textContent('#panel'), '');
+  assert.equal(await active(), 'key');
+  await act('#key');
+  assert.deepStrictEqual(await told(), ['panel', 'passwords']);
+  // Delete everything, after asking.
+  await act('#panel [data-do="pw-wipe-ask"]');
+  assert.match(await vp.textContent('#panel'), /deletes every saved password/);
+  await act('#panel [data-do="pw-keep"]');
+  assert.equal(await vp.isVisible('#panel [data-do="pwwipe:yes"]'), false);
+  assert.equal(await sentAny('pwwipe'), false);
+  await act('#panel [data-do="pw-wipe-ask"]');
+  await act('#panel [data-do="pwwipe:yes"]');
+  assert.deepStrictEqual(await told(), ['pwwipe', 'yes']);
+  assert.match(await vp.textContent('#panel'), /cannot be recovered/);
+  assert.equal(await vp.isVisible('#key'), false);
+  // The same way out from the locked screen, for a forgotten master password.
+  await type('#panel', { master: 'correct horse battery', again: 'correct horse battery' });
+  await act('#panel [data-do="pwlock"]');
+  await act('#panel [data-do="pw-wipe-ask"]');
+  await act('#panel [data-do="pwwipe:yes"]');
+  assert.match(await vp.textContent('#panel'), /cannot be recovered/);
+
+  // The same on the settings page, where the form to add one stands open.
+  await tell('settings', 'passwords');
+  await pause(400);
+  assert.equal(await vp.isVisible('#panel'), false);
+  assert.equal(await vp.textContent('#settings h1'), 'Passwords');
+  await type('#settings', { master: 'correct horse battery', again: 'correct horse battery' });
+  assert.match(await vp.textContent('#settings'), /No passwords yet/);
+  await type('#settings', { site: 'nonsense', user: '', password: 'pw-from-settings' });
+  assert.match(await vp.textContent('#settings .note'), /A website and a password are needed/);
+  assert.equal(await vp.inputValue('#settings [name="password"]'), 'pw-from-settings', 'a slip keeps what was typed');
+  await type('#settings', { site: 'https://www.news.example/login', user: 'Search', password: 'pw-from-settings' });
+  assert.deepStrictEqual(await told(), ['pwadd', JSON.stringify({ site: 'https://www.news.example/login', user: 'Search', password: 'pw-from-settings' })]);
+  assert.equal(await holds('pw-from-settings'), false);
+  assert.equal(await vp.textContent('#settings .login .who b'), 'news.example');
+  await act('#settings .login [data-do^="pwshow:"]');
+  assert.equal(await vp.textContent('#settings .secret:visible'), 'pw-from-settings');
+  await act('#settings .login [data-do^="pw-hide:"]');
+  assert.equal(await holds('pw-from-settings'), false);
+  await snap('passwords-settings');
+  await tell('set:dark_sites', 'false');
+  await pause();
+  await snap('passwords-settings-light');
+  await tell('set:language', 'hu');
+  await pause(400);
+  assert((await vp.textContent('#settings')).includes('Jelszó másolása'));
+  assert.equal(await vp.textContent('#settings .login .who span'), 'Search', 'a name is not translated');
+  await tell('set:language', 'en');
+  await pause();
+  // Leaving the section, nothing is left behind.
+  await tell('section', 'look');
+  await pause();
+  assert.equal(await vp.locator('#settings [name="master"], #settings .login').count(), 0);
+  await tell('close');
+  await pause();
+  // Only on https: no key on a plain page. In a small window the bar still fits with it.
+  await tell('go', 'http://plain.example/');
+  await pause();
+  assert.equal(await vp.isVisible('#key'), false);
+  await tell('go', 'https://news.example/');
+  await vp.setViewportSize({ width: 760, height: 520 });
+  await pause(500);
+  assert.equal(await vp.isVisible('#key'), true);
+  assert.deepStrictEqual(await vp.evaluate(() => [...document.querySelectorAll('#top, #top .ib, #top .shield, #addr, #top .ram')]
+    .filter((e) => e.offsetWidth && (e.getBoundingClientRect().left < 0 || e.getBoundingClientRect().right > innerWidth)).map((e) => e.id || e.className)), []);
+  assert.ok(await vp.evaluate(() => document.getElementById('addr').offsetWidth) > 120, 'the address keeps room');
+  await act('#key');
+  await snap('passwords-760');
+  assert.equal(await vp.evaluate(() => { const p = document.getElementById('panel'); return p.scrollWidth <= p.clientWidth; }), true);
+  await vp.close();
 
   // What a page says about closing its tab: src/keeper.js, asked by src/ask.js.
   const own = (name) => fs.readFileSync(path.join(__dirname, '../../src', name), 'utf8').replace(/__EVENT__/g, 'ffkept');
