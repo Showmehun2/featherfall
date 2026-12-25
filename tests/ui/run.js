@@ -418,6 +418,17 @@ function fakeApp() {
   await page.keyboard.press('Control+t');
   await wait(100);
   assert.equal(await count('#tabs .tab'), 3);
+  // A tab's cross shows only while the mouse is on that tab, or the keyboard is.
+  const crosses = async () => { await wait(300); return page.evaluate(() => [...document.querySelectorAll('#tabs .tab .x')].map((x) => getComputedStyle(x).opacity)); };
+  await page.mouse.move(640, 600);
+  assert.deepStrictEqual(await crosses(), ['0', '0', '0']);
+  await page.hover('#tabs .tab:nth-child(2)');
+  assert.deepStrictEqual(await crosses(), ['0', '1', '0']);
+  await page.mouse.move(640, 600);
+  await page.evaluate(() => document.activeElement.blur());
+  for (let i = 0; i < 60 && !await page.evaluate(() => document.activeElement.matches('#tabs .tab:nth-child(1) .t')); i++) await page.keyboard.press('Tab');
+  assert.deepStrictEqual(await crosses(), ['1', '0', '0']);
+  await page.evaluate(() => document.activeElement.blur());
   await page.keyboard.press('Control+Shift+P');
   await wait(600);
   assert.equal(await page.evaluate(() => document.body.classList.contains('private')), true);

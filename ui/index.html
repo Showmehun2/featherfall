@@ -137,6 +137,9 @@ input{user-select:text}
 .row{box-sizing:border-box} .ram{white-space:nowrap}
 /* A crowded rail: each tab keeps its icon, the open one keeps its cross as well. */
 #tabs .tab{container-type:inline-size} #tabs .tab.on{min-width:80px}
+/* A tab's cross shows only where the mouse or the keyboard is; a touch screen has neither. */
+#tabs .tab .x{opacity:0;transition:opacity .15s} #tabs .tab:hover .x,#tabs .tab:has(:focus-visible) .x{opacity:1}
+@media (hover:none){#tabs .tab .x{opacity:1}}
 @container (max-width:110px){.tab .snd,.tab .lock,.tab .moon,.tab .zz{display:none}}
 @container (max-width:64px){.tab .x{display:none} .tab .t{font-size:0}}
 #tabs .tab{touch-action:none} .tab.drag{z-index:7;cursor:grabbing;background:var(--hover)}

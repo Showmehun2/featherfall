@@ -32,7 +32,7 @@ choose Featherfall yourself.
 (The page itself is empty in this picture. The web page floats in the sky below the bar; the
 **Corners** choice under Customise sets how round it is.)
 
-- **Tabs** are at the top. Click a tab to show it, × or the middle mouse button to close it,
+- **Tabs** are at the top. Click a tab to show it. Point at it to get its ×, or use the middle mouse button, to close it,
   + for a new one. Up to 12.
 - A **moon** on a tab means it is asleep to save memory. Click it to wake it. After five
   minutes asleep a tab is closed to free its memory: it stays in the row, loads again when you
