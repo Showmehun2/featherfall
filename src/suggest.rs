@@ -20,11 +20,9 @@ pub fn url(engine: &str, typed: &str) -> String {
     let place = match engine {
         "brave" => "https://search.brave.com/api/suggest?",
         "startpage" => "https://www.startpage.com/osuggestions?",
-        "google" => {
-            "https://suggestqueries.google.com/complete/search?client=firefox&ie=utf-8&oe=utf-8&"
-        }
         "bing" => "https://api.bing.com/qsonhs.aspx?type=cb&",
-        _ => "https://duckduckgo.com/ac/?type=list&",
+        "duckduckgo" => "https://duckduckgo.com/ac/?type=list&",
+        _ => "https://suggestqueries.google.com/complete/search?client=firefox&ie=utf-8&oe=utf-8&",
     };
     format!("{place}q={}", encode(typed.trim()))
 }
@@ -109,7 +107,10 @@ mod tests {
                 "https://suggestqueries.google.com/complete/search?",
             ),
             ("bing", "https://api.bing.com/qsonhs.aspx?"),
-            ("unknown", "https://duckduckgo.com/ac/?"),
+            (
+                "unknown",
+                "https://suggestqueries.google.com/complete/search?",
+            ),
         ] {
             let asked = url(engine, "a b&c");
             assert!(asked.starts_with(start), "{asked}");

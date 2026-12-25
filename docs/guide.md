@@ -17,7 +17,8 @@ choose Featherfall yourself.
 
 - **The cloud** (“Where to?”): type an address or some words, then press Enter. Words are sent
   to your search engine. A shooting star flies through, then the page opens.
-- **Planets** are your shortcuts. Click one to open the site. Up to 9.
+- **Planets** are your shortcuts. There are none at first. Click one to open the site: a shooting
+  star flies through it. Up to 9.
 - **Add** (the small planet with +): type a site, like `reddit.com`, and press Enter.
 - **Delete a shortcut:** move the mouse over its planet and click the ×.
 - **Move a shortcut:** drag its planet onto another one's place. **Right-click** a planet to
@@ -79,8 +80,8 @@ Settings has a tab of its own (Ctrl+,), and is black while **Dark mode** is on.
 
 | Section | What is there |
 |---|---|
-| Look | Theme, the original skies of before, highlight colour, dark mode, tabs down the side, corners, planet size, stars, shooting star, clock, background picture, language (English or Hungarian) |
-| Search | DuckDuckGo, Brave Search, Startpage, Google or Bing; suggestions; translation language |
+| Look | Theme, the original skies of before, the original planets, highlight colour, dark mode, tabs down the side, corners, planet size, stars, shooting star, clock, background picture, language (English or Hungarian) |
+| Search | Google (to start with), DuckDuckGo, Brave Search, Startpage or Bing; suggestions; translation language |
 | Privacy | Ad blocker, tracker blocker, cookie pop-ups, permissions, strict tracking protection, proxy, forget everything on close, clear data now |
 | Passwords | Set up, unlock, add, import and delete saved passwords |
 | Tabs | When unseen tabs sleep and close, reopening tabs next time |

@@ -67,6 +67,8 @@ pub struct Settings {
     pub colorblind: bool,
     /// The skies as they were before they were redrawn.
     pub og_themes: bool,
+    /// The planets as they were drawn before.
+    pub og_planets: bool,
     pub clock: bool,
     pub motion: bool,
     /// Tabs of one site share a few processes: less memory while many tabs are awake, more
@@ -83,7 +85,7 @@ impl Default for Settings {
     fn default() -> Self {
         Self {
             theme: "night".into(),
-            search: "duckduckgo".into(),
+            search: "google".into(),
             suggestions: true,
             translate_to: String::new(),
             blocker: true,
@@ -110,6 +112,7 @@ impl Default for Settings {
             shooting_star: true,
             colorblind: false,
             og_themes: false,
+            og_planets: false,
             clock: false,
             motion: true,
             share_processes: false,
@@ -148,11 +151,12 @@ const NAME: usize = 24;
 fn is_colour(text: &str) -> bool {
     text.len() == 7 && text.starts_with('#') && text[1..].bytes().all(|b| b.is_ascii_hexdigit())
 }
+/// The first is the one a fresh install has, and the one an unknown name gets.
 pub const ENGINES: [(&str, &str); 5] = [
+    ("google", "https://www.google.com/search?q="),
     ("duckduckgo", "https://duckduckgo.com/?q="),
     ("brave", "https://search.brave.com/search?q="),
     ("startpage", "https://www.startpage.com/do/search?q="),
-    ("google", "https://www.google.com/search?q="),
     ("bing", "https://www.bing.com/search?q="),
 ];
 
@@ -242,6 +246,7 @@ impl Settings {
             "colorblind" => &mut self.colorblind,
             "shooting_star" => &mut self.shooting_star,
             "og_themes" => &mut self.og_themes,
+            "og_planets" => &mut self.og_planets,
             "clock" => &mut self.clock,
             "corners" | "planet_size" => {
                 let (field, range) = if name == "corners" {
@@ -461,7 +466,8 @@ pub fn new_window(url: &str, clicked: bool) -> NewWindow {
 }
 
 /// What is kept between starts.
-#[derive(Clone, Debug, Serialize, Deserialize)]
+/// The default is a fresh install: no shortcuts yet.
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Saved {
     pub settings: Settings,
@@ -477,28 +483,53 @@ pub struct Saved {
     pub pinned: Vec<String>,
 }
 
-impl Default for Saved {
-    fn default() -> Self {
-        Self {
-            settings: Settings::default(),
-            shortcuts: [
-                "youtube.com",
-                "tiktok.com",
-                "instagram.com",
-                "roblox.com",
-                "wikipedia.org",
-            ]
-            .map(String::from)
-            .to_vec(),
-            names: BTreeMap::new(),
-            planets: BTreeMap::new(),
-            tabs: Vec::new(),
-            pinned: Vec::new(),
+/// What a fresh install had before it started with an empty home screen and Google. A profile
+/// from then whose file does not say keeps these.
+const SHORTCUTS_BEFORE: [&str; 5] = [
+    "youtube.com",
+    "tiktok.com",
+    "instagram.com",
+    "roblox.com",
+    "wikipedia.org",
+];
+const SEARCH_BEFORE: &str = "duckduckgo";
+
+/// The saved file of an earlier run: what it does not say is as it was then, not as a fresh
+/// install has it.
+pub struct Kept(pub Saved);
+
+impl<'de> Deserialize<'de> for Kept {
+    fn deserialize<D: serde::Deserializer<'de>>(from: D) -> Result<Self, D::Error> {
+        use serde_json::{Map, Value, json};
+        let mut file = Map::<String, Value>::deserialize(from)?;
+        file.entry("shortcuts")
+            .or_insert_with(|| json!(SHORTCUTS_BEFORE));
+        if let Some(settings) = file
+            .entry("settings")
+            .or_insert_with(|| json!({}))
+            .as_object_mut()
+        {
+            settings.entry("search").or_insert(SEARCH_BEFORE.into());
         }
+        Saved::deserialize(Value::Object(file))
+            .map(Kept)
+            .map_err(serde::de::Error::custom)
     }
 }
 
 impl Saved {
+    /// What a start begins with: the file as it was `read`, or, without one that can be read,
+    /// the defaults of then or of now, by whether the browser was `used` before.
+    pub fn at_start(read: Option<Kept>, used: bool) -> Self {
+        match read {
+            Some(kept) => kept.0,
+            None if used => {
+                serde_json::from_str::<Kept>("{}").map_or_else(|_| Self::default(), |k| k.0)
+            }
+            None => Self::default(),
+        }
+    }
+
     pub fn add_shortcut(&mut self, typed: &str) {
         let mut rest = typed.trim();
         for prefix in ["https://", "http://", "www."] {
@@ -598,6 +629,11 @@ impl Saved {
 mod tests {
     use super::*;
 
+    /// A profile with the five shortcuts there once were for everyone.
+    fn five() -> Saved {
+        Saved::at_start(None, true)
+    }
+
     #[test]
     fn one_setting_goes_back_to_its_default() {
         let mut settings = Settings::defaults();
@@ -656,7 +692,7 @@ mod tests {
         );
         assert_eq!(
             to_url("a b&c", "nothing"),
-            "https://duckduckgo.com/?q=a+b%26c"
+            "https://www.google.com/search?q=a+b%26c"
         );
         assert!(to_url("javascript:alert(1)", "bing").starts_with("https://www.bing.com/"));
     }
@@ -696,7 +732,7 @@ mod tests {
 
     #[test]
     fn nine_shortcuts_at_most_and_none_twice() {
-        let mut saved = Saved::default();
+        let mut saved = five();
         saved.add_shortcut("https://www.Reddit.com/");
         saved.add_shortcut("reddit");
         assert_eq!(saved.shortcuts.len(), 6);
@@ -899,7 +935,7 @@ mod tests {
 
     #[test]
     fn shortcuts_move_and_take_names() {
-        let mut saved = Saved::default();
+        let mut saved = five();
         saved.arrange("move", "roblox.com 0");
         saved.arrange("move", "youtube.com 99");
         assert_eq!(saved.shortcuts[0], "roblox.com");
@@ -915,7 +951,7 @@ mod tests {
 
     #[test]
     fn shortcuts_take_a_planet_look() {
-        let mut saved = Saved::default();
+        let mut saved = five();
         saved.arrange("planet", "roblox.com mars");
         saved.arrange("planet", "youtube.com saturn");
         saved.arrange("planet", "nowhere.org earth");
@@ -933,5 +969,59 @@ mod tests {
         saved.arrange("planet", "roblox.com pluto");
         saved.remove_shortcut("roblox.com");
         assert!(saved.planets.is_empty());
+    }
+
+    #[test]
+    fn a_fresh_install_has_no_shortcuts_and_searches_with_google() {
+        let fresh = Saved::at_start(None, false);
+        assert!(fresh.shortcuts.is_empty());
+        assert_eq!(fresh.settings.search, "google");
+        // What it writes down is read back as it is.
+        let text = serde_json::to_string(&fresh).unwrap();
+        let again = Saved::at_start(serde_json::from_str(&text).ok(), true);
+        assert!(again.shortcuts.is_empty());
+        assert_eq!(again.settings.search, "google");
+        let mut settings = again.settings;
+        settings.set("search", "bing");
+        settings.reset("search");
+        assert_eq!(settings.search, "google");
+    }
+
+    #[test]
+    fn a_profile_from_before_keeps_what_it_had() {
+        let read = |text: &str| Saved::at_start(serde_json::from_str(text).ok(), true);
+        // Nothing about shortcuts or the engine: never changed.
+        for text in [
+            "{}",
+            r#"{"settings":{}}"#,
+            r#"{"settings":{"theme":"sea"}}"#,
+        ] {
+            let old = read(text);
+            assert_eq!(old.shortcuts, SHORTCUTS_BEFORE, "{text}");
+            assert_eq!(old.settings.search, "duckduckgo", "{text}");
+        }
+        assert_eq!(
+            read(r#"{"settings":{"theme":"sea"}}"#).settings.theme,
+            "sea"
+        );
+        // What the file says stands, an emptied home screen too.
+        let own = read(r#"{"shortcuts":[],"settings":{"search":"brave"}}"#);
+        assert!(own.shortcuts.is_empty());
+        assert_eq!(own.settings.search, "brave");
+        // A file beyond reading, or gone, in a profile that was used.
+        for broken in ["", "[1]", "{\"shortcuts\":", r#"{"settings":5}"#] {
+            assert_eq!(read(broken).shortcuts, SHORTCUTS_BEFORE, "{broken}");
+            assert_eq!(read(broken).settings.search, "duckduckgo", "{broken}");
+        }
+    }
+
+    #[test]
+    fn the_original_planets_are_a_switch() {
+        let mut settings = Settings::defaults();
+        assert!(!settings.og_planets);
+        settings.set("og_planets", "true");
+        assert!(settings.og_planets);
+        settings.reset("og_planets");
+        assert!(!settings.og_planets);
     }
 }

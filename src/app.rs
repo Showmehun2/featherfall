@@ -473,7 +473,18 @@ fn start(events: &EventLoop<Told>) -> Result<App, Box<dyn std::error::Error>> {
         win::show_other();
         std::process::exit(0);
     }
-    let mut saved: Saved = recover::load(&folder.join("saved.json")).unwrap_or_default();
+    let file = folder.join("saved.json");
+    // A profile that was used keeps what it had, even where its file does not say.
+    let used = recover::saved(&file) || folder.join("web").exists();
+    let mut saved = Saved::at_start(recover::load(&file), used);
+    if !used {
+        // Written down at once, so that a first run that ends badly stays a fresh one.
+        if let Ok(text) = serde_json::to_string_pretty(&saved)
+            && let Err(e) = recover::save(&file, &text)
+        {
+            eprintln!("featherfall: {e}");
+        }
+    }
     saved.settings.upgrade();
     if saved.settings.clear_on_close {
         // Also here, in case the last run ended without closing properly.

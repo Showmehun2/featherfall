@@ -160,6 +160,9 @@ async function check(name, fn) {
     const s = await state();
     assert.strictEqual(s.tabs.length, 1);
     assert.strictEqual(s.page, false);
+    // A fresh install: no shortcuts yet, and Google to search with.
+    assert.deepStrictEqual(s.shortcuts, []);
+    assert.strictEqual(s.settings.search, 'google');
     screen('home');
   });
 

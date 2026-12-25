@@ -44,6 +44,11 @@ pub fn load<T: DeserializeOwned>(path: &Path) -> Option<T> {
         .find_map(|p| serde_json::from_str(&std::fs::read_to_string(p).ok()?).ok())
 }
 
+/// Whether `save` ever wrote there, whatever state the file is in now.
+pub fn saved(path: &Path) -> bool {
+    path.exists() || beside(path, ".bak").exists()
+}
+
 /// What ended or stopped answering, as far as the browser cares.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Failed {
@@ -129,12 +134,14 @@ mod tests {
         std::fs::create_dir_all(&folder).unwrap();
         let path = folder.join("saved.json");
         assert_eq!(load::<Vec<u8>>(&path), None);
+        assert!(!saved(&path));
         save(&path, "[1]").unwrap();
         save(&path, "[1,2]").unwrap();
         assert_eq!(load::<Vec<u8>>(&path), Some(vec![1, 2]));
         std::fs::write(&path, "[1,").unwrap();
         assert_eq!(load::<Vec<u8>>(&path), Some(vec![1, 2]));
         std::fs::remove_file(&path).unwrap();
+        assert!(saved(&path), "the backup tells of it");
         assert_eq!(load::<Vec<u8>>(&path), Some(vec![1, 2]));
         // Saving repairs the file, and leaves nothing half-written behind.
         save(&path, "[3]").unwrap();

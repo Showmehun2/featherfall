@@ -338,7 +338,7 @@ mod tests {
 
     #[test]
     fn settings_go_out_and_come_back() {
-        let mut saved = Saved::default();
+        let mut saved = Saved::at_start(None, true);
         saved.settings.set("theme", "sea");
         saved.settings.set("sleep_after", "90");
         saved.settings.set("blocker", "false");
@@ -347,7 +347,7 @@ mod tests {
         saved.shortcuts = vec!["b.org".into(), "a.org".into()];
         let text = export_settings(&saved);
         assert!(!text.contains("10.0.0.1") && !text.contains("private.example"));
-        let mut other = Saved::default();
+        let mut other = Saved::at_start(None, true);
         import_settings(&text, &mut other).unwrap();
         assert_eq!(other.shortcuts, ["b.org", "a.org"]);
         let mut expected = saved.settings.clone();
@@ -357,7 +357,7 @@ mod tests {
 
     #[test]
     fn a_file_cannot_set_what_it_should_not() {
-        let mut saved = Saved::default();
+        let mut saved = Saved::at_start(None, true);
         let before = saved.clone();
         for bad in ["", "[]", "{}", "{\"featherfall\":2}"] {
             assert_eq!(import_settings(bad, &mut saved), Err(Refused::NotOurs));
@@ -389,7 +389,7 @@ mod tests {
         ] {
             let _ = bookmarks(odd);
         }
-        let mut saved = Saved::default();
+        let mut saved = Saved::at_start(None, true);
         let nested = "[".repeat(100_000);
         assert_eq!(import_settings(&nested, &mut saved), Err(Refused::NotOurs));
     }

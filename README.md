@@ -35,9 +35,10 @@ If yours does not,
 
 ## What it does
 
-- A home sky with up to nine shortcut planets. Add, remove, rename or drag them; right-click one to
-  choose which planet it is. Planets show
-  each website's own icon.
+- A home sky with up to nine shortcut planets. It starts empty: add your own, then remove, rename or
+  drag them; right-click one to choose which planet it is. Planets show each website's own icon, and
+  a shooting star flies through the one you click. The planets as they were drawn before are a
+  switch in Settings.
 - H.264 video and AAC sound play, as in Edge.
 - The engine is Microsoft's WebView2 Runtime, which Microsoft keeps updated.
 - Right-click a tab for its menu: pin, mute, tab groups, split screen, reader view, translate,
@@ -67,7 +68,7 @@ If yours does not,
 - Find in page, zoom per site, mute a tab, reopen a closed tab, full screen.
 - Can open links and `.html` files as your default browser. A second start opens them in the
   window already running.
-- A choice of search engine (DuckDuckGo to start with), a proxy setting, and "forget everything
+- A choice of search engine (Google to start with), a proxy setting, and "forget everything
   on close".
 - A live memory number in the bar.
 
