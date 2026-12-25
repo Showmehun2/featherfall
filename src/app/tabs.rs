@@ -288,7 +288,9 @@ impl App {
         if self.split == Some(id) {
             self.split = None;
         }
-        self.closed.keep(&tab.url, tab.private);
+        // Settings may hold the place of a page, which "reopen" then brings back.
+        let gone = if tab.settings { &tab.last } else { &tab.url };
+        self.closed.keep(gone, tab.private);
         if tab.private && !self.tabs.iter().any(|t| t.private) {
             self.sites.forget_private();
             self.apply_rules();
