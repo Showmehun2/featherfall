@@ -856,8 +856,20 @@ async function tabsAndPopups(browser, errors) {
   for (const t of ['aurora', 'sea', 'sunset', 'fireflies', 'blossom', 'night']) {
     await page.evaluate((t) => window.app.command('set:theme', t), t);
     await wait(900);
+    assert.deepStrictEqual([await visible('.sakura'), await visible('.petal')], [t === 'blossom', t === 'blossom'], 'the cherry branch belongs to cherry blossom: ' + t);
     await shot('theme-' + t);
   }
+  // Cherry blossom: without animations the branch stays and no petals fall.
+  const blossom = async () => { await wait(100); return [await visible('.sakura'), await visible('.petal')]; };
+  await page.evaluate(() => window.app.command('set:theme', 'blossom'));
+  await wait(900);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  assert.deepStrictEqual(await blossom(), [true, false], 'reduced motion');
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.evaluate(() => window.app.command('set:motion', 'false'));
+  assert.deepStrictEqual(await blossom(), [true, false], 'animations off');
+  await page.evaluate(() => { window.app.command('set:motion', 'true'); window.app.command('set:theme', 'night'); });
+  await wait(900);
   await menu();
   await page.keyboard.press('Escape');
   await wait(100);
@@ -905,7 +917,7 @@ async function tabsAndPopups(browser, errors) {
     ['youtube.com', 'en.wikipedia.org/wiki/Moon', 'a.example/?q=1', 'http://plain.example/', 'https://youtube.com@evil.example/', 'file:///C:/a.html']);
   assert.equal(await page.evaluate(() => document.querySelector('.tab.on img.favicon').getAttribute('src') === window.icon), true);
   assert.equal(await page.textContent('#top .count'), '7');
-  assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('.stars .petal')).animationPlayState), 'paused');
+  assert.equal(await page.evaluate(() => { window.app.command('set:theme', 'blossom'); const state = getComputedStyle(document.querySelector('.petal')).animationPlayState; window.app.command('set:theme', 'night'); return state; }), 'paused', 'petals rest under a page');
   await shot('page');
   // Above the bar, small: the page has not covered the night.
   await wait(900);
