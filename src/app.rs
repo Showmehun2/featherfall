@@ -200,6 +200,11 @@ fn switches(saved: &Saved) -> String {
         // Chromium heeds only one list of features: Edge's own two join ours.
         if name == "disable-features" {
             out.push_str(",msWebOOUI,msPdfOOUI");
+            #[cfg(feature = "test-hooks")]
+            if let Ok(more) = std::env::var("FEATHERFALL_TEST_OFF") {
+                out.push(',');
+                out.push_str(&more);
+            }
         }
         out.push(' ');
     }
@@ -221,6 +226,12 @@ fn switches(saved: &Saved) -> String {
         .and_then(|p| p.parse::<u16>().ok())
     {
         out.push_str(&format!(" --remote-debugging-port={port}"));
+    }
+    // Also only for tests: tools/ram tries switches with this.
+    #[cfg(feature = "test-hooks")]
+    if let Ok(more) = std::env::var("FEATHERFALL_TEST_ARGS") {
+        out.push(' ');
+        out.push_str(&more);
     }
     out
 }
