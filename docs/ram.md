@@ -1,4 +1,30 @@
-# Using less RAM in a CEF browser
+# Using less RAM
+
+## On Windows, with WebView2
+
+Measured on 25 December 2026 on a GitHub Windows build machine with
+`tools/ram/windows.js` (run it from the Actions tab, "Memory"): five Wikipedia tabs, four of
+them asleep, three runs each, private working set.
+
+The size of the page in front varies a lot between runs (100 to 200 MB), so for switches the
+table gives the steady part: every process that is not showing a web page.
+
+| switch | steady part | verdict |
+|---|---|---|
+| what Featherfall used already | 75 MB | |
+| network service inside the browser process | 71 MB | not used: 4 MB, and a fault there would then end the browser |
+| graphics inside the browser process | 72 MB | not used: the graphics driver would sit in the main process |
+| no spare renderer | 76 MB | nothing to remove: the process limit already leaves none |
+| one raster thread | 76 MB | nothing |
+| smaller script heap | 75 MB | nothing |
+| low-end device mode | 75 MB | nothing |
+| one renderer for all pages | total +20% | worse: sleeping tabs share the shown tab's process and keep their memory |
+| one process per site | total +20% | worse, for the same reason (all five tabs were one site) |
+
+**No new switch is used.** What saves memory is what the browser does with tabs and windows
+nobody looks at.
+
+## Research for a CEF browser
 
 > Research from when a CEF engine was being considered. Featherfall uses WebView2.
 
