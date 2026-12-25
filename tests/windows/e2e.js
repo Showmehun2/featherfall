@@ -217,6 +217,7 @@ async function check(name, fn) {
     };
     page.on('requestfailed', failed);
     await say('set:blocker', 'false');
+    await say('set:trackers', 'false');
     await say('reload');
     await sleep(6000);
     assert.strictEqual((await state()).blocked, 0);
@@ -232,6 +233,7 @@ async function check(name, fn) {
     note(`  Google Analytics and ads with both off: ${got}`);
     await say('set:strict_tracking', 'true');
     await say('set:blocker', 'true');
+    await say('set:trackers', 'true');
     assert.strictEqual(got, 'loaded loaded');
   });
 
