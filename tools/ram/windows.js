@@ -1,8 +1,8 @@
 // What the browser costs in memory on real Windows, process by process.
-//   node tools/ram/windows.js path\to\featherfall.exe [name=other.exe[@seconds] ...]
+//   node tools/ram/windows.js path\to\featherfall.exe [name=other.exe[@setting=value,...] ...]
 // With only a program built with `--features test-hooks`, it is measured once for each set
-// of switches below. With named programs after it, those are compared instead; `@seconds`
-// sets after how long that run closes sleeping tabs.
+// of switches below. With named programs after it, those are compared instead, each with the
+// browser settings named after `@`.
 // "MB" is what the processes have in memory to themselves, as Task Manager shows it; "held"
 // is all they have asked Windows to keep, wherever it is now (memory, compressed or disk).
 const { spawn, execFileSync } = require('child_process');
@@ -98,8 +98,9 @@ async function measure(exe, env, data, settings) {
   const [first, ...others] = process.argv.slice(2);
   const runs = others.length
     ? others.map((o) => {
-      const [name, what] = o.split('='), [exe, after] = what.split('@');
-      return [name, path.resolve(exe), {}, after ? { close_after: +after } : {}];
+      const at = o.indexOf('='), [exe, set] = o.slice(at + 1).split('@');
+      const settings = (set ? set.split(',') : []).map((s) => { const [k, v] = s.split('='); return [k, JSON.parse(v)]; });
+      return [o.slice(0, at), path.resolve(exe), {}, Object.fromEntries(settings)];
     })
     : Object.entries(VARIANTS).map(([name, env]) => [name, path.resolve(first), env, {}]);
   const data = fs.mkdtempSync(path.join(os.tmpdir(), 'ff-ram-'));

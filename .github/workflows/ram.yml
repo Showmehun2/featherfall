@@ -43,7 +43,10 @@ jobs:
           git worktree add ../before FETCH_HEAD
           CARGO_TARGET_DIR="$PWD/target" cargo build --release --manifest-path ../before/Cargo.toml
           cp target/release/featherfall.exe before.exe
-          node tools/ram/windows.js after.exe before=before.exe after=after.exe "after, tabs closed=after.exe@40"
+          node tools/ram/windows.js after.exe before=before.exe after=after.exe \
+            "after, tabs closed=after.exe@close_after=40" \
+            "after, no process limit=after.exe@save_memory=false" \
+            "after, no limit, tabs closed=after.exe@save_memory=false,close_after=40"
         env:
           RUSTFLAGS: -C target-feature=+crt-static
           AGAINST: ${{ inputs.against }}
