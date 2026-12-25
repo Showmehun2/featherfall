@@ -18,7 +18,7 @@ function fakeApp() {
       do_not_track: true, clean_links: true, sleep_after: 30, close_after: 300, round: true, motion: true, share_processes: false,
       restore_tabs: false, clear_on_close: false, dark_sites: true, extensions: false, proxy_on: false, proxy: '', corners: 32, planet_size: 100,
       vertical_tabs: false, dark_pages: false, update_check: true, language: 'en',
-      accent: '', own_sky: '#0d1130', own_bar: '#20265a', stars: true, shooting_star: true, clock: false },
+      accent: '', own_sky: '#0d1130', own_bar: '#20265a', stars: true, shooting_star: true, clock: false, suggestions: true },
     names: {},
     shortcuts: ['youtube.com', 'tiktok.com', 'instagram.com', 'roblox.com', 'wikipedia.org'],
     tabs: [], marks: [], seen: [], query: '', current: 0, next: 1, panel: '', icons: {}, memory: 212, sent: [], extensions: ['A <b>bad</b> name'],
@@ -29,16 +29,26 @@ function fakeApp() {
     S.tabs.push({ id: S.next, url: '', last: '', title: '', private: priv, asleep: false, reveal: 0 });
     S.current = S.next++;
   };
+  const byId = (id) => S.tabs.find((x) => x.id === +id);
+  // Like the app: a tab that joins a group goes to stand after the others of its colour.
+  const gather = (x) => {
+    const i = S.tabs.indexOf(x), last = S.tabs.reduce((l, y, at) => (at !== i && !y.pinned && y.group === x.group ? at : l), -1);
+    if (!x.group || x.pinned || last < 0) return;
+    S.tabs.splice(i, 1); S.tabs.splice(last > i ? last : last + 1, 0, x);
+  };
   const show = () => {
     const t = tab();
     if (!t) return;
+    // Icons are no longer part of the state: they come before it, when the set changes.
+    if (JSON.stringify(S.icons) !== S.sentIcons) { S.sentIcons = JSON.stringify(S.icons); window.ff.icons(JSON.parse(S.sentIcons)); }
     window.ff.apply(JSON.parse(JSON.stringify({
-      page: !!t.url && !t.reveal,
+      page: !!t.url && !t.reveal, settingsPage: !!t.settings, translated: !!t.translated,
       tabs: S.tabs.map((x) => ({ id: x.id, title: x.title, host: x.url.replace(/^.*?:\/\//, '').split(/[/?#]/)[0],
+        page: !!x.url, settings: !!x.settings, translated: !!x.translated,
         asleep: x.asleep, muted: x.muted, sound: x.sound, private: x.private, pinned: !!x.pinned, group: x.group || '', split: S.split === x.id, current: x.id === S.current })),
       groups: S.groups || {}, update: S.update || null, updateState: S.updateState || null, qr: S.panel === 'qr' && t.url ? { size: 3, path: 'M0 0h1v1h-1z' } : null,
       bookmarked: S.marks.some((m) => m.url === t.url),
-      icons: S.icons, names: S.names, siteOff: !!S.siteOff, url: t.url, blocked: t.url ? 7 : 0, memory: S.memory, shortcuts: S.shortcuts, settings: S.settings,
+      names: S.names, siteOff: !!S.siteOff, url: t.url, blocked: t.url ? 7 : 0, memory: S.memory, shortcuts: S.shortcuts, settings: S.settings,
       panel: S.panel || null, downloads: S.panel === 'downloads' ? S.downloads || [] : [], extensions: S.panel === 'extensions' ? S.extensions : [],
     })));
   };
@@ -48,6 +58,8 @@ function fakeApp() {
   const command = (cmd, arg) => {
     S.sent.push([cmd, arg]);
     let t = tab();
+    // A search is a visit to the engine's page.
+    if (cmd === 'search') { cmd = 'go'; arg = 'https://duckduckgo.com/?q=' + encodeURIComponent(arg); }
     if (cmd === 'go' && arg.trim()) {
       const star = !t.url && S.settings.motion && S.settings.shooting_star;
       t.url = t.last = /^https?:/.test(arg) ? arg : arg.includes('.') ? 'https://' + arg : 'https://duckduckgo.com/?q=' + encodeURIComponent(arg);
@@ -58,7 +70,15 @@ function fakeApp() {
     else if (cmd === 'lookup') { S.query = arg; found(); }
     else if (cmd === 'forget') { if (S.panel === 'history') S.seen = S.seen.filter((e) => e.url !== arg); else S.marks = S.marks.filter((e) => e.url !== arg); found(); }
     else if (cmd === 'clearhistory') { S.seen = []; found(); }
-    else if (cmd === 'suggest') window.ff.suggest(arg, arg ? [...S.marks, ...S.seen.filter((e) => !S.marks.some((m) => m.url === e.url))].filter((e) => has(e, arg)).slice(0, 6) : [], {});
+    else if (cmd === 'suggest') {
+      window.ff.suggest(arg, arg ? [...S.marks, ...S.seen.filter((e) => !S.marks.some((m) => m.url === e.url))].filter((e) => has(e, arg)).slice(0, 6) : [], {});
+      // The search engine answers a little later.
+      if (arg && S.settings.suggestions) setTimeout(() => window.ff.searches(arg, [arg + ' weather', arg + ' news']), S.lag || 30);
+      return;
+    } else if (cmd === 'hole') { S.hole = arg; return; }
+    else if (cmd === 'translate') { const x = byId(arg) || t; x.translated = !x.translated; }
+    else if (cmd === 'qrfor') { window.ff.qr({ size: 3, path: 'M0 0h1v1h-1z', url: byId(arg).url }); return; }
+    else if (['reader', 'faster', 'slower', 'normalspeed'].includes(cmd)) return;
     else if (cmd === 'new') newTab(t.private);
     else if (cmd === 'private') { S.panel = ''; newTab(true); }
     else if (cmd === 'pick') { S.current = +arg; tab().asleep = false; }
@@ -83,8 +103,13 @@ function fakeApp() {
     } else if (cmd === 'mute') { const x = S.tabs.find((y) => y.id === +arg); x.muted = !x.muted; }
     else if (cmd === 'site') S.siteOff = !S.siteOff;
     else if (cmd === 'split') { S.split = arg ? +arg : 0; S.panel = ''; }
-    else if (cmd === 'group') tab().group = arg;
-    else if (cmd === 'groupname') (S.groups ||= {})[tab().group] = arg;
+    else if (cmd === 'group') { const [a, b] = arg.includes(' ') ? arg.split(' ') : [S.current, arg]; byId(a).group = b; gather(byId(a)); }
+    else if (cmd === 'groupadd') {
+      const [a, b] = arg.split(' ').map(byId);
+      if (a.group && b.group === a.group) b.group = '';
+      else { a.group ||= ['blue', 'green', 'yellow', 'red', 'pink', 'purple'].find((c) => !S.tabs.some((x) => x.group === c)) || 'blue'; b.group = a.group; gather(b); }
+    } else if (cmd === 'groupnew') { const g = byId(arg); newTab(g.private); const made = tab(); made.group = g.group || ''; gather(made); }
+    else if (cmd === 'namegroup') { const i = arg.indexOf(' '); (S.groups ||= {})[byId(arg.slice(0, i)).group] = arg.slice(i + 1); }
     else if (cmd === 'move' || cmd === 'rename') {
       const i = arg.indexOf(' '), site = arg.slice(0, i), rest = arg.slice(i + 1), from = S.shortcuts.indexOf(site);
       if (from < 0) return show();
@@ -104,6 +129,433 @@ function fakeApp() {
   newTab(false);
   window.app = { S, show, command };
   window.ipc = { postMessage: (m) => setTimeout(() => command(...JSON.parse(m)), 0) };
+}
+
+// ---- Tabs and popups: square icons, the strip at the left, the tab menu, the black hole,
+// suggestions and translation. Each part starts a browser page of its own. ----
+async function tabsAndPopups(browser, errors) {
+  let p;
+  const open = async () => {
+    if (p) await p.close();
+    p = await browser.newPage({ viewport: { width: 1280, height: 860 } });
+    p.on('pageerror', (e) => errors.push(e.message));
+    p.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
+    await p.addInitScript(fakeApp);
+    await p.route('http://ff.test/', (r) => r.fulfill({ contentType: 'text/html; charset=utf-8', body: HTML }));
+    await p.goto('http://ff.test/');
+    await p.waitForTimeout(500);
+  };
+  const wait = (ms) => p.waitForTimeout(ms);
+  const shot = async (name) => shots && p.screenshot({ path: path.join(shots, name + '.png') });
+  const click = async (sel) => { await p.click(sel, { timeout: 4000 }); await wait(80); };
+  const app = async (cmd, arg = '') => { await p.evaluate(([c, a]) => window.app.command(c, a), [cmd, String(arg)]); await wait(80); };
+  // Web pages, each in a tab of its own, without the shooting star.
+  const visit = async (...urls) => { await p.evaluate((urls) => { window.app.S.settings.shooting_star = false;
+    urls.forEach((u, i) => { if (i) window.app.command('new', ''); window.app.command('go', u); }); }, urls); await wait(80); };
+  const ids = () => p.evaluate(() => window.app.S.tabs.map((t) => t.id));
+  // The last thing asked of the app, leaving out what popups and typing ask on their own.
+  const last = () => p.evaluate(() => window.app.S.sent.filter((m) => !['suggest', 'hole'].includes(m[0])).at(-1));
+  const hole = () => p.evaluate(() => window.app.S.hole || '');
+  // The hole the app is asked to cut is the popup, to the pixel, with its corners.
+  const holed = async (sel) => {
+    await wait(300);
+    const box = await p.evaluate((sel) => { const e = document.querySelector(sel), r = e.getBoundingClientRect();
+      return [r.left, r.top, r.width, r.height, parseFloat(getComputedStyle(e).borderTopLeftRadius)]; }, sel);
+    const got = await hole();
+    assert.equal(got.split(' ').length, 5, `${sel}: a hole, not "${got}"`);
+    got.split(' ').forEach((v, i) => assert.ok(Math.abs(v - box[i]) <= 1, `${sel}: hole ${got}, popup ${box.map(Math.round)}`));
+  };
+  const inWindow = async (sel) => assert.equal(await p.evaluate((sel) => { const r = document.querySelector(sel).getBoundingClientRect();
+    return r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight; }, sel), true, sel + ' is inside the window');
+  const rightClick = async (nth) => { await p.locator('#tabs .tab').nth(nth).click({ button: 'right', timeout: 4000 }); await wait(250); };
+  const items = () => p.locator('#tabmenu .item .label').allTextContents();
+  const gone = async (why) => { await wait(60); assert.equal(await p.isVisible('#tabmenu'), false, why); assert.equal(await hole(), '', why + ': the hole closes'); };
+  const red = () => p.evaluate(() => { const c = document.createElement('canvas'); c.width = c.height = 32;
+    const g = c.getContext('2d'); g.fillStyle = '#e33'; g.fillRect(0, 0, 32, 32); return c.toDataURL(); });
+
+  // Site pictures are shown as they are: square, and with no coloured disc behind a tab's.
+  await open();
+  await visit('https://en.wikipedia.org/');
+  await p.evaluate((u) => { window.app.S.icons = { 'en.wikipedia.org': u, 'youtube.com': u }; window.app.show(); }, await red());
+  await wait(200);
+  const chip = () => p.evaluate(() => { const m = document.querySelector('#tabs .tab.on .mini'), i = m.querySelector('img.favicon'), of = (e) => e && getComputedStyle(e);
+    return { disc: of(m).backgroundColor, clip: of(i)?.clipPath, corners: of(i)?.borderRadius, letter: of(m.firstElementChild).display }; });
+  assert.deepStrictEqual(await chip(), { disc: 'rgba(0, 0, 0, 0)', clip: 'none', corners: '0px', letter: 'none' });
+  assert.equal(await p.evaluate(() => getComputedStyle(document.querySelector('[data-url="youtube.com"] image.favicon')).clipPath), 'none', 'on a planet too');
+  await shot('tabs-icons');
+  await p.evaluate(() => { window.app.S.icons = { 'en.wikipedia.org': 'data:image/png;base64,AAAA' }; window.app.show(); });
+  await wait(300);
+  assert.notEqual((await chip()).disc, 'rgba(0, 0, 0, 0)', 'a broken picture leaves the letter on its disc');
+  assert.notEqual((await chip()).letter, 'none');
+
+  // The bar at the bottom of the home page holds still; it still sinks with the shooting star.
+  await open();
+  assert.equal(await p.evaluate(() => document.querySelector('#bottom .bar').getAnimations().length), 0, 'the bar holds still');
+  await p.fill('#where', 'example.org');
+  await p.press('#where', 'Enter');
+  await wait(150);
+  assert.equal(await p.evaluate(() => document.getElementById('bottom').getAnimations().some((a) => a.animationName === 'sink')), true, 'it sinks with the star');
+
+  // With more than one tab the strip stays at the left, also on a new tab and on a settings page.
+  await open();
+  const rail = () => p.evaluate(() => { const r = document.getElementById('tabs').getBoundingClientRect(); return [Math.round(r.left), Math.round((r.left + r.right) / 2)]; });
+  assert.ok(Math.abs((await rail())[1] - 640) <= 2, 'one tab: in the middle');
+  await app('new');
+  await wait(1500);
+  assert.equal((await rail())[0], 24, 'two tabs: at the left');
+  await shot('tabs-home');
+  await app('close');
+  await wait(1500);
+  assert.ok(Math.abs((await rail())[1] - 640) <= 2, 'one tab again: in the middle');
+  await visit('https://a.example/');
+  await wait(1500);
+  await app('new');
+  for (let i = 0; i < 6; i++) { assert.equal((await rail())[0], 24, 'New tab does not send the strip to the middle'); await wait(150); }
+  await app('close');
+  await p.evaluate(() => { window.app.S.tabs[0].settings = true; window.app.S.tabs[0].url = ''; window.app.show(); });
+  await wait(1500);
+  assert.equal((await rail())[0], 24, 'a settings page: at the left');
+  assert.equal(await p.textContent('#tabs .tab .t'), 'Settings');
+  assert.equal(await p.locator('#tabs .tab .mini svg path').count(), 1, 'with a gear');
+
+  // The menu of a tab: what a right click on it offers.
+  await open();
+  await visit('https://a.example/', 'https://b.example/');
+  await app('new');
+  let [a, b, blank] = await ids();
+  await rightClick(0);
+  assert.equal(await p.isVisible('#tabmenu'), true);
+  assert.deepStrictEqual(await items(), ['Pin this tab', 'Mute tab', 'Tab group', 'Split screen', 'Reader view', 'Translate', 'Video speed',
+    'Picture in picture', 'QR code for this page', 'Save page screenshot', 'Close tab']);
+  assert.equal(await p.locator('#tabs .tab.menued').count(), 1, 'the tab it belongs to is marked');
+  await holed('#tabmenu');
+  await inWindow('#tabmenu');
+  await shot('tabs-menu');
+  await rightClick(2);
+  assert.deepStrictEqual(await items(), ['Pin this tab', 'Tab group', 'Close tab'], 'a tab with no page');
+  await p.evaluate(() => { window.app.S.tabs[2].settings = true; window.app.show(); });
+  await rightClick(2);
+  assert.deepStrictEqual(await items(), ['Pin this tab', 'Close tab'], 'a settings tab');
+  await p.evaluate(() => { window.app.S.tabs[2].settings = false; window.app.show(); });
+  await p.keyboard.press('Escape');
+
+  // It closes on Escape, a click elsewhere, a page taking the keyboard, and when the tabs change.
+  await rightClick(0);
+  await p.keyboard.press('Escape');
+  await gone('Escape');
+  assert.equal(await p.evaluate(() => document.activeElement.matches('#tabs .tab:first-child .t')), true, 'focus goes back to the tab');
+  await rightClick(0);
+  await p.mouse.click(640, 700);
+  await gone('a click elsewhere');
+  await rightClick(0);
+  await p.evaluate(() => window.ff.away());
+  await gone('the page took the keyboard');
+  await rightClick(0);
+  await p.evaluate(() => { window.app.S.memory = 999; window.app.S.tabs[0].title = 'A new title'; window.app.show(); });
+  assert.equal(await p.isVisible('#tabmenu'), true, 'other news leaves it open');
+  await app('new');
+  await gone('the tabs changed');
+  await app('close');
+
+  // By keyboard.
+  await p.locator('#tabs .tab .t').nth(1).focus();
+  await p.keyboard.press('Shift+F10');
+  await wait(100);
+  const focused = () => p.evaluate(() => document.activeElement.dataset.m);
+  assert.equal(await focused(), 'pin', 'opened by keyboard, the first choice has focus');
+  await p.keyboard.press('ArrowDown');
+  await p.keyboard.press('ArrowDown');
+  assert.equal(await focused(), 'group');
+  await p.keyboard.press('ArrowUp');
+  assert.equal(await focused(), 'mute');
+  await p.keyboard.press('Enter');
+  await wait(100);
+  assert.deepStrictEqual(await last(), ['mute', String(b)]);
+  await gone('a choice was made');
+  assert.equal(await p.evaluate(() => document.activeElement.matches('#tabs .tab:nth-child(2) .t')), true);
+  await p.keyboard.press('ContextMenu');
+  await wait(100);
+  assert.equal(await p.isVisible('#tabmenu'), true, 'the menu key opens it too');
+  await p.keyboard.press('Escape');
+
+  // Every choice asks for the tab it was opened on, after the hole has closed.
+  for (const m of ['pin', 'mute', 'reader', 'translate', 'pip', 'screenshot']) {
+    await rightClick(0);
+    await click(`#tabmenu [data-m="${m}"]`);
+    assert.deepStrictEqual(await last(), [m, String(a)]);
+    await gone(m);
+    assert.deepStrictEqual(await p.evaluate(() => window.app.S.sent.filter((s) => s[0] !== 'suggest').slice(-2).map((s) => s[0])), ['hole', m]);
+  }
+  await rightClick(0);
+  assert.deepStrictEqual((await items()).slice(0, 2), ['Unpin this tab', 'Unmute tab']);
+  assert.ok((await items()).includes('Show original'), 'a translated page goes back');
+  await p.keyboard.press('Escape');
+  await app('pick', a);
+  await rightClick(0);
+  for (const m of ['slower', 'normalspeed', 'faster']) {
+    await click(`#tabmenu [data-m="${m}"]`);
+    assert.deepStrictEqual(await last(), [m, String(a)]);
+    assert.equal(await p.isVisible('#tabmenu'), true, 'the speed can be pressed again');
+  }
+
+  // The QR code comes into the menu.
+  await click('#tabmenu [data-m="qr"]');
+  assert.deepStrictEqual(await last(), ['qrfor', String(a)]);
+  assert.equal(await p.locator('#tabmenu svg.qr path').count(), 1);
+  await holed('#tabmenu');
+  await shot('tabs-qr');
+  await p.evaluate(() => window.ff.qr({ size: 0, path: '', url: '' }));
+  assert.match(await p.textContent('#tabmenu'), /too long for a code/);
+  await p.keyboard.press('Escape');
+
+  // Close from the menu.
+  await rightClick(2);
+  await click('#tabmenu [data-m="close"]');
+  assert.deepStrictEqual(await last(), ['close', String(blank)]);
+  assert.equal(await p.locator('.blackhole').count(), 1);
+  await gone('closed');
+
+  // A tab group: colours, the other tabs, a name, a new tab in it, and out again.
+  await open();
+  await visit('https://a.example/', 'https://b.example/', 'https://c.example/');
+  [a, b] = await ids();
+  await rightClick(0);
+  await click('#tabmenu [data-m="group"]');
+  assert.equal(await p.locator('#tabmenu .swatches button').count(), 6);
+  assert.deepStrictEqual(await p.locator('#tabmenu [data-m="add"] .label').allTextContents(), ['B', 'C']);
+  assert.equal(await p.locator('#tabmenu input, #tabmenu [data-m="ungroup"]').count(), 0, 'no group yet: no name, nothing to leave');
+  await click('#tabmenu [data-m="colour"][data-arg="green"]');
+  assert.deepStrictEqual(await last(), ['group', `${a} green`]);
+  assert.equal(await p.getAttribute('#tabmenu [data-arg="green"]', 'aria-checked'), 'true');
+  await click(`#tabmenu [data-m="add"][data-arg="${b}"]`);
+  assert.deepStrictEqual(await last(), ['groupadd', `${a} ${b}`]);
+  assert.equal(await p.getAttribute(`#tabmenu [data-m="add"][data-arg="${b}"]`, 'aria-checked'), 'true');
+  // The app stands a group together, which moves tabs about: the menu stays.
+  const c = (await ids())[2], member = (id) => click(`#tabmenu [data-m="add"][data-arg="${id}"]`);
+  await member(b);
+  await member(c);
+  assert.deepStrictEqual(await ids(), [a, c, b]);
+  assert.equal(await p.isVisible('#tabmenu'), true, 'moved tabs are the same tabs');
+  assert.deepStrictEqual(await p.locator('#tabmenu [data-m="add"] .label').allTextContents(), ['C', 'B'], 'listed as they stand now');
+  await member(c);
+  await member(b);
+  assert.deepStrictEqual(await ids(), [a, b, c]);
+  await p.fill('#tabmenu input', 'School');
+  await p.press('#tabmenu input', 'Enter');
+  await wait(100);
+  assert.deepStrictEqual(await last(), ['namegroup', `${a} School`]);
+  assert.equal(await p.textContent('#tabs .gname'), 'School');
+  await holed('#tabmenu');
+  await inWindow('#tabmenu');
+  await shot('tabs-group');
+  await p.fill('#tabmenu input', 'Schoo');
+  await p.evaluate(() => { window.app.S.tabs[2].title = 'Later'; window.app.show(); });
+  assert.equal(await p.inputValue('#tabmenu input'), 'Schoo', 'typing survives a new state');
+  assert.deepStrictEqual(await last(), ['namegroup', `${a} School`], 'and nothing half typed is sent');
+  await p.mouse.click(640, 700);
+  await wait(100);
+  assert.deepStrictEqual(await last(), ['namegroup', `${a} Schoo`], 'a name typed and left is kept');
+  await rightClick(0);
+  await click('#tabmenu [data-m="group"]');
+  await p.fill('#tabmenu input', 'Nope');
+  await p.keyboard.press('Escape');
+  await wait(100);
+  assert.deepStrictEqual(await last(), ['namegroup', `${a} Schoo`], 'Escape throws it away');
+  await rightClick(0);
+  await click('#tabmenu [data-m="group"]');
+  await click('#tabmenu [data-m="newin"]');
+  assert.deepStrictEqual(await last(), ['groupnew', String(a)]);
+  await gone('a new tab');
+  assert.equal(await p.evaluate(() => window.app.S.tabs.find((t) => t.id === window.app.S.current).group), 'green');
+  await rightClick(0);
+  await click('#tabmenu [data-m="group"]');
+  await click('#tabmenu [data-m="ungroup"]');
+  assert.deepStrictEqual(await last(), ['group', `${a} `]);
+  assert.equal(await p.locator('#tabmenu input').count(), 0);
+  await click('#tabmenu [data-m="back"]');
+  assert.equal(await focused(), 'group', 'back to the choice it came from');
+
+  // Split screen, for the tab shown and for one that is not.
+  await open();
+  await visit('https://a.example/', 'https://b.example/');
+  await app('new');
+  [a, b] = await ids();
+  await app('pick', a);
+  await rightClick(0);
+  await click('#tabmenu [data-m="split"]');
+  assert.deepStrictEqual(await p.locator('#tabmenu [data-m="beside"] .label').allTextContents(), ['B'], 'only the other pages');
+  await click('#tabmenu [data-m="beside"]');
+  assert.deepStrictEqual(await last(), ['split', String(b)]);
+  await gone('split');
+  assert.equal(await p.locator('#tabs .tab.split').count(), 1);
+  await rightClick(0);
+  await click('#tabmenu [data-m="split"]');
+  await click('#tabmenu [data-m="unsplit"]');
+  assert.deepStrictEqual(await last(), ['split', '']);
+  await rightClick(1);
+  await click('#tabmenu [data-m="split"]');
+  assert.deepStrictEqual(await p.locator('#tabmenu [data-m="beside"] .label').allTextContents(), ['Show beside the current page']);
+  await click('#tabmenu [data-m="beside"]');
+  assert.deepStrictEqual(await last(), ['split', String(b)]);
+  await rightClick(2);
+  assert.ok((await items()).includes('Close split screen'), 'a split can be ended from a tab without a page');
+  await click('#tabmenu [data-m="unsplit"]');
+  assert.deepStrictEqual(await last(), ['split', '']);
+
+  // In a small window the menu stays inside it.
+  await p.setViewportSize({ width: 760, height: 520 });
+  await rightClick(0);
+  await inWindow('#tabmenu');
+  await holed('#tabmenu');
+  await shot('tabs-menu-small');
+  await p.keyboard.press('Escape');
+
+  // A closed tab is swallowed by a black hole, where it stood.
+  await open();
+  await visit('https://a.example/', 'https://b.example/', 'https://c.example/');
+  await wait(1500);
+  const stood = await p.locator('#tabs .tab').nth(1).boundingBox();
+  const freeze = (t) => p.evaluate((t) => document.getAnimations().forEach((x) => { x.pause(); x.currentTime = t; }), t);
+  const thaw = () => p.evaluate(() => document.getAnimations().forEach((x) => x.play()));
+  // Left, right and bottom of all that is drawn.
+  const reach = () => p.evaluate(() => { const r = [...document.querySelectorAll('.blackhole *')].map((e) => e.getBoundingClientRect()).filter((r) => r.width && r.height);
+    return [Math.min(...r.map((x) => x.left)), Math.max(...r.map((x) => x.right)), Math.max(...r.map((x) => x.bottom))]; });
+  await p.locator('#tabs .tab').nth(1).hover();
+  await p.locator('#tabs .tab').nth(1).locator('.x').click();
+  await p.waitForSelector('.blackhole', { state: 'attached' });
+  assert.equal(await p.textContent('.blackhole .prey .t'), 'B', 'the closed tab goes in');
+  const at = await p.evaluate(() => { const r = document.querySelector('.blackhole .core').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; });
+  assert.ok(Math.abs(at[0] - stood.x - stood.width / 2) < 3 && Math.abs(at[1] - stood.y - stood.height / 2) < 3, `where it stood: ${at}`);
+  for (let t = 0; t <= 700; t += 70) {
+    await freeze(t);
+    const [left, , bottom] = await reach();
+    assert.ok(left >= -8 && bottom <= 138, `above the page at ${t} ms: ${left} ${bottom}`);
+    if (t === 280 || t === 420) await shot('tabs-blackhole-' + t);
+  }
+  await thaw();
+  await wait(900);
+  assert.equal(await p.locator('.blackhole').count(), 0, 'then the hole goes');
+  // Down the side, on a web page, all of it stays in the column.
+  await app('set:vertical_tabs', 'true');
+  await visit('https://a.example/');
+  await app('new');
+  await app('go', 'https://d.example/');
+  await wait(1500);
+  await app('close', (await ids())[1]);
+  await p.waitForSelector('.blackhole', { state: 'attached' });
+  for (let t = 0; t <= 700; t += 70) {
+    await freeze(t);
+    const [left, right] = await reach();
+    assert.ok(left >= 0 && right <= 220, `in the column at ${t} ms: ${left} to ${right}`);
+    if (t === 280) await shot('tabs-blackhole-side');
+  }
+  await thaw();
+  await wait(900);
+  // Not with animations off, or where less motion is asked for.
+  await app('set:motion', 'false');
+  await app('close', (await ids())[0]);
+  assert.equal(await p.locator('.blackhole').count(), 0);
+  await app('set:motion', 'true');
+  await p.emulateMedia({ reducedMotion: 'reduce' });
+  await app('new');
+  await app('close');
+  assert.equal(await p.locator('.blackhole').count(), 0);
+  await p.emulateMedia({ reducedMotion: null });
+
+  // Suggestions: history and bookmarks first, then what the search engine thinks.
+  await open();
+  await visit('https://en.wikipedia.org/');
+  const rows = () => p.evaluate(() => [...document.querySelectorAll('#suggest button')].map((x) => [x.classList.contains('web') ? 'search' : 'page', x.querySelector('.t').textContent, x.getAttribute('aria-selected')]));
+  const typed = async (text) => { await p.click('#addr'); await p.keyboard.type(text); await wait(200); };
+  await typed('wik');
+  assert.deepStrictEqual((await rows()).map((r) => r.slice(0, 2)), [['page', 'Wikipedia'], ['search', 'wik weather'], ['search', 'wik news']]);
+  assert.equal(await p.locator('#suggest .web svg.lens').count(), 2, 'searches are marked with a magnifier');
+  await holed('#suggest');
+  await shot('tabs-suggest');
+  await p.keyboard.press('ArrowDown');
+  await p.keyboard.press('ArrowDown');
+  assert.equal((await rows())[1][2], 'true');
+  await p.keyboard.press('ArrowDown');
+  await p.keyboard.press('Enter');
+  await wait(100);
+  assert.deepStrictEqual(await last(), ['search', 'wik news']);
+  assert.equal(await p.isVisible('#suggest'), false);
+  assert.equal(await hole(), '');
+  await typed('wik');
+  await p.keyboard.press('ArrowUp');
+  await p.keyboard.press('Enter');
+  await wait(100);
+  assert.deepStrictEqual(await last(), ['search', 'wik news'], 'up from the field is the last one');
+  await typed('wik');
+  await click('#suggest button.web >> nth=0');
+  assert.deepStrictEqual(await last(), ['search', 'wik weather']);
+  await typed('wik');
+  const rim = await p.locator('#suggest').boundingBox();
+  await p.mouse.click(rim.x + 3, rim.y + 30);
+  await wait(100);
+  assert.equal(await p.isVisible('#suggest'), true, 'a click on the rim of the list leaves it open');
+  await p.keyboard.press('Escape');
+  await wait(100);
+  assert.equal(await p.isVisible('#suggest'), false, 'Escape closes the list');
+  assert.equal(await hole(), '');
+  await typed('k');
+  await p.evaluate(() => window.ff.away());
+  assert.equal(await p.isVisible('#suggest'), false, 'so does a page taking the keyboard');
+  assert.equal(await hole(), '');
+  // The engine's late answer leaves the choice where it was; an answer for other words is dropped.
+  await p.evaluate(() => { document.activeElement.blur(); window.app.S.lag = 500; });
+  await typed('wik');
+  await p.keyboard.press('ArrowDown');
+  const searches = async () => (await rows()).filter((r) => r[0] === 'search').map((r) => r[1]);
+  assert.deepStrictEqual(await searches(), [], 'the engine has not answered yet');
+  await wait(700);
+  assert.equal((await rows())[0][2], 'true');
+  assert.deepStrictEqual(await searches(), ['wik weather', 'wik news']);
+  await p.evaluate(() => window.ff.searches('zzz', ['for other words']));
+  assert.deepStrictEqual(await searches(), ['wik weather', 'wik news']);
+  // The home search field: the same list, and a search flies off with the shooting star.
+  await p.evaluate(() => { document.activeElement.blur(); window.app.S.lag = 30; window.app.S.settings.shooting_star = true; window.app.command('home', ''); });
+  await wait(600);
+  await p.click('#where');
+  await p.keyboard.type('moon');
+  await wait(200);
+  assert.deepStrictEqual((await rows()).map((r) => r.slice(0, 2)), [['search', 'moon weather'], ['search', 'moon news']]);
+  await holed('#suggest');
+  await inWindow('#suggest');
+  await shot('tabs-suggest-home');
+  assert.equal(await p.$eval('#cloud svg', (e) => getComputedStyle(e).overflow), 'visible', 'the glow round the cloud is not cut off in a box');
+  await click('#suggest button.web >> nth=0');
+  assert.deepStrictEqual(await last(), ['search', 'moon weather']);
+  assert.equal(await p.locator('#comet').count(), 1, 'with the shooting star');
+  assert.equal(await hole(), '');
+
+  // Translate, in the address bar of a web page.
+  await open();
+  assert.equal(await p.isVisible('#translate'), false);
+  await visit('https://a.example/');
+  assert.equal(await p.isVisible('#translate'), true);
+  assert.equal(await p.getAttribute('#translate', 'aria-pressed'), 'false');
+  await click('#translate');
+  assert.deepStrictEqual(await last(), ['translate', '']);
+  assert.equal(await p.getAttribute('#translate', 'aria-pressed'), 'true');
+  assert.equal(await p.getAttribute('#translate', 'title'), 'Show original');
+  await shot('tabs-translated');
+  await app('home');
+  assert.equal(await p.isVisible('#translate'), false);
+
+  // In Hungarian the menu is Hungarian; what websites call themselves is not.
+  await open();
+  await visit('https://a.example/', 'https://b.example/');
+  await p.evaluate(() => { window.app.S.tabs[1].title = 'Home'; window.app.command('set:language', 'hu'); });
+  await wait(100);
+  await rightClick(0);
+  assert.deepStrictEqual(await items(), ['Lap rögzítése', 'Lap némítása', 'Lapcsoport', 'Osztott képernyő', 'Olvasó nézet', 'Fordítás', 'Videó sebessége',
+    'Kép a képben', 'QR-kód ehhez az oldalhoz', 'Képernyőkép mentése', 'Lap bezárása']);
+  await click('#tabmenu [data-m="group"]');
+  assert.deepStrictEqual(await p.locator('#tabmenu [data-m="add"] .label').allTextContents(), ['Home']);
+  assert.match(await p.textContent('#tabmenu'), /Lapok hozzáadása/);
+  await shot('tabs-group-hu');
+  await p.close();
 }
 
 (async () => {
@@ -174,7 +626,7 @@ function fakeApp() {
   assert.equal(await count('[data-url="tiktok.com"] .favicon'), 0);
   assert.equal(await page.isVisible('[data-url="roblox.com"] .face text'), true, 'a broken picture leaves the letter');
   await shot('icons');
-  assert.notEqual(await page.evaluate(() => getComputedStyle(document.querySelector('image.favicon')).clipPath), 'none', 'a site picture sits round on its planet');
+  assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('image.favicon')).clipPath), 'none', 'a site picture is shown as it is');
   await page.evaluate(() => { window.app.S.icons = {}; window.app.show(); });
   assert.equal(await page.isVisible(yt + ' text'), true);
   await page.evaluate(() => { window.app.S.icons = { 'youtube.com': window.icon, 'en.wikipedia.org': window.icon }; window.app.show(); });
@@ -377,7 +829,7 @@ function fakeApp() {
   await press('#addr');
   await page.keyboard.type('keep');
   await wait(200);
-  assert.equal(await count('#suggest button'), 1);
+  assert.equal(await count('#suggest button:not(.web)'), 1);
   assert.equal(await page.textContent('#suggest .t'), '<b>marked</b>', 'titles are text, not HTML');
   await inWindow('#suggest');
   await shot('suggest');
@@ -675,26 +1127,19 @@ function fakeApp() {
   assert.equal((await ids())[1], moved);
   await shot('pinned');
   await page.click('#tabs .tab.pin', { button: 'right' });
-  await wait(300);
+  await press('#tabmenu [data-m="pin"]');
+  await wait(600);
   assert.equal(await count('#tabs .tab.pin'), 0);
 
-  // Groups, split screen, QR code, tabs down the side and Hungarian.
+  // A named group and a split screen (the tab menu's own checks are below), tabs down the side and Hungarian.
   await page.setViewportSize({ width: 1280, height: 860 });
   await page.evaluate(() => { window.app.command('new', ''); window.app.command('go', 'https://a.example/'); window.app.command('new', ''); window.app.command('go', 'https://b.example/'); });
   await wait(1900);
-  await page.evaluate(() => window.app.command('panel', 'group'));
-  await press('#panel [data-do="group:green"]');
-  await page.fill('#gname', 'School');
-  await page.press('#gname', 'Enter');
+  await page.evaluate(() => { const { S, command } = window.app, me = S.current, other = S.tabs.find((t) => t.id !== me && t.url).id;
+    command('group', me + ' green'); command('namegroup', me + ' School'); command('split', String(other)); });
   await wait(200);
   assert.equal(await page.textContent('#tabs .gname'), 'School');
-  await page.evaluate(() => window.app.command('panel', 'split'));
-  await press('#panel [data-do^="split:"]');
   assert.equal(await count('#tabs .tab.split'), 1);
-  await page.evaluate(() => window.app.command('panel', 'qr'));
-  await wait(400);
-  assert.equal(await count('#panel svg.qr path'), 1);
-  await shot('qr');
   await page.evaluate(() => { window.app.command('set:vertical_tabs', 'true'); window.app.command('set:language', 'hu'); window.app.command('panel', 'menu'); });
   await wait(1400);
   const rail = await page.locator('#tabs').boundingBox();
@@ -810,6 +1255,8 @@ function fakeApp() {
   await form.goto('http://example.com/sign-in');
   assert.strictEqual(await run({ host: 'example.com', user: 'me', password: 'pw' }), 'elsewhere', 'never without https');
   await form.close();
+
+  await tabsAndPopups(browser, errors);
 
   assert.deepStrictEqual(errors, []);
   console.log('all checks passed');

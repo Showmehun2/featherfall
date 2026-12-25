@@ -47,7 +47,7 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--accent,#fff6c2)
 .float{animation:bob 7s ease-in-out infinite} .float:hover{animation-play-state:paused}
 @keyframes bob{50%{translate:0 -10px}}
 #cloud{left:340px;top:280px;width:600px;height:170px}
-.cloudsvg path{transition:fill .2s,filter .2s} #cloud:hover path,#cloud:focus-within path{fill:#fff;filter:drop-shadow(0 0 18px rgba(200,215,255,.6))}
+.cloudsvg{overflow:visible} .cloudsvg path{transition:fill .2s,filter .2s} #cloud:hover path,#cloud:focus-within path{fill:#fff;filter:drop-shadow(0 0 18px rgba(200,215,255,.6))}
 #where{position:absolute;left:35px;top:35px;width:530px;height:118px;padding:20px 60px 0;box-sizing:border-box;border:0;border-radius:60px;background:none;text-align:center;font-weight:300;font-size:24px;color:#171c45;cursor:text}
 #where:focus-visible{outline:0} #cloud:focus-within path{stroke:#8f98e8;stroke-width:4} #where::placeholder{color:#59608f}
 .breaking #cloud{animation:sweep .75s .38s cubic-bezier(.4,0,.8,.6) forwards}
@@ -88,7 +88,7 @@ button.row:hover{background:#cfd6fb}
 .zz i+i{animation-delay:1.2s}
 @keyframes zz{20%{opacity:1}100%{opacity:0;transform:translate(9px,-16px) scale(1.4)}}
 #tabs{transition:left .9s .3s cubic-bezier(.3,.8,.2,1),translate .9s .3s cubic-bezier(.3,.8,.2,1),background .4s}
-body.onpage #tabs{left:24px;translate:0 0}
+body.onpage #tabs,body.tabsleft #tabs{left:24px;translate:0 0}
 /* planets hold two buttons: the ball and, on hover, delete */
 .planet .ball{display:flex;flex-direction:column;align-items:center;justify-content:center;width:100%;height:100%;border-radius:40%}
 .planet .ball:hover svg,.planet .ball:focus-visible svg{transform:scale(1.25);filter:brightness(1.2) drop-shadow(0 0 14px rgba(220,230,255,.55))}
@@ -156,7 +156,8 @@ body[data-theme=sea] .sea *,body[data-theme=sunset] .sunset *,body[data-theme=fi
 body.browsing .stars *,body.photo .stars *,body.away *{animation-play-state:paused!important}
 .boot #home,.boot #tabs{visibility:hidden}
 #star{flex:none;font-size:24px;line-height:1} #star.on{color:#ffe9a8}
-#suggest{position:fixed;z-index:9;box-sizing:border-box;padding:4px;border-radius:min(var(--r),20px);background:#eef1ff;color:#171c45;overflow:hidden}
+#suggest{position:fixed;z-index:9;box-sizing:border-box;padding:4px;border-radius:min(var(--r),20px);background:#eef1ff;color:#171c45;border:1px solid #aab2ee;overflow:hidden auto;scrollbar-width:thin;scrollbar-color:#6f77b8 transparent}
+#suggest .lens{flex:none;width:20px;height:20px;fill:none;stroke:#59608f;stroke-width:2;stroke-linecap:round} #suggest .web .t{flex:1}
 #suggest button,.entry .go{display:flex;align-items:center;gap:10px;width:100%;min-width:0;text-align:left;border-radius:var(--r);padding:0 10px}
 #suggest button{height:40px;font-size:15px} #suggest button.on,#suggest button:hover,.entry:hover{background:#cfd6fb}
 #suggest .t,.entry .t{overflow:hidden;white-space:nowrap;text-overflow:ellipsis} #suggest .u{flex:1;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;color:#59608f;font-size:13px}
@@ -191,8 +192,8 @@ body.browsing #luna{top:6px;right:24px;width:52px}
 body.vertical.browsing #luna{top:auto;right:auto;bottom:22px;left:84px}
 body:not([data-theme=night]) #luna,body.photo #luna{display:none}
 .boot #luna{visibility:hidden}
-/* A site's own picture sits round on its planet, as part of it. */
-.face .favicon,.tab .favicon{clip-path:circle(50%)}
+/* A site's own picture is shown as it is, square; on a tab it needs no coloured disc behind it. */
+.tab .mini.pictured{background:none!important;border-radius:0}
 /* Each choice of the menu has its little planet, as the shortcuts at home have theirs. */
 .orb{flex:none;display:flex;align-items:center;justify-content:center;width:26px;height:26px;margin-right:12px;border-radius:50%;font-style:normal;background:radial-gradient(circle at 32% 28%,rgba(255,255,255,.5),transparent 48%),radial-gradient(circle at 74% 80%,rgba(0,0,0,.35),transparent 62%),var(--c);box-shadow:0 0 0 2px color-mix(in srgb,var(--c) 25%,transparent);transition:transform .25s cubic-bezier(.2,.9,.3,1.4)}
 .orb svg{width:16px;height:16px;fill:none;stroke:#fff;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
@@ -205,6 +206,32 @@ button.row:hover .orb{transform:rotate(-12deg) scale(1.15)}
 .tab.grouped{box-shadow:inset 0 -4px 0 var(--group)}
 .gname{flex:none;align-self:center;padding:2px 8px;border-radius:var(--r);background:var(--group);color:#171c45;font-size:12px;font-weight:600;white-space:nowrap}
 .tab.split{outline:2px dashed var(--accent,#eef1ff);outline-offset:-2px}
+/* A closed tab falls into a black hole, where it stood. */
+.blackhole{position:fixed;z-index:10;width:0;height:0;pointer-events:none}
+.blackhole .bh{position:absolute;left:-72px;top:-50px;overflow:visible}
+.blackhole .prey{position:absolute;margin:0;container-type:inline-size} .blackhole .prey:not(.on){background:var(--bar)} .blackhole .prey .x{visibility:hidden}
+.blackhole .prey.pin{justify-content:center} body.vertical .blackhole .prey.pin{justify-content:flex-start}
+.blackhole .dust{position:absolute;left:-1.5px;top:-1.5px;width:3px;height:3px;border-radius:50%;background:#fff3c4;box-shadow:0 0 6px 1px #ffb45a}
+.blackhole .flow{stroke-dasharray:30 9 14 7;animation:flow .7s linear} @keyframes flow{to{stroke-dashoffset:-120}}
+#translate[aria-pressed=true]{background:var(--accent,#eef1ff);color:var(--on-accent,#171c45)}
+/* The menu of one tab. It can lie over a web page: the app cuts it out of the page. */
+.tab.menued{outline:2px solid var(--accent,#eef1ff);outline-offset:-2px}
+#tabmenu{position:fixed;z-index:9;box-sizing:border-box;width:268px;max-height:calc(100% - 16px);overflow:hidden auto;padding:6px;border:1px solid #aab2ee;border-radius:min(var(--r),20px);background:#eef1ff;color:#171c45;font-size:15px;scrollbar-width:thin;scrollbar-color:#6f77b8 transparent;transform-origin:0 0;animation:pop .18s ease-out}
+@keyframes pop{from{opacity:0;transform:scale(.96)}}
+#tabmenu :focus-visible{outline-color:#3b3fb0}
+#tabmenu .item{display:flex;align-items:center;gap:10px;box-sizing:border-box;width:100%;min-height:34px;padding:3px 8px;border-radius:min(var(--r),12px);text-align:left}
+#tabmenu button.item:hover,#tabmenu button.item:focus-visible{background:#cfd6fb}
+#tabmenu .label{flex:1;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#tabmenu .orb{width:22px;height:22px;margin:0} #tabmenu .orb svg{width:14px;height:14px} #tabmenu button.item:hover .orb{transform:rotate(-12deg) scale(1.12)}
+#tabmenu .more,#tabmenu .less,#tabmenu .tick{flex:none;font-weight:600} #tabmenu .less{width:22px;text-align:center} #tabmenu .tick{width:14px;text-align:center}
+#tabmenu .mark{margin:0 1px}
+#tabmenu hr{margin:4px 8px;border:0;border-top:1px solid #cfd6fb}
+#tabmenu p{margin:6px 8px 4px;font-size:13px;color:#4a5188}
+#tabmenu .steps{display:flex;gap:2px} #tabmenu .steps button{width:32px;height:28px;border-radius:min(var(--r),9px);background:#dfe4fd;font-weight:600} #tabmenu .steps button:hover{background:#bfc8fa}
+#tabmenu .swatches{display:flex;justify-content:space-between;padding:6px 8px} #tabmenu .swatches button{width:28px;height:28px;border-radius:50%;background:var(--c)}
+#tabmenu .swatches button[aria-checked=true]{box-shadow:0 0 0 2px #eef1ff,0 0 0 4px #171c45}
+#tabmenu input{box-sizing:border-box;width:calc(100% - 16px);margin:4px 8px;padding:7px 12px;border:1px solid #6f77b8;border-radius:min(var(--r),12px);background:#fff}
+#tabmenu .qr{margin:6px auto} #tabmenu p.address{text-align:center;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 /* tabs down the left side */
 body.vertical #tabs,body.vertical.onpage #tabs{left:8px;top:8px;max-height:calc(100% - 16px);width:204px;max-width:204px;translate:0 0;flex-direction:column;align-items:stretch;justify-content:flex-start;overflow:hidden auto;scrollbar-width:none;border-radius:min(var(--r),20px)}
 body.vertical #tabs .tab,body.vertical #tabs .tab.pin{flex:0 0 40px;width:auto;min-width:0;justify-content:flex-start;padding:0 6px 0 8px}
@@ -228,14 +255,16 @@ body.vertical .panel{top:auto;bottom:24px;max-height:calc(100% - 96px)}
  <div id="clock" hidden></div>
  <div class="abs" id="cloud"><svg class="cloudsvg" width="600" height="170" viewBox="0 0 600 170" style="position:absolute;left:0;top:0" aria-hidden="true"><path d="M90 150C40 150 20 120 34 96C46 74 74 68 96 76C96 42 138 22 176 40C200 6 268 0 306 34C338 8 404 14 424 52C466 32 520 54 516 88C558 80 590 104 576 128C566 146 540 150 510 150Z" fill="#eef1ff"></path></svg><input id="where" aria-label="Search or type address" placeholder="Where to?" autocomplete="off" spellcheck="false"></div>
  <div class="abs" id="effects"></div>
- <div class="abs" id="bottom" style="left:390px;bottom:32px;width:500px"><div class="bar float" style="justify-content:space-between"><button class="ib" aria-label="Back" title="Back" data-do="back"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"></path></svg></button><button class="ib" aria-label="Reload" title="Reload" data-do="reload"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.3-5.6M18 3v4h-4"></path></svg></button><button class="ib" aria-label="Forward" title="Forward" data-do="forward"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"></path></svg></button><button class="shield" data-do="panel:privacy" aria-label="Privacy" style="position:relative;width:34px;height:38px;display:inline-block;color:var(--accent,#8fe0c0)"><span class="sr">Ads and trackers blocked </span><svg width="34" height="38" viewBox="0 0 34 38" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M17 2l14 5v11c0 9-6 15-14 18C9 33 3 27 3 18V7z"></path></svg><span style="position:absolute;left:0;right:0;top:8px;text-align:center;font-size:15px;font-weight:600"><b class="count">0</b></span></button><span style="display:flex;align-items:center;gap:8px;color:#c3c9ff"><span class="sr">Memory used </span><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"></rect><path d="M9 3v3M15 3v3M9 18v3M15 18v3M3 9h3M3 15h3M18 9h3M18 15h3"></path></svg><span class="ram">… MB</span></span><button class="ib" aria-label="Menu" title="Menu" data-do="panel:menu"><svg class="lines" width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M3 5h14M3 10h14M3 15h14"></path></svg></button></div></div>
+ <div class="abs" id="bottom" style="left:390px;bottom:32px;width:500px"><div class="bar" style="justify-content:space-between"><button class="ib" aria-label="Back" title="Back" data-do="back"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"></path></svg></button><button class="ib" aria-label="Reload" title="Reload" data-do="reload"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.3-5.6M18 3v4h-4"></path></svg></button><button class="ib" aria-label="Forward" title="Forward" data-do="forward"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"></path></svg></button><button class="shield" data-do="panel:privacy" aria-label="Privacy" style="position:relative;width:34px;height:38px;display:inline-block;color:var(--accent,#8fe0c0)"><span class="sr">Ads and trackers blocked </span><svg width="34" height="38" viewBox="0 0 34 38" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M17 2l14 5v11c0 9-6 15-14 18C9 33 3 27 3 18V7z"></path></svg><span style="position:absolute;left:0;right:0;top:8px;text-align:center;font-size:15px;font-weight:600"><b class="count">0</b></span></button><span style="display:flex;align-items:center;gap:8px;color:#c3c9ff"><span class="sr">Memory used </span><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"></rect><path d="M9 3v3M15 3v3M9 18v3M15 18v3M3 9h3M3 15h3M18 9h3M18 15h3"></path></svg><span class="ram">… MB</span></span><button class="ib" aria-label="Menu" title="Menu" data-do="panel:menu"><svg class="lines" width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M3 5h14M3 10h14M3 15h14"></path></svg></button></div></div>
  <form class="abs bar" id="adder" hidden style="width:330px"><input id="newsite" aria-label="Website address" placeholder="Website, like reddit.com" maxlength="60" style="flex:1;min-width:0;border:0;background:none"><button class="ib" aria-label="Add this site">✓</button></form>
 </div></div>
 <div class="panel" id="panel" role="dialog" hidden></div>
 <div id="suggest" role="listbox" aria-label="Suggestions" hidden></div>
+<div id="tabmenu" role="menu" aria-label="Tab menu" hidden></div>
 <script>
 "use strict";
 const PLUS="<path d=\"M12 5v14M5 12h14\" stroke=\"#fff\" stroke-width=\"2\" stroke-linecap=\"round\"></path>";
+const GEAR='<path d="M12 6.5a5.5 5.5 0 1 0 0 11a5.5 5.5 0 1 0 0-11M12 10a2 2 0 1 0 0 4a2 2 0 1 0 0-4M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6L8 8M16 16l2.4 2.4M18.4 5.6L16 8M8 16l-2.4 2.4" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"></path>';
 const $=q=>document.querySelector(q), all=q=>[...document.querySelectorAll(q)];
 const say=(cmd,arg='')=>window.ipc&&window.ipc.postMessage(JSON.stringify([cmd,String(arg)]));
 let S={page:false,tabs:[],shortcuts:[],names:{},settings:{motion:true},panel:null,extensions:[]};
@@ -255,14 +284,16 @@ function site(url){const key=label(url);
  return{name,col:is?known[key][1]:colours[hash(url)%5],logo:`<text x="12" y="19.5" text-anchor="middle" font-family="Outfit,Segoe UI,sans-serif" font-weight="600" font-size="21" fill="#fff">${(name[0]||'?').replace(/[<>&]/,'?')}</text>`};}
 
 // The site's own icon covers its first letter as soon as the browser has it. Only pictures handed over as data are taken.
-const iconFor=key=>{const u=S.icons&&Object.hasOwn(S.icons,key)?S.icons[key]:'';return typeof u==='string'&&u.startsWith('data:image/')?u:''};
+// They come on their own, by site, when the set changes (ff.icons).
+let favicons={};
+const iconFor=key=>{const u=Object.hasOwn(favicons,key)?favicons[key]:'';return typeof u==='string'&&u.startsWith('data:image/')?u:''};
 function paint(){for(const h of all('[data-icon]')){const url=iconFor(h.dataset.icon),letter=h.firstElementChild;let img=h.querySelector('.favicon');
- if(!url){if(img){img.remove();letter.style.display='';}continue}
+ if(!url){if(img){img.remove();letter.style.display='';h.classList.remove('pictured');}continue}
  const svg=h instanceof SVGElement,at=svg?'href':'src';if(img?.getAttribute(at)===url)continue;
  if(!img){img=svg?document.createElementNS('http://www.w3.org/2000/svg','image'):document.createElement('img');
   for(const[k,v]of Object.entries(svg?{width:24,height:24}:{width:16,height:16,alt:''}))img.setAttribute(k,v);img.setAttribute('class','favicon');
-  img.onerror=()=>{img.style.display='none';letter.style.display='';};h.append(img);}
- img.style.display='';letter.style.display='none';img.setAttribute(at,url);}}
+  img.onerror=()=>{img.style.display='none';letter.style.display='';h.classList.remove('pictured');};h.append(img);}
+ img.style.display='';letter.style.display='none';h.classList.add('pictured');img.setAttribute(at,url);}}
 
 const surf={bands:'<path d="M-52 -26Q0 -12 52 -28V-16Q0 0 -52 -14ZM-52 14Q0 30 52 12V22Q0 40 -52 24Z" fill="#fff" opacity=".18"/><path d="M-52 34Q0 46 52 30V44Q0 60 -52 46Z" fill="#000" opacity=".18"/>',
  land:'<path d="M-40 -30q18 -14 34 -2q4 12 -12 16q-4 16 -18 10q-14 -10 -4 -24ZM12 6q22 -10 34 4q-4 20 -20 22q-2 14 -14 6q-12 -18 0 -32ZM-30 24q12 -4 16 8q-6 12 -16 4Z" fill="#8fe0a0" opacity=".55"/>',
@@ -338,17 +369,57 @@ function tabDrop(e){if(!tabDrag||e.pointerId!==tabDrag.id)return;const{el,on}=ta
  el.classList.remove('drag');el.style.translate='';drawn='';drawTabs();
  if(e.type==='pointerup')say('tabmove',el.dataset.do.slice(5)+' '+to);}
 addEventListener('pointerup',tabDrop);addEventListener('pointercancel',tabDrop);
-function drawTabs(){if(tabDrag&&tabDrag.on)return;const key=JSON.stringify([S.tabs,S.groups]),named=new Set();if(key===drawn)return;drawn=key;const bar=$('#tabs'),held=bar.contains(document.activeElement)?document.activeElement.dataset.do:'';bar.textContent='';
- for(const t of S.tabs){const info=t.host?site(t.host):{name:'New tab',col:'#6a74c9',logo:PLUS};
+function drawTabs(){if(tabDrag&&tabDrag.on)return;const key=JSON.stringify([S.tabs,S.groups]),named=new Set();if(key===drawn)return;drawn=key;const bar=$('#tabs'),held=bar.contains(document.activeElement)?document.activeElement.dataset.do:'',gone=leaving(bar);bar.textContent='';
+ for(const t of S.tabs){const info=t.settings?{name:'Settings',col:'#6f7796',logo:GEAR}:t.host?site(t.host):{name:'New tab',col:'#6a74c9',logo:PLUS},title=t.settings?info.name:t.title||info.name;
   const el=document.createElement('div');el.className='tab'+(t.current?' on':'')+(t.asleep?' asleep':'')+(t.pinned?' pin':'')+(t.split?' split':'');el.dataset.do='pick:'+t.id;
   const group=Object.hasOwn(GROUPS,t.group||'')?t.group:'';if(group){el.classList.add('grouped');el.style.setProperty('--group',GROUPS[group][1]);
    const name=S.groups&&S.groups[group];if(name&&!named.has(group)){named.add(group);const chip=document.createElement('span');chip.className='gname';chip.style.setProperty('--group',GROUPS[group][1]);chip.textContent=name;bar.append(chip);}}
   el.innerHTML=`<span class="mini" style="background:${info.col}"><svg width="12" height="12" viewBox="0 0 24 24" aria-hidden="true">${info.logo}</svg></span><button class="t" role="tab" aria-selected="${t.current}" data-do="pick:${t.id}"></button>${t.private?'<span class="lock" title="Private tab">🕶</span>':''}${t.muted||t.sound?`<button class="snd" aria-label="${t.muted?'Unmute tab':'Mute tab'}" title="${t.muted?'Unmute':'Mute'} (Ctrl+M)" data-do="mute:${t.id}">${t.muted?'🔇':'🔊'}</button>`:''}${t.asleep?moon:''}<button class="x" aria-label="Close tab" data-do="close:${t.id}">×</button>`;
-  el.querySelector('.t').textContent=t.title||info.name;el.querySelector('.t').classList.toggle('theirs',!!t.host);if(t.asleep||t.private||t.pinned)el.querySelector('.t').setAttribute('aria-label',(t.title||info.name)+(t.pinned?', pinned':'')+(t.asleep?', asleep':'')+(t.private?', private':''));if(t.host)el.querySelector('.mini').dataset.icon=t.host;el.title=t.asleep?(t.title||info.name)+' is asleep. Click to wake it.':t.title||info.name;bar.append(el);
+  el.querySelector('.t').textContent=title;el.querySelector('.t').classList.toggle('theirs',!!t.host);if(t.asleep||t.private||t.pinned)el.querySelector('.t').setAttribute('aria-label',title+(t.pinned?', pinned':'')+(t.asleep?', asleep':'')+(t.private?', private':''));if(t.host)el.querySelector('.mini').dataset.icon=t.host;el.title=t.asleep?title+' is asleep. Click to wake it.':title;bar.append(el);
   if(seenIds&&!seenIds.includes(t.id))anim(el,[{width:'0px',opacity:0,transform:'translateY(-30px)'},{width:el.offsetWidth+'px',opacity:1,transform:'none'}],{duration:420,easing:'cubic-bezier(.2,.9,.3,1.25)'});}
  seenIds=S.tabs.map(t=>t.id);
  bar.insertAdjacentHTML('beforeend','<button class="ib" aria-label="New tab" title="New tab (Ctrl+T)" data-do="new">+</button>');
- if(held)(bar.querySelector(`button[data-do="${held}"]`)||bar.querySelector('.tab.on .t'))?.focus({preventScroll:true});}
+ if(held)(bar.querySelector(`button[data-do="${held}"]`)||bar.querySelector('.tab.on .t'))?.focus({preventScroll:true});
+ tabMenuAfterTabs();for(const g of gone)swallow(g,bar);}
+// A closed tab falls into a black hole that opens where it stood. All of it stays on this
+// page's own parts (the strip, or the column of tabs), so a web page never covers it.
+let holes=0;
+// The tabs about to leave the strip, with their places.
+function leaving(bar){if(still.matches||document.hidden)return[];
+ return[...bar.children].map((el,at)=>({el,at})).filter(({el})=>el.classList.contains('tab')&&!S.tabs.some(t=>'pick:'+t.id===el.dataset.do)).slice(0,4).map(g=>({...g,r:g.el.getBoundingClientRect()}));}
+// Glow, the far half of the disk, the dark, light bent round it; then the near half, over the tab.
+function holeSvg(k){const id='bh'+k,arc=(rx,ry,near,width,stroke,more='')=>`<path d="M-${rx} 0A${rx} ${ry} 0 0 ${near?0:1} ${rx} 0" fill="none" stroke="${stroke}" stroke-width="${width}"${more}/>`,
+ svg=body=>`<svg class="bh" width="144" height="100" viewBox="-72 -50 144 100">${body}</svg>`,disk=`url(#${id}d)`;
+ return[svg(`<defs><radialGradient id="${id}g"><stop offset=".45" stop-color="#ffab4d" stop-opacity=".75"/><stop offset=".7" stop-color="#a246c4" stop-opacity=".35"/><stop offset="1" stop-color="#a246c4" stop-opacity="0"/></radialGradient>
+ <radialGradient id="${id}d" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="68"><stop offset=".15" stop-color="#fffdf0"/><stop offset=".42" stop-color="#ffd76e"/><stop offset=".68" stop-color="#ff7a34"/><stop offset=".86" stop-color="#c2348c" stop-opacity=".9"/><stop offset="1" stop-color="#5a2a8a" stop-opacity="0"/></radialGradient>
+ <linearGradient id="${id}l" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff3c8"/><stop offset=".45" stop-color="#ffa445"/><stop offset="1" stop-color="#d9552f" stop-opacity=".55"/></linearGradient></defs>
+ <circle r="46" fill="url(#${id}g)"/><g transform="rotate(-12)">${arc(66,18,false,6,disk)}</g>
+ <circle r="27" fill="none" stroke="url(#${id}l)" stroke-width="7"/><circle class="core" r="23" fill="#000"/><circle r="23.6" fill="none" stroke="#fff8e2" stroke-width="1.6"/>`),
+ svg(`<g transform="rotate(-12)">${arc(66,18,true,8,disk)}${arc(51,12,true,2.5,disk)}${arc(62,16.5,true,1.5,'#fff6d5',' class="flow"')}${arc(42,8.5,true,1,'#fff6d5',' class="flow"')}</g>`)];}
+function swallow({el,at,r},bar){const hole=document.createElement('div'),[far,near]=holeSvg(++holes);
+ hole.className='blackhole';hole.setAttribute('aria-hidden','true');hole.style.left=r.left+r.width/2+'px';hole.style.top=r.top+r.height/2+'px';
+ // The tab itself goes in: no longer a thing to press.
+ el.classList.add('prey');el.classList.remove('menued');for(const e of[el,...el.querySelectorAll('[data-do]')])e.removeAttribute('data-do');
+ Object.assign(el.style,{left:-r.width/2+'px',top:-r.height/2+'px',width:r.width+'px',height:r.height+'px'});
+ hole.innerHTML=far;
+ // It is torn into strips. The ones near the middle go first and the ends trail after, so that it curls in.
+ const strips=Math.max(2,Math.round(r.width/8));
+ for(let i=0;i<strips;i++){const strip=el.cloneNode(true),out=Math.abs((i+.5)/strips*2-1);
+  strip.style.clipPath=`inset(0 ${Math.max(0,100-(i+1)*100/strips-.8)}% 0 ${i*100/strips}%)`;hole.append(strip);
+  strip.animate(Array.from({length:17},(_,k)=>{const t=k/16,pull=t*t*(3-2*t),left=Math.max(.02,1-pull);
+   return{offset:t,transform:`rotate(${pull*pull*330}deg) scale(${left},${left**.8})`,opacity:t<.75?1:(1-t)*4,filter:`brightness(${1+pull*1.3})`};}),{delay:30+out*200,duration:390,fill:'both'});}
+ hole.insertAdjacentHTML('beforeend',near);document.body.append(hole);
+ // Sparks circle in with it.
+ for(let i=0;i<10;i++){const dust=document.createElement('i'),from=i*.63+Math.random(),far=42+Math.random()*20;dust.className='dust';hole.append(dust);
+  dust.animate(Array.from({length:13},(_,k)=>{const t=k/12,a=from+t*t*5.5,d=far*(1-t)**1.3,x=d*Math.cos(a),y=d*Math.sin(a)*.4;
+   return{offset:t,transform:`translate(${x*.978+y*.208}px,${y*.978-x*.208}px)`,opacity:Math.min(1,t*5,(1-t)*3)};}),{duration:540+Math.random()*160,fill:'both'});}
+ // The hole opens, holds, flashes and is gone.
+ let gone;for(const layer of hole.querySelectorAll('.bh'))gone=layer.animate([{transform:'scale(.15)',opacity:0,filter:'brightness(1)'},{transform:'scale(1.1)',opacity:1,offset:.14},{transform:'scale(1)',offset:.24},{transform:'scale(1.08)',opacity:1,filter:'brightness(1)',offset:.8},{transform:'scale(.6)',opacity:1,filter:'brightness(2)',offset:.9},{transform:'scale(0)',opacity:0,filter:'brightness(2)'}],{duration:700,fill:'forwards'});
+ gone.onfinish=()=>hole.remove();
+ // Then the others close up behind it, instead of jumping into its place.
+ const[side,gap]=vertical()?['marginTop',r.height+4]:['marginLeft',r.width+4];
+ bar.children[at]?.animate([{[side]:gap+'px'},{[side]:'0px'}],{delay:420,duration:300,easing:'cubic-bezier(.45,0,.25,1)',fill:'backwards'});}
+
 // A new tab's sky arrives: planets burst out of the middle and the cloud drifts in.
 function arrive(){all('#planets .planet').forEach((el,i)=>{const dx=640-parseFloat(el.style.left),dy=365-parseFloat(el.style.top);
   anim(el,[{transform:`translate(${dx}px,${dy}px) scale(0)`,opacity:0},{transform:'translate(0,0) scale(1)',opacity:1}],{duration:650,delay:90+i*45,easing:'cubic-bezier(.2,.8,.2,1.15)',fill:'backwards'});});
@@ -394,13 +465,13 @@ const toggle=(label,name,icon)=>flip(label,!!S.settings[name],`set:${name}:${!S.
 const choice=(label,chosen,d)=>row(label,hide(chosen?'✓':''),d,` aria-pressed="${chosen}"`);
 const back=(t,to='menu')=>row(hide('‹ ')+t,'','panel:'+to,' aria-label="Back"');
 const fileRow=(label,cmd,types)=>`<label class="row" tabindex="0" role="button"><span>${label}</span><b aria-hidden="true">›</b><input type="file" data-send="${cmd}" accept="${types}" hidden></label>`;
-const TITLES={update:'Update',split:'Split screen',group:'Tab group',video:'Video speed',qr:'QR code',language:'Language',move:'Import and export',menu:'Menu',customise:'Customise',shortcuts:'Shortcuts',theme:'Theme',privacy:'Privacy',settings:'Settings',search:'Search with',sleep:'Sleep after',close:'Close sleeping tabs after',extensions:'Extensions',picture:'Background picture',downloads:'Downloads',bookmarks:'Bookmarks',history:'History'};
+const TITLES={update:'Update',language:'Language',move:'Import and export',menu:'Menu',customise:'Customise',shortcuts:'Shortcuts',theme:'Theme',privacy:'Privacy',settings:'Settings',search:'Search with',sleep:'Sleep after',close:'Close sleeping tabs after',extensions:'Extensions',picture:'Background picture',downloads:'Downloads',bookmarks:'Bookmarks',history:'History'};
 const colour=(label,name,val)=>`<label class="row"><span>${label}</span><input type="color" data-k data-set="${name}" value="${COLOUR.test(val)?val:'#000000'}"></label>`;
 const slider=(label,name,min,max,val,step)=>`<label class="row"><span>${label}</span><input type="range" data-k data-set="${name}" min="${min}" max="${max}" step="${step}" value="${+val}"></label>`;
 let panelKey='';
 const CTRL='button,input[type=text],input[type=range],input[type=color],[tabindex]';
 function drawPanel(){const el=$('#panel'),v=S.panel,s=S.settings,had=el.contains(document.activeElement);el.hidden=!v;
- const key=JSON.stringify([v,s,S.extensions,S.page,S.url,S.siteOff,S.downloads,S.update,S.updateState,S.qr,v==='split'&&S.tabs,v==='group'&&[S.tabs,S.groups],v==='shortcuts'&&[S.shortcuts,S.names]]);
+ const key=JSON.stringify([v,s,S.extensions,S.page,S.url,S.siteOff,S.downloads,S.update,S.updateState,v==='shortcuts'&&[S.shortcuts,S.names]]);
  if(!v){panelKey='';if(had)all('[data-do="panel:menu"]').find(b=>b.offsetParent)?.focus();return}
  const mem=el.querySelector('.mem');if(mem)mem.textContent=(S.memory||'…')+' MB';if(key===panelKey)return;
  const same=panelKey.startsWith(JSON.stringify([v]).slice(0,-1)+','),top=same?el.scrollTop:0,
@@ -408,13 +479,9 @@ function drawPanel(){const el=$('#panel'),v=S.panel,s=S.settings,had=el.contains
  panelKey=key;let h='';
  const item=(label,val,d,icon)=>row(label,val,d,'',icon);
  if(v==='menu')h=(S.update?item('Update to '+String(S.update).replace(/[^0-9.]/g,''),MORE,'panel:update','update'):'')+item('New private tab','','private','private')+item(S.tabs.some(t=>t.current&&t.pinned)?'Unpin this tab':'Pin this tab','','pin','pin')+item('Tab group',MORE,'panel:group','group')+(S.page?item('Split screen',MORE,'panel:split','split')+item('Reader view','','reader','reader')+item('Video speed',MORE,'panel:video','speed')+item('QR code for this page',MORE,'panel:qr','qr')+item('Picture in picture','','pip','pip')+item('Save page screenshot','','screenshot','screenshot'):'')+toggle('Ad and tracker blocker','blocker','blocker')+item('Theme',MORE,'panel:theme','theme')+item('Customise',MORE,'panel:customise','customise')+item('Privacy',MORE,'panel:privacy','privacy')+item('Settings',MORE,'panel:settings','settings')+item('Extensions',MORE,'panel:extensions','extensions')+item('Background picture',MORE,'panel:picture','picture')+item('Bookmarks',MORE,'panel:bookmarks','bookmarks')+item('History',MORE,'panel:history','history')+item('Downloads',MORE,'panel:downloads','downloads')+`<div class="row">${orb('memory')}<span>Memory</span><b class="mem">${S.memory||'…'} MB</b></div>`;
- else if(v==='split'){const others=S.tabs.filter(t=>!t.current&&t.host);h=back('Split screen')+(others.length?'<p>Show one of these beside this page:</p>'+others.map(t=>choice('<span class="t"></span>',!!t.split,'split:'+t.id)).join(''):'<p>Open a second page in another tab first.</p>')+(S.tabs.some(t=>t.split)?row('Close split screen','','split:'):'');}
- else if(v==='group'){const now=(S.tabs.find(t=>t.current)||{}).group||'';h=back('Tab group')+Object.entries(GROUPS).map(([k,[name,c]])=>choice(`<span class="dot" style="background:${c}"></span> ${name}`,now===k,'group:'+k)).join('')+(now?row('No group','','group:')+'<input type="text" id="gname" maxlength="16" aria-label="Group name" placeholder="Group name" autocomplete="off">':'');}
  else if(v==='update'){const st=S.updateState,why={failed:'That did not work. Check your internet and try again.',wait:'Wait for your downloads to finish, then try again.'}[st];
   h=back('Update')+`<p>Featherfall ${String(S.update||'').replace(/[^0-9.]/g,'')} is out.</p>`+(st==='page'?row('Open the download page',MORE,'releasepage')
    :(st==='getting'?'<p class="note" role="status">Downloading…</p>':row('Download and install','','getupdate'))+row('See what is new',MORE,'releasepage')+(why?`<p class="note" role="status">${why}</p>`:'')+'<p>Featherfall closes, installs the new version and opens again. Private tabs are not opened again.</p>');}
- else if(v==='video')h=back('Video speed')+row('Faster','','faster')+row('Slower','','slower')+row('Normal speed','','normalspeed')+'<p>Ctrl+Shift+. and Ctrl+Shift+, do the same.</p>';
- else if(v==='qr')h=back('QR code')+(S.qr?'<div id="code"></div><p>Point your phone camera at it to open this page there.</p>':'<p>This address is too long for a code.</p>');
  else if(v==='language')h=back('Language','settings')+Object.entries(LANGUAGES).map(([k,name])=>choice(name,(s.language||'en')===k,'set:language:'+k)).join('');
  else if(v==='theme')h=back('Theme')+Object.entries(THEMES).sort(([a],[b])=>(a==='own')-(b==='own')).map(([k,[name,c]])=>choice(`<span class="dot" style="background:${k==='own'&&COLOUR.test(s.own_sky)?s.own_sky:c}"></span> ${name}`,s.theme===k,'set:theme:'+k)).join('')+(s.theme==='own'?colour('Sky','own_sky',s.own_sky)+colour('Bars','own_bar',s.own_bar):'');
  else if(v==='customise')h=back('Customise')+colour('Highlight colour','accent',s.accent||'#eef1ff')+(s.accent?row("Use the theme's colour",'','set:accent:'):'')+slider('Corners','corners',0,32,s.corners??32,1)+slider('Planet size','planet_size',70,130,s.planet_size??100,5)+toggle('Stars','stars')+toggle('Shooting star','shooting_star')+toggle('Clock','clock')+row('Arrange shortcuts','›','panel:shortcuts');
@@ -431,10 +498,6 @@ function drawPanel(){const el=$('#panel'),v=S.panel,s=S.settings,had=el.contains
  else if(v==='bookmarks'||v==='history')h=back(v==='history'?'History':'Bookmarks')+`<input type="text" id="find" aria-label="Search ${v}" placeholder="Search" autocomplete="off" spellcheck="false">`+(v==='history'?row('Clear history','','clearhistory'):'')+'<div class="list"></div>';
  el.innerHTML=h;el.setAttribute('aria-label',TITLES[v]||'Menu');
  if(v==='downloads')drawDownloads(el.querySelector('#dls'));
- if(v==='split')el.querySelectorAll('[data-do^="split:"] .t').forEach(x=>{const t=S.tabs.find(t=>'split:'+t.id===x.closest('[data-do]').dataset.do);x.textContent=t.title||site(t.host).name;});
- const gname=el.querySelector('#gname');if(gname){const now=S.tabs.find(t=>t.current)||{};gname.value=(S.groups&&S.groups[now.group])||'';gname.onchange=()=>say('groupname',gname.value);}
- const code=el.querySelector('#code');if(code&&S.qr){const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg'),path=document.createElementNS(ns,'path'),n=+S.qr.size;
-  svg.setAttribute('class','qr');svg.setAttribute('viewBox',`-4 -4 ${n+8} ${n+8}`);svg.setAttribute('role','img');svg.setAttribute('aria-label','QR code of this address');path.setAttribute('d',S.qr.path);path.setAttribute('fill','#000');svg.append(path);code.append(svg);}
  const find=el.querySelector('#find');if(find){find.oninput=()=>say('lookup',find.value);say('lookup','');}
   el.scrollTop=top;
  for(const input of el.querySelectorAll('[data-set]'))input.onchange=()=>say('set:'+input.dataset.set,input.value);
@@ -478,10 +541,11 @@ const HU={'Menu':'Menü','Menu, update ready':'Menü, frissítés érkezett','Up
 'Search with':'Keresőmotor','Sleep unused tabs':'Nem használt lapok altatása','Sleep after':'Altatás ennyi után','Close sleeping tabs':'Alvó lapok bezárása','Close sleeping tabs after':'Alvó lapok bezárása ennyi után','20 minutes':'20 perc','1 hour':'1 óra','A closed tab loads again when you click it, and Back starts over. Tabs where you typed something, or stopped a long video part of the way, are not closed.':'A bezárt lap kattintásra újra betöltődik, és a Vissza elölről kezdi. Ahol beírtál valamit, vagy egy hosszú videót félbehagytál, az a lap nem zárul be.','30 seconds':'30 másodperc','1 minute':'1 perc','5 minutes':'5 perc','Never':'Soha','Animations':'Animációk','Tabs share processes':'Közös folyamatok a lapoknak','Reopen tabs next time':'Lapok megnyitása legközelebb','Proxy':'Proxy','Tabs down the side':'Lapok oldalt','Dark mode on websites':'Sötét mód a weboldalakon','Darken bright websites':'Világos oldalak sötétítése','Check for new versions':'Új verzió keresése','Import and export':'Importálás és exportálás','Shared processes, proxy and darkening settings start working after a restart.':'A közös folyamatok, a proxy és a sötétítés beállítása újraindítás után lép életbe.','Proxy address':'Proxy címe','Proxy: host:port or socks5://host:port':'Proxy: cím:port vagy socks5://cím:port',
 'Run extensions':'Bővítmények futtatása','Open extensions folder':'Bővítménymappa megnyitása','No extensions yet.':'Még nincs bővítmény.','Put each unpacked extension in its own folder there, then restart. Extensions that need a toolbar button may not work.':'Minden kicsomagolt bővítmény kerüljön saját mappába, majd indítsd újra. Az eszköztárgombot igénylők nem biztos, hogy működnek.','Choose a picture':'Kép választása','Remove picture':'Kép eltávolítása','Open downloads folder':'Letöltések mappa megnyitása','Clear list':'Lista törlése','No downloads yet.':'Még nincs letöltés.','Pause':'Szünet','Resume':'Folytatás','Cancel':'Mégse','Open':'Megnyitás','Show in folder':'Mutasd a mappában','Failed':'Sikertelen','Cancelled':'Megszakítva',
 'Import bookmarks':'Könyvjelzők importálása','Save my settings to a file':'Beállítások mentése fájlba','Load settings from a file':'Beállítások betöltése fájlból','Bookmarks come from the HTML file another browser exports. A settings file can switch protections off, so load only your own.':'A könyvjelzők egy másik böngésző által exportált HTML-fájlból jönnek. A beállításfájl kikapcsolhat védelmeket, ezért csak a sajátodat töltsd be.','Search':'Keresés','Clear history':'Előzmények törlése','Nothing matches.':'Nincs találat.','No history yet.':'Még nincs előzmény.','No bookmarks yet. Press the star on a page.':'Még nincs könyvjelző. Nyomd meg a csillagot egy oldalon.',
-'Where to?':'Hová?','Search or type address':'Keresés vagy cím','Add':'Hozzáadás','Add a site':'Oldal hozzáadása','New tab':'Új lap','New tab (Ctrl+T)':'Új lap (Ctrl+T)','Close tab':'Lap bezárása','Mute tab':'Lap némítása','Unmute tab':'Némítás feloldása','Delete shortcut':'Parancsikon törlése','Website, like reddit.com':'Weboldal, pl. reddit.com','Website address':'Weboldal címe','Add this site':'Oldal hozzáadása','Suggestions':'Javaslatok','Starry night':'Csillagos éj','Aurora':'Sarki fény','Moonlit sea':'Holdfényes tenger','Sunset':'Naplemente','Fireflies':'Szentjánosbogarak','Cherry blossom':'Cseresznyevirág','Your own colours':'Saját színek','Sky':'Égbolt','Bars':'Sávok'};
+'Where to?':'Hová?','Search or type address':'Keresés vagy cím','Add':'Hozzáadás','Add a site':'Oldal hozzáadása','New tab':'Új lap','New tab (Ctrl+T)':'Új lap (Ctrl+T)','Close tab':'Lap bezárása','Mute tab':'Lap némítása','Unmute tab':'Némítás feloldása','Delete shortcut':'Parancsikon törlése','Website, like reddit.com':'Weboldal, pl. reddit.com','Website address':'Weboldal címe','Add this site':'Oldal hozzáadása','Suggestions':'Javaslatok','Starry night':'Csillagos éj','Aurora':'Sarki fény','Moonlit sea':'Holdfényes tenger','Sunset':'Naplemente','Fireflies':'Szentjánosbogarak','Cherry blossom':'Cseresznyevirág','Your own colours':'Saját színek','Sky':'Égbolt','Bars':'Sávok',
+ 'Tab menu':'Lap menüje','Translate this page':'Az oldal lefordítása','Translate':'Fordítás','Show original':'Eredeti mutatása','Add tabs to this group':'Lapok hozzáadása a csoporthoz','New tab in this group':'Új lap ebben a csoportban','Remove from group':'Eltávolítás a csoportból','Show beside the current page':'Megjelenítés az aktuális oldal mellett','Open a page in the current tab first.':'Előbb nyiss egy oldalt az aktuális lapon.','Making the code…':'Kód készítése…'};
 const HU_PARTS=[[/^Open (.+)$/,'$1 megnyitása'],[/^Delete (.+)$/,'$1 törlése'],[/^Update to (.+)$/,'Frissítés erre: $1'],[/^Featherfall (.+) is out\.$/,'Megjelent a Featherfall $1.']];
 // Websites' own names and words are never translated.
-const THEIRS='.tab .t.theirs,.gname,.entry,#suggest,.dl b,.planet[data-url],#panel ul,[data-do^="split:"] .t';
+const THEIRS='.tab .t.theirs,#tabmenu .theirs,.gname,.entry,#suggest,.dl b,.planet[data-url],#panel ul,[data-do^="split:"] .t';
 const spoken=new Map();
 function word(text){const core=text.trim();if(!core)return text;let out=Object.hasOwn(HU,core)?HU[core]:'';
  if(!out)for(const[re,to]of HU_PARTS)if(re.test(core)){out=core.replace(re,to);break}
@@ -498,13 +562,12 @@ function speak(){const hu=S.settings.language==='hu';document.documentElement.la
 new MutationObserver(()=>{if(S.settings.language==='hu')speak()}).observe(document.body,{childList:true,subtree:true,characterData:true});
 let breaking=0,currentId=null,wasPage=false;
 window.ff={
+ icons(map){favicons=map||{};paint();},
  note(text){const box=$('#panel .note');if(box)box.textContent=text;},
- suggest(typed,list,icons){const box=$('#suggest');if(!asking||asking.value!==typed)return;offers=list;chosen=-1;box.textContent='';box.hidden=!list.length;
-  if(!list.length)return;const r=asking.getBoundingClientRect(),w=Math.min(Math.max(r.width,360),innerWidth-24);
-  box.style.cssText=`left:${Math.max(12,r.left+(r.width-w)/2)}px;top:${r.bottom+2}px;width:${w}px`;
-  for(const e of list){const b=document.createElement('button');b.type='button';b.setAttribute('role','option');
-   b.append(mark(e.url,icons),span('t',e.title||site(e.url).name),span('u',e.url.replace(/^https?:\/\/(www\.)?/,'')));
-   b.onmousedown=ev=>ev.preventDefault();b.onclick=()=>take(e.url);box.append(b);}},
+ suggest(typed,list,icons){if(!asking||asking.value!==typed)return;const t=typed.trim().toLowerCase();
+  // Old searches that still fit stay until the new ones are here, so the list does not jump.
+  own=list;pictures=icons||{};web=web.filter(q=>t&&q.toLowerCase().startsWith(t));chosen=-1;listOffers();},
+ searches(typed,list){if(!asking||asking.value!==typed)return;web=list.filter(q=>typeof q==='string'&&q);listOffers();},
  found(kind,list,icons){const box=$('#panel .list');if(!box||S.panel!==kind)return;box.textContent='';
   if(!list.length){const p=document.createElement('p');p.textContent=$('#find').value?'Nothing matches.':kind==='history'?'No history yet.':'No bookmarks yet. Press the star on a page.';box.append(p);}
   for(const e of list){const row=document.createElement('div');row.className='entry';const open=document.createElement('button');open.className='go';open.dataset.do='visit:'+e.url;open.title=e.url;
@@ -515,6 +578,8 @@ window.ff={
   const body=document.body;body.classList.remove('boot');body.dataset.theme=s.theme;body.classList.toggle('still',!s.motion);body.classList.toggle('private',!!cur.private);
   if(body.classList.contains('vertical')!==vertical()){body.classList.toggle('vertical',vertical());fit();}
   body.classList.toggle('home',!S.page);body.classList.toggle('browsing',S.page);if(!breaking)body.classList.toggle('onpage',S.page);
+  // With more than one tab, or on a settings page, the strip stays at the left, also over the home page.
+  body.classList.toggle('tabsleft',S.tabs.length>1||!!S.settingsPage);
   if(S.page){breaking=0;$('#home').hidden=true;$('#home').className='';$('#effects').textContent='';if($('#top').hidden){$('#top').hidden=false;$('#top').className='bar rise';}}
   else{$('#top').hidden=true;$('#home').hidden=false;if(before!==currentId||wasPage){clearTimeout(breaking);breaking=0;$('#home').className='';$('#effects').textContent='';$('#where').value='';body.classList.remove('onpage');}}
   wasPage=S.page;
@@ -526,7 +591,7 @@ window.ff={
   all('.shield').forEach(b=>{const can=S.page&&S.settings.blocker,off=!!(can&&S.siteOff),tip=!can?'Privacy':off?'Blocker is off for this site. Click to turn it on':'Click to turn the blocker off for this site';
    b.dataset.do=can?'site':'panel:privacy';b.classList.toggle('off',off);b.title=tip;b.setAttribute('aria-label',`${S.blocked||0} ads and trackers blocked. ${tip}`)});
   all('button[data-do="panel:menu"]').forEach(b=>{b.classList.toggle('fresh',!!S.update);b.setAttribute('aria-label',S.update?'Menu, update ready':'Menu')});
-  looks();drawPlanets(S.shortcuts);nameplates();drawTabs();paint();drawPanel();speak();
+  looks();drawPlanets(S.shortcuts);nameplates();drawTabs();paint();drawPanel();drawTranslator();speak();
   if(before!==undefined&&before!==null&&before!==currentId&&!S.page&&!cur.host)arrive();}
 };
 // A small square with the site's icon, or its first letter.
@@ -535,21 +600,44 @@ function mark(url,icons){const info=site(url),m=document.createElement('span'),h
  if(typeof src==='string'&&src.startsWith('data:image/')){const img=document.createElement('img');img.alt='';img.src=src;m.append(img);}else{m.style.background=info.col;m.textContent=info.name[0]||'?';}
  return m;}
 const span=(cls,text)=>{const s=document.createElement('span');s.className=cls;s.textContent=text;return s};
-// Addresses offered while typing: from the bookmarks and history on this computer only.
-let asking=null,offers=[],chosen=-1;
+// What is offered while typing: addresses from the bookmarks and history on this computer, then
+// what the search engine thinks is meant, marked with a magnifier.
+let asking=null,offers=[],chosen=-1,own=[],web=[],pictures={};
+const LENS='<svg class="lens" viewBox="0 0 24 24" aria-hidden="true"><path d="M10.5 4a6.5 6.5 0 1 0 0 13a6.5 6.5 0 1 0 0-13M15.5 15.5L20 20"/></svg>';
 function ask(input){asking=input;say('suggest',input.value);}
-function unask(){if(!asking)return;asking=null;offers=[];chosen=-1;$('#suggest').hidden=true;say('suggest','');}
-function take(url){const home=asking?.id==='where';unask();document.activeElement?.blur();if(home)go(url);else say('go',url);}
+function unask(){if(!asking)return;const was=asking;asking=null;own=[];web=[];offers=[];chosen=-1;$('#suggest').hidden=true;unpunch($('#suggest'));
+ was.setAttribute('aria-expanded','false');was.removeAttribute('aria-activedescendant');say('suggest','');}
+// Shows the list under the field. A choice already made with the arrows stays made.
+function listOffers(){const box=$('#suggest'),picked=offers[chosen];
+ offers=own.concat(web.slice(0,Math.max(0,9-own.length)).map(q=>({q})));
+ chosen=picked?offers.findIndex(o=>o.url===picked.url&&o.q===picked.q):-1;
+ box.textContent='';box.hidden=!offers.length;asking.setAttribute('aria-expanded',!box.hidden);
+ if(box.hidden){light();unpunch(box);return}
+ offers.forEach((o,i)=>{const b=document.createElement('button');b.type='button';b.id='offer'+i;b.setAttribute('role','option');
+  if(o.q===undefined)b.append(mark(o.url,pictures),span('t',o.title||site(o.url).name),span('u',o.url.replace(/^https?:\/\/(www\.)?/,'')));
+  else{b.className='web';b.innerHTML=LENS;b.append(span('t',o.q));}
+  b.onclick=()=>take(o);box.append(b);});
+ placeOffers();light();}
+function placeOffers(){const box=$('#suggest'),r=asking.getBoundingClientRect(),w=Math.min(Math.max(r.width,360),innerWidth-24),top=Math.round(r.bottom+2);
+ box.style.cssText=`left:${Math.round(Math.max(12,r.left+(r.width-w)/2))}px;top:${top}px;width:${Math.round(w)}px;max-height:${innerHeight-top-8}px`;punch(box);}
+// Marks the chosen one, and brings it into sight.
+function light(){all('#suggest button').forEach((b,i)=>{b.classList.toggle('on',i===chosen);b.setAttribute('aria-selected',i===chosen)});
+ if(chosen<0){asking?.removeAttribute('aria-activedescendant');return}
+ asking?.setAttribute('aria-activedescendant','offer'+chosen);$('#offer'+chosen)?.scrollIntoView({block:'nearest'});}
+function take(o){const home=asking?.id==='where',cmd=o.q===undefined?'go':'search',text=o.q??o.url;unask();document.activeElement?.blur();if(home)go(text,cmd);else say(cmd,text);}
 function choose(e){const n=offers.length;if(!n)return false;
- if(e.key==='ArrowDown'||e.key==='ArrowUp'){chosen=e.key==='ArrowDown'?(chosen+2)%(n+1)-1:(chosen+n+1)%(n+1)-1;
-  all('#suggest button').forEach((b,i)=>{b.classList.toggle('on',i===chosen);b.setAttribute('aria-selected',i===chosen)});e.preventDefault();return true}
- if(e.key==='Enter'&&chosen>=0){e.preventDefault();take(offers[chosen].url);return true}
+ if(e.key==='ArrowDown'||e.key==='ArrowUp'){chosen=e.key==='ArrowDown'?(chosen+2)%(n+1)-1:(chosen+n+1)%(n+1)-1;light();e.preventDefault();return true}
+ if(e.key==='Enter'&&chosen>=0){e.preventDefault();take(offers[chosen]);return true}
  if(e.key==='Escape'){unask();return true}
  return false;}
 for(const input of[$('#addr'),$('#where')]){input.addEventListener('input',()=>ask(input));input.addEventListener('blur',unask);
- input.addEventListener('keydown',e=>{if(e.key==='Enter'&&chosen<0){unask();return}if(choose(e))e.stopImmediatePropagation();});}
+ input.addEventListener('keydown',e=>{if(e.key==='Enter'&&chosen<0){unask();return}if(choose(e))e.stopImmediatePropagation();});
+ for(const[k,v]of[['role','combobox'],['aria-controls','suggest'],['aria-autocomplete','list'],['aria-expanded','false']])input.setAttribute(k,v);}
+addEventListener('resize',()=>{if(asking&&!$('#suggest').hidden)placeOffers();});
+// A press anywhere on the list leaves the field with the keyboard, so the list stays.
+$('#suggest').addEventListener('mousedown',e=>e.preventDefault());
 // The shooting star; the browser shows the page when it has gone by.
-function go(text){if(S.page){say('go',text);return}if(breaking||!text.trim())return;say('go',text);$('#adder').hidden=true;
+function go(text,cmd='go'){if(S.page){say(cmd,text);return}if(breaking||!text.trim())return;say(cmd,text);$('#adder').hidden=true;
  if(still.matches||S.settings.shooting_star===false)return;$('#where').blur();document.body.classList.add('onpage');
  const fx=$('#effects');fx.innerHTML='<div class="abs" id="comet"><i></i><b>★</b></div>';
  for(let i=0;i<22;i++){const p=document.createElement('span'),x=380+Math.random()*500,s=20+Math.random()*60;p.className='puff';
@@ -581,11 +669,146 @@ addEventListener('keydown',e=>{const k=e.key.toLowerCase();
  else if(e.ctrlKey&&k==='d')say('bookmark');else if(e.ctrlKey&&k==='h')say('history');
  else if(e.ctrlKey&&k==='f'){if(S.page)say('find');}
  else if(e.ctrlKey&&k==='l'){(S.page?$('#addr'):$('#where')).focus();}else return;e.preventDefault();});
-addEventListener('contextmenu',e=>{if(!e.target.closest('input'))e.preventDefault();if(e.target.closest('.planet[data-url]'))say('panel','shortcuts');const t=e.target.closest('.tab');if(t)say('pin',t.dataset.do.slice(5))});
+addEventListener('contextmenu',e=>{if(!e.target.closest('input'))e.preventDefault();if(e.target.closest('.planet[data-url]'))say('panel','shortcuts');const t=e.target.closest('#tabs .tab');if(t)openTabMenu(t);});
 function fit(){const side=vertical()?220:0,top=side?0:60,s=Math.min((innerWidth-side)/1280,(innerHeight-top)/800);$('#stage').style.transform=`translate(calc(-50% + ${side/2}px),calc(-50% + ${top/2}px)) scale(${s})`;$('#stage').style.setProperty('--k',Math.min(1.45,Math.max(1,.8/s)));}
 addEventListener('resize',fit);fit();
 document.addEventListener('visibilitychange',()=>{document.body.classList.toggle('away',document.hidden);tick();});
 addEventListener('auxclick',e=>{const t=e.button===1&&e.target.closest('.tab:not(.pin)');if(t)say('close',t.dataset.do.slice(5));});
+// ---- The menu of one tab (a right click on it) and popups over a web page. ----
+// Web pages lie on top of this page: the app cuts a hole in them where a popup is, so that it is
+// seen and can be clicked. There is one hole, for one popup at a time.
+let holed=null,cut='';
+function punch(box){holed=box;const hole=[box.offsetLeft,box.offsetTop,box.offsetWidth,box.offsetHeight,parseFloat(getComputedStyle(box).borderTopLeftRadius)||0].map(Math.round).join(' ');
+ if(hole!==cut){cut=hole;say('hole',hole);}}
+function unpunch(box){if(holed!==box)return;holed=null;cut='';say('hole','');}
+
+const TAB_ORBS={pin:['#c24f7d','M9 4h6M10 4v6l-3 4h10l-3-4V4M12 14v6'],mute:['#586088','M4 9h4l5-4v14l-5-4H4zM16 9.5l5 5M21 9.5l-5 5'],sound:['#586088','M4 9h4l5-4v14l-5-4H4zM16.5 9a4 4 0 0 1 0 6M19 6.5a7.5 7.5 0 0 1 0 11'],
+ group:['#3f9c8a','M8.5 6a3 3 0 1 0 0 6a3 3 0 1 0 0-6M15.5 12a3 3 0 1 0 0 6a3 3 0 1 0 0-6'],split:['#3f86c9','M4 6h16v12H4zM12 6v12'],reader:['#7a5ad0','M12 7c-2-1.7-5-1.9-8-1v12c3-.9 6-.7 8 1c2-1.7 5-1.9 8-1V6c-3-.9-6-.7-8 1v12'],
+ translate:['#3f74c9','M3 6h10M8 4v2M11 6c-.8 4-3.8 7.2-7.5 9M5.5 10c1.6 2.3 3.8 4 6 4.8M12.5 20l4-9.5 4 9.5M14 17h5'],speed:['#c9742f','M5 7l7 5-7 5zM13 7l7 5-7 5z'],pip:['#2f8fb0','M3.5 6h17v12h-17zM12.5 12h5.5v4h-5.5z'],
+ qr:['#4a5bb0','M5 5h5v5H5zM14 5h5v5h-5zM5 14h5v5H5zM14 14h2v2h-2zM18 18h1'],screenshot:['#b0489f','M4 8h3l2-2.5h6L17 8h3v11H4zM12 10a3 3 0 1 0 0 6a3 3 0 1 0 0-6'],close:['#c4455f','M7 7l10 10M17 7L7 17'],
+ newtab:['#3f9c8a','M12 5v14M5 12h14'],leave:['#6f7796','M12 4a8 8 0 1 0 0 16a8 8 0 1 0 0-16M8.5 12h7']};
+const make=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!==undefined)e.textContent=text;if(tag==='button')e.type='button';return e};
+// One choice of the menu: `m` says what it does, `icon` names its little planet.
+function item(m,label,icon,more={}){const b=make('button','item');b.dataset.m=m;b.setAttribute('role',more.role||'menuitem');
+ if(more.arg!==undefined)b.dataset.arg=more.arg;
+ if(icon){const[c,d]=TAB_ORBS[icon];b.innerHTML=`<i class="orb" style="--c:${c}" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="${d}"/></svg></i>`;}else if(more.mark)b.append(more.mark);
+ b.append(make('span',more.theirs?'label theirs':'label',label));
+ if(more.sub){b.setAttribute('aria-haspopup','menu');const s=make('span','more','›');s.setAttribute('aria-hidden','true');b.append(s);}
+ if(more.checked!==undefined){b.setAttribute('aria-checked',more.checked);const s=make('span','tick',more.checked?'✓':'');s.setAttribute('aria-hidden','true');b.append(s);}
+ return b;}
+const tabEl=id=>$('#tabs .tab[data-do="pick:'+id+'"]');
+const tabTitle=t=>t.settings?'Settings':t.title||(t.host?site(t.host).name:'New tab');
+// The small square that stands for another tab in a list.
+function tabMark(t){if(t.host)return mark(t.host,favicons);const m=make('span','mark');m.style.background='#6a74c9';m.innerHTML=`<svg width="12" height="12" viewBox="0 0 24 24" aria-hidden="true">${t.settings?GEAR:PLUS}</svg>`;return m;}
+const tabRow=(m,t,more)=>item(m,tabTitle(t),null,{...more,arg:t.id,mark:tabMark(t),theirs:!!t.host});
+function speedRow(){const row=make('div','item');row.setAttribute('role','group');row.setAttribute('aria-label','Video speed');
+ const[c,d]=TAB_ORBS.speed,steps=make('span','steps');row.innerHTML=`<i class="orb" style="--c:${c}" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="${d}"/></svg></i>`;
+ for(const[m,text,name]of[['slower','−','Slower'],['normalspeed','1×','Normal speed'],['faster','+','Faster']]){const b=make('button','',text);b.dataset.m=m;b.title=name;b.setAttribute('aria-label',name);b.setAttribute('role','menuitem');steps.append(b);}
+ row.append(make('span','label','Video speed'),steps);return row;}
+// Translation of the page shown, from the address bar; pressed while a translation is shown.
+const translator=make('button','ib');translator.id='translate';translator.dataset.do='translate';translator.hidden=true;
+translator.innerHTML=`<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${TAB_ORBS.translate[1]}"/></svg>`;
+$('#star').after(translator);
+function drawTranslator(){const on=!!S.translated,name=on?'Show original':'Translate this page';translator.hidden=!S.page;translator.setAttribute('aria-pressed',on);translator.title=name;translator.setAttribute('aria-label',name);}
+// The menu is open while `menu` says for which tab, showing what.
+let menu=null,qrFor=null;
+const BACK={group:'Tab group',split:'Split screen',qr:'QR code'};
+function menuBody(t){const out=[],add=(...e)=>out.push(...e),split=S.tabs.some(x=>x.split),others=S.tabs.filter(x=>x.id!==t.id&&!x.settings);
+ if(menu.view!=='main'){const back=item('back',BACK[menu.view]);back.setAttribute('aria-label','Back');const less=make('span','less','‹');less.setAttribute('aria-hidden','true');back.prepend(less);add(back);}
+ if(menu.view==='main'){
+  add(item('pin',t.pinned?'Unpin this tab':'Pin this tab','pin'));
+  if(t.page||t.muted||t.sound)add(item('mute',t.muted?'Unmute tab':'Mute tab',t.muted?'sound':'mute'));
+  if(!t.settings)add(item('group','Tab group','group',{sub:true}));
+  if(t.page)add(item('split','Split screen','split',{sub:true}));else if(split)add(item('unsplit','Close split screen','split'));
+  if(t.page)add(make('hr'),item('reader','Reader view','reader'),item('translate',t.translated?'Show original':'Translate','translate'),speedRow(),
+   item('pip','Picture in picture','pip'),item('qr','QR code for this page','qr',{sub:true}),item('screenshot','Save page screenshot','screenshot'));
+  add(make('hr'),item('close','Close tab','close'));
+ }else if(menu.view==='group'){
+  const now=Object.hasOwn(GROUPS,t.group||'')?t.group:'',swatches=make('div','swatches');swatches.setAttribute('role','group');swatches.setAttribute('aria-label','Tab group');
+  for(const[k,[name,c]]of Object.entries(GROUPS)){const b=make('button');b.dataset.m='colour';b.dataset.arg=k;b.style.setProperty('--c',c);b.title=name;b.setAttribute('aria-label',name);b.setAttribute('role','menuitemradio');b.setAttribute('aria-checked',now===k);swatches.append(b);}
+  add(swatches);
+  if(now){const name=make('input');name.type='text';name.maxLength=16;name.autocomplete='off';name.placeholder='Group name';name.setAttribute('aria-label','Group name');name.value=name.dataset.was=(S.groups&&S.groups[now])||'';
+   name.onchange=()=>{say('namegroup',t.id+' '+name.value);name.dataset.was=name.value;};add(name);}
+  if(others.length)add(make('p','','Add tabs to this group'),...others.map(x=>tabRow('add',x,{role:'menuitemcheckbox',checked:!!now&&x.group===now})));
+  add(item('newin','New tab in this group','newtab'));
+  if(now)add(item('ungroup','Remove from group','leave'));
+ }else if(menu.view==='split'){
+  const shown=S.tabs.find(x=>x.current);
+  if(t.current){const pages=others.filter(x=>x.page);
+   if(pages.length)add(make('p','','Show one of these beside this page:'),...pages.map(x=>tabRow('beside',x,{role:'menuitemradio',checked:!!x.split})));
+   else add(make('p','','Open a second page in another tab first.'));}
+  else if(!t.split){if(shown?.page)add(item('beside','Show beside the current page','split',{arg:t.id}));else add(make('p','','Open a page in the current tab first.'));}
+  if(split)add(item('unsplit','Close split screen','close'));
+ }else{
+  const q=menu.code;
+  if(q===undefined)add(make('p','','Making the code…'));
+  else if(!q?.size||!q.path)add(make('p','','This address is too long for a code.'));
+  else{const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg'),path=document.createElementNS(ns,'path'),n=+q.size;
+   svg.setAttribute('class','qr');svg.setAttribute('viewBox',`-4 -4 ${n+8} ${n+8}`);svg.setAttribute('role','img');svg.setAttribute('aria-label','QR code of this address');path.setAttribute('d',q.path);path.setAttribute('fill','#000');svg.append(path);
+   add(svg,make('p','address theirs',shortAddress(q.url||'')),make('p','','Point your phone camera at it to open this page there.'));}
+ }
+ return out;}
+const tabsKey=()=>JSON.stringify([S.tabs.map(t=>t.id).sort((a,b)=>a-b),S.tabs.find(t=>t.current)?.id]);
+// Taking a field that has the keyboard out of the page counts as leaving it: it must say nothing then.
+const hush=box=>{const name=box.querySelector('input');if(name)name.onchange=null;};
+// Draws the menu again, keeping the focus and what is being typed.
+function drawTabMenu(){const box=$('#tabmenu'),t=S.tabs.find(x=>x.id===menu.id);if(!t)return closeTabMenu();
+ const held=box.contains(document.activeElement)?document.activeElement:null,typed=held?.tagName==='INPUT'?held.value:null;
+ const same=held&&(held.tagName==='INPUT'?'input':`[data-m="${held.dataset.m}"]`+(held.dataset.arg===undefined?'':`[data-arg="${held.dataset.arg}"]`));
+ hush(box);box.textContent='';box.append(...menuBody(t));box.hidden=false;box.setAttribute('role',menu.view==='main'?'menu':'dialog');box.setAttribute('aria-label','Tab menu');
+ all('#tabs .tab').forEach(e=>e.classList.toggle('menued',e===tabEl(t.id)));
+ if(same){const to=box.querySelector(same)||box.querySelector('button');to?.focus({preventScroll:true});if(typed!==null&&to?.tagName==='INPUT')to.value=typed;}
+ if(S.settings.language==='hu')speak();
+ placeTabMenu();}
+// It stays where it was opened, whatever it shows, as far as the window allows.
+function placeTabMenu(){const box=$('#tabmenu');box.style.left=box.style.top='0px';
+ box.style.left=Math.max(8,Math.min(menu.x,innerWidth-box.offsetWidth-8))+'px';box.style.top=Math.max(8,Math.min(menu.y,innerHeight-box.offsetHeight-8))+'px';punch(box);}
+// Below its tab, or beside it where the tabs stand down the side.
+function anchorTabMenu(){const r=tabEl(menu.id).getBoundingClientRect();menu.x=Math.round(vertical()?r.right+8:r.left);menu.y=Math.round(vertical()?r.top:r.bottom+8);}
+function openTabMenu(tab){const id=+tab.dataset.do.slice(5);closeTabMenu();if(!S.tabs.some(t=>t.id===id))return;unask();$('#adder').hidden=true;qrFor=null;
+ menu={id,view:'main',tabs:tabsKey()};anchorTabMenu();drawTabMenu();$('#tabmenu button')?.focus({preventScroll:true});}
+// how: 'escape' (throws a typed name away), 'done' (a choice), 'away' (something else has the
+// keyboard now), nothing (the tabs changed).
+function closeTabMenu(how){if(!menu)return;const box=$('#tabmenu'),id=menu.id,name=box.querySelector('input'),held=box.contains(document.activeElement);
+ if(how!=='escape'&&name&&name.value!==name.dataset.was&&S.tabs.some(t=>t.id===id))say('namegroup',id+' '+name.value);
+ if(how)qrFor=null;menu=null;hush(box);box.hidden=true;box.textContent='';tabEl(id)?.classList.remove('menued');unpunch(box);
+ if(held&&how!=='away')tabEl(id)?.querySelector('.t').focus({preventScroll:true});}
+// The tabs were drawn again: a tab opened, closed or picked closes the menu; anything else shows in it.
+function tabMenuAfterTabs(){if(!menu)return;if(menu.tabs!==tabsKey())closeTabMenu();else drawTabMenu();}
+$('#tabmenu').addEventListener('click',e=>{e.stopPropagation();const b=e.target.closest('button[data-m]');if(!b||!menu)return;const m=b.dataset.m,arg=b.dataset.arg,id=menu.id,box=e.currentTarget;
+ if(m==='group'||m==='split'||m==='qr'){menu.from=m;menu.view=m;if(m==='qr'){menu.code=undefined;qrFor=id;}drawTabMenu();box.querySelector('button')?.focus({preventScroll:true});if(m==='qr')say('qrfor',id);}
+ else if(m==='back'){menu.view='main';qrFor=null;drawTabMenu();box.querySelector(`[data-m="${menu.from}"]`)?.focus({preventScroll:true});}
+ else if(m==='colour')say('group',id+' '+arg);
+ else if(m==='ungroup')say('group',id+' ');
+ else if(m==='add')say('groupadd',id+' '+arg);
+ else if(m==='faster'||m==='slower'||m==='normalspeed')say(m,id);
+ else{closeTabMenu('done');
+  if(m==='newin')say('groupnew',id);else if(m==='beside')say('split',arg);else if(m==='unsplit')say('split');else say(m,id);}});
+// Arrows go from row to row and along a row; Tab goes round inside.
+$('#tabmenu').addEventListener('keydown',e=>{const box=e.currentTarget,rows=[...box.children].map(c=>c.matches('button,input')?[c]:[...c.querySelectorAll('button')]).filter(r=>r.length);
+ const now=document.activeElement,at=rows.findIndex(r=>r.includes(now)),col=at<0?0:rows[at].indexOf(now),typing=now.tagName==='INPUT';
+ const go=i=>{const row=rows[(i+rows.length)%rows.length];row[Math.min(col,row.length-1)].focus()};
+ if(e.key==='ArrowDown')go(at+1);else if(e.key==='ArrowUp')go(at<0?-1:at-1);
+ else if(e.key==='Home'&&!typing)go(0);else if(e.key==='End'&&!typing)go(-1);
+ else if(e.key==='Tab'){const line=rows.flat(),i=line.indexOf(now);line[(i+(e.shiftKey?-1:1)+line.length)%line.length].focus();}
+ else if((e.key==='ArrowLeft'||e.key==='ArrowRight')&&!typing){const step=e.key==='ArrowRight'?1:-1,row=rows[at];
+  if(row?.length>1)row[(col+step+row.length)%row.length].focus();
+  else if(step>0&&now.hasAttribute('aria-haspopup'))now.click();
+  else if(step<0)box.querySelector('[data-m="back"]')?.click();}
+ else return;
+ e.preventDefault();e.stopPropagation();});
+addEventListener('keydown',e=>{if(menu&&e.key==='Escape'){e.preventDefault();e.stopPropagation();closeTabMenu('escape');return}
+ if(e.key==='ContextMenu'||(e.shiftKey&&e.key==='F10')){const tab=document.activeElement?.closest('#tabs .tab');if(tab){e.preventDefault();openTabMenu(tab);}}},true);
+addEventListener('pointerdown',e=>{if(menu&&!e.target.closest('#tabmenu'))closeTabMenu('away');},true);
+addEventListener('focusin',e=>{if(menu&&!e.target.closest('#tabmenu'))closeTabMenu('away');});
+addEventListener('resize',()=>{if(menu){anchorTabMenu();placeTabMenu();}});
+// A web page took the keyboard: every popup goes.
+const wasAway=window.ff.away;
+window.ff.away=()=>{wasAway?.();closeTabMenu('away');qrFor=null;unask();};
+// The answer to "qrfor". The app may have picked that tab to make the code, which closed the menu.
+window.ff.qr=q=>{if(qrFor===null||!S.tabs.some(t=>t.id===qrFor))return;
+ if(!menu){if(!S.tabs.find(t=>t.id===qrFor).current)return;const id=qrFor;openTabMenu(tabEl(id));qrFor=id;menu.view='qr';menu.from='qr';}
+ if(menu.id===qrFor&&menu.view==='qr'){menu.code=q;drawTabMenu();}};
 say('ready');
 </script>
 </body>
