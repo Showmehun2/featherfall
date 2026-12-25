@@ -57,6 +57,8 @@ pub struct Settings {
     pub own_bar: String,
     pub stars: bool,
     pub shooting_star: bool,
+    /// The skies as they were before they were redrawn.
+    pub og_themes: bool,
     pub clock: bool,
     pub motion: bool,
     /// Tabs of one site share a few processes: less memory while many tabs are awake, more
@@ -97,6 +99,7 @@ impl Default for Settings {
             own_bar: "#20265a".into(),
             stars: true,
             shooting_star: true,
+            og_themes: false,
             clock: false,
             motion: true,
             share_processes: false,
@@ -192,6 +195,7 @@ impl Settings {
             }
             "stars" => &mut self.stars,
             "shooting_star" => &mut self.shooting_star,
+            "og_themes" => &mut self.og_themes,
             "clock" => &mut self.clock,
             "corners" | "planet_size" => {
                 let (field, range) = if name == "corners" {

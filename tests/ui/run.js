@@ -19,7 +19,7 @@ function fakeApp() {
       restore_tabs: false, clear_on_close: false, dark_sites: true, extensions: false, proxy_on: false, proxy: '', corners: 32, planet_size: 100,
       vertical_tabs: false, dark_pages: false, update_check: true, language: 'en',
       accent: '', own_sky: '#0d1130', own_bar: '#20265a', stars: true, shooting_star: true, clock: false,
-      trackers: true, suggestions: true, translate_to: '' },
+      trackers: true, suggestions: true, translate_to: '', og_themes: false },
     names: {},
     shortcuts: ['youtube.com', 'tiktok.com', 'instagram.com', 'roblox.com', 'wikipedia.org'],
     tabs: [], marks: [], seen: [], query: '', current: 0, next: 1, panel: '', icons: {}, memory: 212, sent: [], extensions: ['A <b>bad</b> name'],
@@ -837,6 +837,31 @@ async function tabsAndPopups(browser, errors) {
     assert.equal(await visible('#luna'), t === 'night', 'the moon belongs to the starry night: ' + t);
     assert.equal(await page.getAttribute(`#settings [data-do="set:theme:${t}"]`, 'aria-pressed'), 'true');
   }
+
+  // Original themes: the skies of before, and back again.
+  const art = () => page.evaluate(() => ({ night: document.querySelectorAll('.stars .night').length,
+    picker: document.querySelector('#settings [data-do="set:theme:night"] g[clip-path]').innerHTML.length,
+    moving: [...document.querySelectorAll('.stars .fireflies .fly')].length }));
+  const fresh = await art();
+  assert.equal(fresh.night, 1);
+  assert.equal(fresh.moving, 0, 'the new fireflies move outside the sky drawing');
+  await press('#settings [data-sw="og_themes"]');
+  await wait(900);
+  assert.equal(await page.getAttribute('#settings [data-sw="og_themes"]', 'aria-checked'), 'true');
+  const old = await art();
+  assert.equal(old.night, 0);
+  assert.notEqual(old.picker, fresh.picker, 'the picker shows the old sky');
+  assert.ok(old.moving > 0, 'the old fireflies are back');
+  await press('#settings [data-do="set:theme:fireflies"]');
+  await wait(900);
+  assert.equal(await visible('.ff-swarm'), false);
+  await shot('og-fireflies');
+  await press('#settings [data-do="set:theme:night"]');
+  await wait(900);
+  await shot('og-night');
+  await press('#settings [data-sw="og_themes"]');
+  await wait(900);
+  assert.deepStrictEqual(await art(), fresh);
 
   // Background picture: made no larger than a screen.
   const big = await page.evaluate(() => { const c = document.createElement('canvas'); c.width = 4000; c.height = 3000;
