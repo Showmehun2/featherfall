@@ -454,6 +454,80 @@ $h=[ff.front]::GetForegroundWindow(); (Get-Process | Where-Object MainWindowHand
     await say('panel', '');
   });
 
+  await check('the settings have a tab of their own, and "back" gives a page back', async () => {
+    await oneTab();
+    await say('set:blocker', 'true');
+    await open(`${base}/plain?kept`, '?kept');
+    await say('settings', 'privacy');
+    await stateWhere('the settings', s => s.settingsPage && s.section === 'privacy' && s.tabs.length === 2 && !s.page);
+    await sleep(1500);
+    screen('settings');
+    await say('settings', 'look');
+    await stateWhere('the same tab', s => s.section === 'look' && s.tabs.length === 2);
+    await say('close');
+    await stateWhere('the page', s => !s.settingsPage && s.page && s.url.includes('?kept'));
+  });
+
+  await check('tabs are grouped from their menu', async () => {
+    await oneTab();
+    const first = (await state()).tabs[0].id;
+    await open(`${base}/plain?one`, '?one');
+    await say('new');
+    await open(`${base}/plain?two`, '?two');
+    const second = current(await state()).id;
+    const group = (s, id) => s.tabs.find(t => t.id === id).group;
+    await say('groupadd', `${first} ${second}`);
+    await stateWhere('one group', s => group(s, first) && group(s, first) === group(s, second));
+    await say('namegroup', `${first} Trip plans`);
+    await stateWhere('its name', s => s.groups[group(s, first)] === 'Trip plans');
+    await say('groupadd', `${first} ${second}`);
+    await stateWhere('one left', s => group(s, first) && !group(s, second));
+    await say('groupnew', first);
+    await stateWhere('a new tab in the group', s => s.tabs.length === 3 && current(s).group === group(s, first));
+  });
+
+  await check('a popup is cut out of the page below it', async () => {
+    await oneTab();
+    await open(`${base}/article`, '/article');
+    await ui.locator('.tab').first().click({ button: 'right', force: true });
+    await sleep(1000);
+    screen('tab-menu');
+    await ui.keyboard.press('Escape');
+    await ui.locator('#addr').click({ force: true });
+    await ui.locator('#addr').fill('art');
+    await sleep(1500);
+    screen('suggestions');
+    await ui.keyboard.press('Escape');
+    await say('hole', '');
+  });
+
+  await check('passwords are kept sealed on this computer', async () => {
+    const vault = path.join(data, 'Featherfall', 'passwords.ffpw');
+    await say('pwcreate', 'correct horse battery');
+    await stateWhere('an open vault', s => s.vault === 'open', 30000);
+    await say('pwadd', JSON.stringify({ site: 'example.com', user: 'me@example.com', password: 'hunter2-hunter2' }));
+    await say('panel', 'passwords');
+    await stateWhere('one login', s => s.logins && s.logins.length === 1 && s.logins[0].site === 'example.com');
+    assert(!JSON.stringify(await state()).includes('hunter2'), 'a password is in what the page is told');
+    for (const word of ['hunter2', 'me@example.com', 'example.com', 'correct horse']) {
+      assert(!fs.readFileSync(vault).includes(word), `${word} can be read in the file`);
+    }
+    await say('pwlock');
+    await stateWhere('locked', s => s.vault === 'locked' && !(s.logins || []).length);
+    await say('pwunlock', 'wrong password!');
+    await sleep(3000);
+    assert.strictEqual((await state()).vault, 'locked');
+    await say('pwunlock', 'correct horse battery');
+    await stateWhere('open again', s => s.vault === 'open' && s.logins.length === 1, 30000);
+    await say('pwimport', 'url,username,password\nhttps://shop.test/a,me,p4ss-word-123\n');
+    await stateWhere('an imported one', s => s.logins.length === 2);
+    screen('passwords');
+    await say('pwwipe', 'yes');
+    await stateWhere('nothing saved', s => s.vault === 'none');
+    assert(!fs.existsSync(vault));
+    await say('panel', '');
+  });
+
   await check('the window closes cleanly', async () => {
     assert.strictEqual(await stop(), 0);
   });
