@@ -1070,7 +1070,7 @@ async function home(browser, errors) {
     const skies = await page.evaluate(() => [...document.querySelectorAll('.stars > .scene, .stars > .aurora')]
       .filter((e) => getComputedStyle(e).visibility === 'visible').map((e) => e.classList.contains('aurora') ? 'aurora' : e.classList[1]));
     assert.deepStrictEqual(skies, [t]);
-    assert.equal(await visible('#luna'), t === 'night', 'the moon belongs to the starry night: ' + t);
+    assert.equal(await visible('#luna'), ['night', 'aurora', 'fireflies', 'blossom'].includes(t), 'who has the moon: ' + t);
     assert.equal(await page.getAttribute(`#settings [data-do="set:theme:${t}"]`, 'aria-pressed'), 'true');
   }
 
@@ -1124,6 +1124,43 @@ async function home(browser, errors) {
     assert.deepStrictEqual([await visible('.sakura'), await visible('.petal')], [t === 'blossom', t === 'blossom'], 'the cherry branch belongs to cherry blossom: ' + t);
     await shot('theme-' + t);
   }
+  // A private tab puts sunglasses on whatever moon or sun the sky has, old or new.
+  const shades = () => page.evaluate(() => [...document.querySelectorAll('.shades')]
+    .filter((e) => e.getBoundingClientRect().width && getComputedStyle(e).visibility === 'visible' && !e.closest('#og-art')).length);
+  for (const og of [false, true]) {
+    await page.evaluate((og) => window.app.command('set:og_themes', String(og)), og);
+    for (const t of ['night', 'aurora', 'sea', 'sunset', 'fireflies', 'blossom']) {
+      await page.evaluate((t) => { window.app.command('set:theme', t); window.app.S.tabs.find((x) => x.id === window.app.S.current).private = false; window.app.show(); }, t);
+      await wait(900);
+      assert.equal(await shades(), 0, 'no sunglasses: ' + t);
+      await page.evaluate(() => { window.app.S.tabs.find((x) => x.id === window.app.S.current).private = true; window.app.show(); });
+      assert.equal(await shades(), og && (t === 'aurora' || t === 'fireflies') ? 0 : 1, 'sunglasses: ' + t + (og ? ', original' : ''));
+    }
+  }
+  await page.evaluate(() => { window.app.S.tabs.find((x) => x.id === window.app.S.current).private = false; window.app.command('set:og_themes', 'false'); });
+  // The new moons keep clear of the planets too.
+  for (const t of ['aurora', 'fireflies', 'blossom']) {
+    await page.evaluate((t) => window.app.command('set:theme', t), t);
+    for (const [width, height] of [[760, 560], [1920, 1040], [1280, 860]]) {
+      await page.setViewportSize({ width, height });
+      await wait(1000);
+      assert.equal(await moonClear(), true, `the ${t} moon at ${width}x${height}`);
+    }
+  }
+  // What was added to the skies moves in small layers, and rests like the rest.
+  const moving = () => page.evaluate(() => [...document.querySelectorAll('.au-ray, .au-meteor, .su-balloon, .su-glint')]
+    .filter((e) => e.getAnimations().some((a) => a.playState === 'running')).length);
+  for (const [t, n] of [['aurora', 5], ['sunset', 3], ['night', 0]]) {
+    await page.evaluate((t) => window.app.command('set:theme', t), t);
+    await wait(100);
+    assert.equal(await moving(), n, 'new animation: ' + t);
+  }
+  await page.evaluate(() => { window.app.command('set:theme', 'aurora'); window.app.command('set:motion', 'false'); });
+  assert.equal(await moving(), 0, 'animations off');
+  await page.evaluate(() => window.app.command('set:motion', 'true'));
+  assert.equal(await page.evaluate(() => [...document.querySelectorAll('.stars > .tw')].some((e) => e.getAnimations().length)), false, 'nothing twinkles inside the sky drawing');
+  await page.evaluate(() => window.app.command('set:theme', 'night'));
+  await wait(900);
   // Starry night, the theme now showing: its feathers drift, and hold still without animations.
   const adrift = () => page.evaluate(() => [...document.querySelectorAll('.n-float')].some((e) => e.getAnimations().some((a) => a.playState === 'running')));
   await wait(900);
