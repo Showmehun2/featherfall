@@ -833,7 +833,7 @@ async function tabsAndPopups(browser, errors) {
     await wait(900);
     const skies = await page.evaluate(() => [...document.querySelectorAll('.stars > .scene, .stars > .aurora')]
       .filter((e) => getComputedStyle(e).visibility === 'visible').map((e) => e.classList.contains('aurora') ? 'aurora' : e.classList[1]));
-    assert.deepStrictEqual(skies, t === 'night' ? [] : [t]);
+    assert.deepStrictEqual(skies, [t]);
     assert.equal(await visible('#luna'), t === 'night', 'the moon belongs to the starry night: ' + t);
     assert.equal(await page.getAttribute(`#settings [data-do="set:theme:${t}"]`, 'aria-pressed'), 'true');
   }
@@ -859,6 +859,20 @@ async function tabsAndPopups(browser, errors) {
     assert.deepStrictEqual([await visible('.sakura'), await visible('.petal')], [t === 'blossom', t === 'blossom'], 'the cherry branch belongs to cherry blossom: ' + t);
     await shot('theme-' + t);
   }
+  // Starry night, the theme now showing: its feathers drift, and hold still without animations.
+  const adrift = () => page.evaluate(() => [...document.querySelectorAll('.n-float')].some((e) => e.getAnimations().some((a) => a.playState === 'running')));
+  await wait(900);
+  assert.equal(await adrift(), true, 'feathers adrift');
+  // Anything painted over a twinkling star needs a layer of its own, as large as the window.
+  assert.equal(await page.evaluate(() => [...document.querySelectorAll('.stars > .tw')].every((s) => document.querySelector('.night').compareDocumentPosition(s) & Node.DOCUMENT_POSITION_FOLLOWING)), true,
+    'the twinkling stars come after the night scene');
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  assert.equal(await adrift(), false, 'reduced motion');
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.evaluate(() => window.app.command('set:motion', 'false'));
+  await wait(100);
+  assert.equal(await adrift(), false, 'animations off');
+  await page.evaluate(() => window.app.command('set:motion', 'true'));
   // Cherry blossom: without animations the branch stays and no petals fall.
   const blossom = async () => { await wait(100); return [await visible('.sakura'), await visible('.petal')]; };
   await page.evaluate(() => window.app.command('set:theme', 'blossom'));
@@ -918,6 +932,7 @@ async function tabsAndPopups(browser, errors) {
   assert.equal(await page.evaluate(() => document.querySelector('.tab.on img.favicon').getAttribute('src') === window.icon), true);
   assert.equal(await page.textContent('#top .count'), '7');
   assert.equal(await page.evaluate(() => { window.app.command('set:theme', 'blossom'); const state = getComputedStyle(document.querySelector('.petal')).animationPlayState; window.app.command('set:theme', 'night'); return state; }), 'paused', 'petals rest under a page');
+  assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('.n-float')).animationPlayState), 'paused', 'feathers rest under a page');
   await shot('page');
   // Above the bar, small: the page has not covered the night.
   await wait(900);
@@ -1280,6 +1295,7 @@ async function tabsAndPopups(browser, errors) {
   assert.ok(await planet() > small * 1.2);
   assert.match(await page.textContent('#clock'), /\d\d.\d\d/);
   assert.equal(await look('.stars > circle', 'display'), 'none');
+  assert.equal(await look('.night .dust', 'display'), 'none', 'the milky way goes with the stars');
   assert.equal(await page.textContent(`.planet[data-url="${first}"] span`), 'My <b>videos</b>');
   // Dragging one planet onto another's place moves it and opens nothing.
   await wait(1500);
