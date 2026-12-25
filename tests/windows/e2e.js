@@ -71,6 +71,9 @@ async function start() {
   await ui.evaluate(() => {
     const apply = window.ff.apply;
     window.ff.apply = s => { window.__state = s; apply(s); };
+    // Icons come on their own, only when the set of them changes.
+    const icons = window.ff.icons;
+    window.ff.icons = m => { window.__icons = m; icons?.(m); };
   });
   await until('the first state', state);
   // Playwright takes downloads over when it connects; give them back to the program.
@@ -165,7 +168,7 @@ async function check(name, fn) {
     await ui.fill('#newsite', 'github.com');
     await ui.press('#newsite', 'Enter');
     await stateWhere('the shortcut', s => s.shortcuts.includes('github.com'));
-    await stateWhere('its icon', s => s.icons['github.com']?.startsWith('data:image/'))
+    await until('its icon', () => ui.evaluate(() => window.__icons?.['github.com']?.startsWith('data:image/')))
       .catch(() => note('  note: no icon arrived for github.com'));
     await sleep(2000);
     screen('shortcut');
