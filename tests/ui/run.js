@@ -19,7 +19,7 @@ function fakeApp() {
       restore_tabs: false, clear_on_close: false, dark_sites: true, extensions: false, proxy_on: false, proxy: '', corners: 32, planet_size: 100,
       vertical_tabs: false, dark_pages: false, update_check: true, language: 'en',
       accent: '', own_sky: '#0d1130', own_bar: '#20265a', colorblind: false, stars: true, shooting_star: true, clock: false,
-      trackers: true, suggestions: true, translate_to: '', og_themes: false },
+      trackers: true, suggestions: true, translate_to: '', og_themes: false, layout: 'featherfall' },
     names: {}, planets: {},
     shortcuts: ['youtube.com', 'tiktok.com', 'instagram.com', 'roblox.com', 'wikipedia.org'],
     tabs: [], marks: [], seen: [], query: '', current: 0, next: 1, panel: '', icons: {}, memory: 212, sent: [], extensions: ['A <b>bad</b> name'],
@@ -833,6 +833,169 @@ async function home(browser, errors) {
   await p.click('#tabmenu [data-m="delete"]');
   await wait(900);
   assert.deepStrictEqual((await told('remove')).at(-1), 'youtube.com');
+  await p.close();
+}
+
+// ---- Layouts: the tabs, bars and buttons as in other browsers ----
+async function layouts(browser, errors) {
+  const p = await browser.newPage({ viewport: { width: 1280, height: 860 } });
+  p.on('pageerror', (e) => errors.push(e.message));
+  p.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
+  await p.addInitScript(fakeApp);
+  await p.route('http://ff.test/', (r) => r.fulfill({ contentType: 'text/html; charset=utf-8', body: HTML }));
+  await p.goto('http://ff.test/');
+  const wait = (ms) => p.waitForTimeout(ms);
+  await wait(500);
+  const app = async (cmd, arg = '') => { await p.evaluate(([c, a]) => window.app.command(c, a), [cmd, String(arg)]); await wait(80); };
+  const last = () => p.evaluate(() => window.app.S.sent.filter((m) => !['suggest', 'hole', 'lookup'].includes(m[0])).at(-1));
+  const shot = async (name) => shots && p.screenshot({ path: path.join(shots, name + '.png') });
+  // A stand-in for the web page, where the app would put it: the pictures show the whole window.
+  const pageShot = async (name, box) => { if (!shots) return;
+    await p.evaluate((b) => { const e = document.createElement('div'); e.id = 'stand-in'; e.textContent = 'web page';
+      e.style.cssText = `position:fixed;z-index:1;left:${b[0]}px;top:${b[1]}px;width:${b[2]}px;height:${b[3]}px;background:#f4f4f6;color:#888;display:flex;align-items:center;justify-content:center`; document.body.append(e); }, box);
+    await shot(name);
+    await p.evaluate(() => document.getElementById('stand-in').remove());
+  };
+  // Where src/look.rs puts a page: the same numbers, checked against the page's in its tests.
+  const where = (vertical) => p.evaluate((vertical) => { const css = getComputedStyle(document.body), n = (k) => parseFloat(css.getPropertyValue(k));
+    const l = n('--sl') + n('--gap') + (vertical ? 220 : 0), t = (vertical ? 0 : n('--strip')) + n('--bh');
+    return [l, t, innerWidth - l - n('--sr') - n('--gap'), innerHeight - t - n('--gap')]; }, vertical);
+  // Everything that can be pressed outside the page is in the window, off the page, and on top of nothing else.
+  const chrome = (page) => p.evaluate((page) => {
+    const found = [...document.querySelectorAll('#tabs .tab, #tabs > .ib, #top .ib, #top .shield, #addr, #side .ib, #corner .ib')]
+      .filter((e) => e.offsetWidth && getComputedStyle(e).visibility !== 'hidden').map((e) => [e.id || e.getAttribute('aria-label') || e.className, e, e.getBoundingClientRect()]);
+    const wrong = [];
+    for (const [i, [name, e, r]] of found.entries()) {
+      if (r.left < -1 || r.top < -1 || r.right > innerWidth + 1 || r.bottom > innerHeight + 1) wrong.push(name + ' leaves the window');
+      if (page && r.left < page[0] + page[2] - 1 && r.right > page[0] + 1 && r.top < page[1] + page[3] - 1 && r.bottom > page[1] + 1) wrong.push(name + ' lies under the page');
+      for (const [other, f, q] of found.slice(i + 1)) if (!e.contains(f) && !f.contains(e) && r.left < q.right - 3 && r.right > q.left + 3 && r.top < q.bottom - 3 && r.bottom > q.top + 3) wrong.push(name + ' over ' + other);
+    }
+    return wrong;
+  }, page);
+  const inside = (sel) => p.evaluate((sel) => [...document.querySelectorAll(sel)].every((e) => { const r = e.getBoundingClientRect(), room = document.getElementById('room').getBoundingClientRect();
+    return r.left >= room.left - 2 && r.right <= room.right + 2 && r.top >= room.top - 2 && r.bottom <= room.bottom + 2; }), sel);
+  const holed = async (sel) => { await wait(400);
+    const [box, got] = await p.evaluate((sel) => { const r = document.querySelector(sel).getBoundingClientRect(); return [[r.left, r.top, r.width, r.height], window.app.S.hole || '']; }, sel);
+    got.split(' ').slice(0, 4).forEach((v, i) => assert.ok(Math.abs(v - box[i]) <= 1, `${sel}: hole ${got}, popup ${box.map(Math.round)}`));
+    assert.ok(box[0] >= 0 && box[1] >= 0 && box[0] + box[2] <= (await p.viewportSize()).width + 1 && box[1] + box[3] <= (await p.viewportSize()).height + 1, sel + ' in the window: ' + box); };
+
+  await app('settings', 'look');
+  assert.deepStrictEqual(await p.locator('[data-pick^="layout:"]').allTextContents(), ['Featherfall', 'Chrome', 'Edge', 'Firefox', 'Brave', 'Opera', 'Opera GX']);
+  assert.equal(await p.getAttribute('[data-pick="layout:featherfall"]', 'aria-pressed'), 'true');
+  await p.click('[data-pick="layout:opera"]');
+  await wait(300);
+  assert.deepStrictEqual(await last(), ['set:layout', 'opera']);
+  assert.equal(await p.getAttribute('[data-pick="layout:opera"]', 'aria-pressed'), 'true');
+  await app('set:layout', 'featherfall');
+  assert.equal(await p.locator('#side .ib, #corner .ib').count(), 0);
+  assert.equal(await p.isVisible('#side'), false);
+  await app('close');
+
+  const seen = new Set();
+  for (const layout of ['featherfall', 'chrome', 'edge', 'firefox', 'brave', 'opera', 'operagx']) {
+    const own = layout === 'featherfall';
+    await p.setViewportSize({ width: 1280, height: 860 });
+    await app('set:layout', layout);
+    await p.evaluate(() => { const { S, show } = window.app; S.settings.shooting_star = false; S.panel = ''; S.hole = ''; for (let i = S.tabs.length; i > 0; i--) window.app.command('close', ''); });
+    await wait(1600);
+    await shot(`${layout}-home`);
+    assert.equal(await p.isVisible('#top'), !own, layout + ': the toolbar on the home screen');
+    assert.equal(await p.isVisible('#bottom .bar'), own, layout + ': the bar at the bottom');
+    if (!own) {
+      assert.equal(await inside('#planets .planet svg, #cloud'), true, layout + ': the home screen fits');
+      assert.deepStrictEqual(await chrome(), [], layout + ' home');
+      // The address bar works on the home screen too.
+      await p.fill('#addr', 'example.org');
+      await p.press('#addr', 'Enter');
+      await wait(150);
+      assert.deepStrictEqual(await last(), ['go', 'example.org']);
+      await app('home');
+      await wait(300);
+      await p.keyboard.press('Control+l');
+      assert.equal(await p.evaluate(() => document.activeElement.id), 'addr', layout + ': Ctrl+L');
+      await p.evaluate(() => document.activeElement.blur());
+    }
+    await app('go', 'https://a.example/');
+    await app('new');
+    await app('go', 'https://a-very-long-name.example/' + 'long/'.repeat(30));
+    await app('new');
+    await app('private');
+    await app('go', 'https://private.example/');
+    await app('pick', await p.evaluate(() => window.app.S.tabs[0].id));
+    await wait(1600);
+    const box = own ? [24, 138, 1232, 706] : await where(false);
+    if (!own) assert.deepStrictEqual(await chrome(box), [], layout + ' page');
+    seen.add(await p.evaluate(() => JSON.stringify([...document.querySelectorAll('#tabs, #tabs .tab, #addr, #top .ib, #side, #corner')].map((e) => { const r = e.getBoundingClientRect(); return [r.left | 0, r.top | 0, r.width | 0, r.height | 0, getComputedStyle(e).borderRadius]; }))));
+    await pageShot(`${layout}-page`, box);
+    // Every button of the side bar and the corner asks for what it says.
+    for (const d of await p.locator('#side .ib, #corner .ib').evaluateAll((l) => l.map((e) => e.dataset.do))) {
+      await p.click(`:is(#side,#corner) [data-do="${d}"]`);
+      await wait(200);
+      const i = d.indexOf(':'), [cmd, arg] = d.startsWith('set:') ? [d.slice(0, d.lastIndexOf(':')), d.slice(d.lastIndexOf(':') + 1)] : i < 0 ? [d, ''] : [d.slice(0, i), d.slice(i + 1)];
+      assert.deepStrictEqual(await last(), [cmd, arg], `${layout}: ${d}`);
+      await p.evaluate(() => { const { S, command } = window.app; S.settings.vertical_tabs = false; S.panel = '';
+        const s = S.tabs.find((t) => t.settings); if (s) command('close', String(s.id));
+        if (!S.tabs.find((t) => t.id === S.current).url) command('close', ''); command('pick', String(S.tabs[0].id));
+        if (!S.tabs[0].url) command('go', 'https://a.example/'); });
+      await wait(200);
+    }
+    // The menu, the tab menu and suggestions are cut out of the page they lie over.
+    const menuButton = `${['opera', 'operagx'].includes(layout) ? '#side' : '#top'} [data-do="panel:menu"]`;
+    await p.click(menuButton);
+    await wait(500);
+    const panel = await p.locator('#panel').boundingBox();
+    if (['opera', 'operagx'].includes(layout)) assert.ok(panel.x < 80, layout + ': the menu opens beside the side bar');
+    else assert.ok(panel.x > 800, layout + ': the menu opens at the right');
+    await shot(`${layout}-menu`);
+    await p.click(menuButton);
+    await wait(200);
+    assert.equal(await p.isVisible('#panel'), false, layout + ': and closes');
+    await p.locator('#tabs .tab').first().click({ button: 'right' });
+    await holed('#tabmenu');
+    await p.keyboard.press('Escape');
+    await p.fill('#addr', 'exam');
+    await holed('#suggest');
+    await p.evaluate(() => document.activeElement.blur());
+    // Tabs are dragged along the row.
+    const first = await p.evaluate(() => window.app.S.tabs[0].id), from = await p.locator('#tabs .tab').first().boundingBox(), to = await p.locator('#tabs .tab').nth(2).boundingBox();
+    await p.mouse.move(from.x + 20, from.y + from.height / 2);
+    await p.mouse.down();
+    await p.mouse.move(to.x + to.width - 3, to.y + to.height / 2, { steps: 6 });
+    await p.mouse.up();
+    await wait(200);
+    assert.deepStrictEqual(await last(), ['tabmove', first + ' 2'], layout);
+    // A group, a split screen and tabs down the side.
+    await p.evaluate(() => { const { S, command } = window.app, [a, b] = S.tabs; command('pick', String(a.id)); command('group', a.id + ' green'); command('namegroup', a.id + ' School'); command('split', String(b.id)); });
+    await app('set:vertical_tabs', 'true');
+    await wait(1600);
+    if (!own) assert.deepStrictEqual(await chrome(await where(true)), [], layout + ' tabs down the side');
+    await pageShot(`${layout}-side-tabs`, own ? [220, 78, 1036, 766] : await where(true));
+    await app('set:vertical_tabs', 'false');
+    await app('split', '');
+    // The settings tab stands where a page would.
+    await app('settings', 'look');
+    await wait(1400);
+    if (!own) assert.deepStrictEqual((await p.locator('#settings').boundingBox()), await p.locator('#room').boundingBox(), layout + ': settings');
+    await shot(`${layout}-settings`);
+    // The smallest window, with a full row of tabs.
+    await p.setViewportSize({ width: 760, height: 520 });
+    await p.evaluate(() => { for (let i = 0; i < 12; i++) window.app.command('new', ''); window.app.command('go', 'https://small.example/'); });
+    await wait(1600);
+    const small = own ? [24, 138, 712, 366] : await where(false);
+    if (!own) assert.deepStrictEqual(await chrome(small), [], layout + ' small window');
+    await pageShot(`${layout}-small-page`, small);
+    await p.click(menuButton);
+    await wait(500);
+    const menu = await p.locator('#panel').boundingBox();
+    assert.ok(menu.x >= 0 && menu.y >= 0 && menu.x + menu.width <= 761 && menu.y + menu.height <= 521, layout + ': the menu in the small window');
+    await shot(`${layout}-small-menu`);
+    await p.click(menuButton);
+    await app('home');
+    await wait(1600);
+    if (!own) assert.equal(await inside('#planets .planet svg, #cloud'), true, layout + ': the small home screen fits');
+    await shot(`${layout}-small-home`);
+  }
+  assert.equal(seen.size, 7, 'every layout looks different');
   await p.close();
 }
 
@@ -1978,6 +2141,7 @@ async function home(browser, errors) {
 
   await tabsAndPopups(browser, errors);
   await home(browser, errors);
+  await layouts(browser, errors);
 
   assert.deepStrictEqual(errors, []);
   console.log('all checks passed');
