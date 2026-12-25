@@ -306,7 +306,14 @@ function fakeApp() {
   assert.equal(await visible('#top'), true);
   assert.equal(await visible('#cloud'), false);
   assert.equal(await page.textContent('#tabs .tab.on .t'), 'Wikipedia');
+  // At rest the address is short, as in the approved design; all of it while it is worked on.
+  assert.equal(await page.inputValue('#addr'), 'en.wikipedia.org');
+  await page.focus('#addr');
   assert.equal(await page.inputValue('#addr'), 'https://en.wikipedia.org');
+  await page.evaluate(() => document.activeElement.blur());
+  assert.equal(await page.inputValue('#addr'), 'en.wikipedia.org');
+  assert.deepStrictEqual(await page.evaluate(() => ['https://www.youtube.com/', 'https://en.wikipedia.org/wiki/Moon', 'https://www.a.example/?q=1', 'http://plain.example/', 'https://youtube.com@evil.example/', 'file:///C:/a.html'].map(shortAddress)),
+    ['youtube.com', 'en.wikipedia.org/wiki/Moon', 'a.example/?q=1', 'http://plain.example/', 'https://youtube.com@evil.example/', 'file:///C:/a.html']);
   assert.equal(await page.evaluate(() => document.querySelector('.tab.on img.favicon').getAttribute('src') === window.icon), true);
   assert.equal(await page.textContent('#top .count'), '7');
   assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('.stars .petal')).animationPlayState), 'paused');
@@ -319,6 +326,17 @@ function fakeApp() {
   await inWindow('#panel');
   await shot('page-menu');
   await page.keyboard.press('Escape');
+  // The moon covers nothing that can be pressed, with the tabs along the top or down the side.
+  const underMoon = () => page.evaluate(() => { const m = document.getElementById('luna').getBoundingClientRect();
+    return [...document.querySelectorAll('#tabs, #top button, #addr')].filter((e) => { const r = e.getBoundingClientRect(); return r.width && m.left < r.right && m.right > r.left && m.top < r.bottom && m.bottom > r.top; }).map((e) => e.id || e.getAttribute('aria-label')); });
+  assert.deepStrictEqual(await underMoon(), []);
+  await page.evaluate(() => window.app.command('set:vertical_tabs', 'true'));
+  await wait(1500);
+  await shot('vertical-night');
+  assert.equal(await visible('#luna'), true);
+  assert.deepStrictEqual(await underMoon(), []);
+  await page.evaluate(() => window.app.command('set:vertical_tabs', 'false'));
+  await wait(1500);
   await press('#top [data-do="reload"]');
   assert.deepStrictEqual(await last(), ['reload', '']);
   await press('#top [data-do="back"]');
@@ -610,7 +628,7 @@ function fakeApp() {
   await page.keyboard.press('Escape');
   await page.evaluate(() => window.app.command('private', ''));
   await wait(600);
-  assert.equal(await look('#tabs', 'backgroundColor'), 'rgb(53, 23, 79)');
+  assert.equal(await look('#tabs', 'backgroundColor'), 'rgb(50, 36, 103)');
   // Without the shooting star the page comes at once.
   await page.evaluate(() => { window.app.command('set:shooting_star', 'false'); });
   await click('.planet[data-url] .ball');
@@ -669,7 +687,7 @@ function fakeApp() {
   await page.evaluate(() => { window.app.command('set:vertical_tabs', 'true'); window.app.command('set:language', 'hu'); window.app.command('panel', 'menu'); });
   await wait(1400);
   const rail = await page.locator('#tabs').boundingBox();
-  assert(rail.width < 230 && rail.height > 700, 'the tabs stand down the side');
+  assert(rail.width < 230 && rail.height > 150 && rail.height < 500, 'the tabs stand down the side, in a rail as long as they are');
   assert((await page.textContent('#panel')).includes('Olvasó nézet'));
   await shot('vertical-hu');
   await page.evaluate(() => window.app.command('panel', 'settings'));

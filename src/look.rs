@@ -29,7 +29,7 @@ const NIGHT: [u8; 3] = [0x0d, 0x11, 0x30];
 /// darkened if light, as the page does it.
 pub fn sky(theme: &str, own: &str, private: bool) -> [u8; 3] {
     if private {
-        return [0x16, 0x0b, 0x22];
+        return [0x13, 0x0f, 0x30];
     }
     match theme {
         "aurora" => [0x06, 0x23, 0x2b],

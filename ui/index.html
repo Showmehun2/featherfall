@@ -112,7 +112,7 @@ body[data-theme=fireflies] .fireflies,body[data-theme=blossom] .blossom{opacity:
 #photo{position:fixed;inset:0;width:100%;height:100%;object-fit:cover}
 body.photo .stars{display:none} body.photo #photo{filter:brightness(.7)}
 body.still *{animation:none!important;transition:none!important}
-body.private{--sky:#160b22;--bar:#35174f;--hover:#56297c}
+body.private{--sky:#130f30;--bar:#322467;--hover:#4f3c99}
 #tabs{position:fixed;z-index:6}
 #tabs .tab{flex:0 1 190px}
 #top{position:fixed;left:24px;right:24px;top:66px}
@@ -184,6 +184,8 @@ body.nostars .stars>circle{display:none}
 /* The moon, which the starry night keeps: large over the planets, small above a page. */
 #luna{position:fixed;z-index:1;right:5vw;top:7vh;width:min(10vw,15vh);aspect-ratio:1;pointer-events:none;transition:top .9s cubic-bezier(.3,.8,.2,1),right .9s cubic-bezier(.3,.8,.2,1),width .9s cubic-bezier(.3,.8,.2,1)}
 body.browsing #luna{top:6px;right:24px;width:52px}
+/* Down the side the bar is at the top, so the moon moves under the tabs. */
+body.vertical.browsing #luna{top:auto;right:auto;bottom:22px;left:84px}
 body:not([data-theme=night]) #luna,body.photo #luna{display:none}
 .boot #luna{visibility:hidden}
 /* A site's own picture sits round on its planet, as part of it. */
@@ -201,7 +203,7 @@ button.row:hover .orb{transform:rotate(-12deg) scale(1.15)}
 .gname{flex:none;align-self:center;padding:2px 8px;border-radius:var(--r);background:var(--group);color:#171c45;font-size:12px;font-weight:600;white-space:nowrap}
 .tab.split{outline:2px dashed var(--accent,#eef1ff);outline-offset:-2px}
 /* tabs down the left side */
-body.vertical #tabs,body.vertical.onpage #tabs{left:8px;top:8px;bottom:8px;width:204px;max-width:204px;translate:0 0;flex-direction:column;align-items:stretch;justify-content:flex-start;overflow:hidden auto;scrollbar-width:none;border-radius:min(var(--r),20px)}
+body.vertical #tabs,body.vertical.onpage #tabs{left:8px;top:8px;max-height:calc(100% - 16px);width:204px;max-width:204px;translate:0 0;flex-direction:column;align-items:stretch;justify-content:flex-start;overflow:hidden auto;scrollbar-width:none;border-radius:min(var(--r),20px)}
 body.vertical #tabs .tab,body.vertical #tabs .tab.pin{flex:0 0 40px;width:auto;min-width:0;justify-content:flex-start;padding:0 6px 0 8px}
 body.vertical .tab.pin .t{font-size:inherit;flex:1}
 body.vertical #tabs>.ib{width:auto}
@@ -234,6 +236,8 @@ const PLUS="<path d=\"M12 5v14M5 12h14\" stroke=\"#fff\" stroke-width=\"2\" stro
 const $=q=>document.querySelector(q), all=q=>[...document.querySelectorAll(q)];
 const say=(cmd,arg='')=>window.ipc&&window.ipc.postMessage(JSON.stringify([cmd,String(arg)]));
 let S={page:false,tabs:[],shortcuts:[],names:{},settings:{motion:true},panel:null,extensions:[]};
+// At rest the address bar says where you are the short way; "http://" stays, as a warning.
+const shortAddress=u=>/^https:\/\/[^\/?#]*@/.test(u)?u:u.replace(/^https:\/\/(?:www\.(?=[^\/?#]*\.))?/,'').replace(/^([^\/?#]+)\/$/,'$1');
 const still={get matches(){return !S.settings.motion||matchMedia('(prefers-reduced-motion: reduce)').matches}};
 const anim=(el,frames,opts)=>still.matches||!el?null:el.animate(frames,opts);
 const known={youtube:['YouTube','#d9485a'],tiktok:['TikTok','#343b78'],instagram:['Instagram','#b0489f'],roblox:['Roblox','#6f7796'],wikipedia:['Wikipedia','#3f74c9']};
@@ -511,7 +515,7 @@ window.ff={
   if(S.page){breaking=0;$('#home').hidden=true;$('#home').className='';$('#effects').textContent='';if($('#top').hidden){$('#top').hidden=false;$('#top').className='bar rise';}}
   else{$('#top').hidden=true;$('#home').hidden=false;if(before!==currentId||wasPage){clearTimeout(breaking);breaking=0;$('#home').className='';$('#effects').textContent='';$('#where').value='';body.classList.remove('onpage');}}
   wasPage=S.page;
-  if(document.activeElement!==$('#addr')||!document.hasFocus())$('#addr').value=S.url||'';
+  if(document.activeElement!==$('#addr')||!document.hasFocus())$('#addr').value=shortAddress(S.url||'');
   const star=$('#star');star.textContent=S.bookmarked?'★':'☆';star.classList.toggle('on',!!S.bookmarked);star.setAttribute('aria-pressed',!!S.bookmarked);
   if(before!==currentId)unask();
   all('.count').forEach(e=>e.textContent=S.blocked>999?'999':S.blocked||0);all('.ram').forEach(e=>e.textContent=(S.memory||'…')+' MB');
@@ -550,7 +554,8 @@ function go(text){if(S.page){say('go',text);return}if(breaking||!text.trim())ret
  $('#home').className='breaking';breaking=setTimeout(()=>{breaking=0;if(!S.page){$('#home').className='';fx.textContent='';document.body.classList.remove('onpage');}},3000);}
 $('#where').addEventListener('keydown',e=>{if(e.key==='Enter')go(e.target.value)});
 $('#go').addEventListener('submit',e=>{e.preventDefault();say('go',$('#addr').value);$('#addr').blur();});
-$('#addr').addEventListener('focus',e=>e.target.select());
+$('#addr').addEventListener('focus',e=>{const url=S.url||'';if(e.target.value===shortAddress(url))e.target.value=url;e.target.select()});
+$('#addr').addEventListener('blur',e=>{if(e.target.value===(S.url||''))e.target.value=shortAddress(e.target.value)});
 const toAdd=()=>$('#planets [data-do="add"]')?.focus({preventScroll:true});
 $('#adder').addEventListener('submit',e=>{e.preventDefault();say('add',$('#newsite').value);$('#newsite').value='';$('#adder').hidden=true;toAdd();});
 addEventListener('click',e=>{if(dragged){dragged=false;if(e.detail)return}

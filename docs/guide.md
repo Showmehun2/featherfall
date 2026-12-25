@@ -41,7 +41,8 @@ choose Featherfall yourself.
   out of memory, sleeping tabs are closed at once.
 - 🕶 means a private tab. 🔊 means the tab plays sound: click it to mute or unmute.
 - **Back, Reload, Forward**, and **Home** (back to the sky).
-- **Address bar:** type an address or a search. While you type, matching bookmarks and history
+- **Address bar:** shows the site the short way (without `https://`); click it for the whole
+  address. Type an address or a search. While you type, matching bookmarks and history
   are offered. Use the arrow keys and Enter, or click one. Nothing you type is sent anywhere to
   make these offers.
 - **☆** bookmarks the page. ★ means it is bookmarked; click again to remove it.
