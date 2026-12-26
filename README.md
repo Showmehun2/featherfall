@@ -15,6 +15,18 @@ Microsoft's [WebView2](https://learn.microsoft.com/en-us/microsoft-edge/webview2
 Chromium-based engine of Edge. Featherfall is young: it is tried automatically on a Windows build
 machine, but has had little use on a real PC.
 
+## Pictures
+
+![The home sky with shortcut planets and the cloud search bar](docs/screenshots/home.jpg)
+
+| Aurora | Sunset |
+|---|---|
+| ![The Aurora theme](docs/screenshots/aurora.jpg) | ![The Sunset theme](docs/screenshots/sunset.jpg) |
+| **Cherry blossom** | **Settings** |
+| ![The Cherry blossom theme](docs/screenshots/blossom.jpg) | ![The settings page](docs/screenshots/settings.jpg) |
+
+Version 0.5.0 at 2560 x 1440, drawn from the browser's own screens with example shortcuts.
+
 ## Get it
 
 **Download:** get `FeatherfallSetup.exe` from the
