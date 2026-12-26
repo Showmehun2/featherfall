@@ -720,6 +720,10 @@ pub fn run() {
             Event::WindowEvent { event, .. } => match event {
                 WindowEvent::CloseRequested => Ok(true),
                 WindowEvent::Focused(true) => app.focus_again().map(|()| false),
+                WindowEvent::Moved(_) => {
+                    app.moved();
+                    Ok(false)
+                }
                 WindowEvent::Resized(_) | WindowEvent::ScaleFactorChanged { .. } => {
                     app.resized().map(|()| false)
                 }

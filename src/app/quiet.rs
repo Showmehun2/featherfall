@@ -3,6 +3,15 @@
 use super::*;
 
 impl App {
+    /// The window was moved. The engine is told, or lists that drop down on a page open
+    /// where the window was before.
+    pub(super) fn moved(&self) {
+        let pages = self.tabs.iter().filter_map(|t| t.view.as_ref());
+        for view in std::iter::once(&self.ui).chain(pages) {
+            win::moved(view);
+        }
+    }
+
     /// The window changed size: it may have been minimized or brought back.
     pub(super) fn resized(&mut self) -> wry::Result<()> {
         let small = self.window.is_minimized();

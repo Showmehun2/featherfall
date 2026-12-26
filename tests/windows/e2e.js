@@ -546,8 +546,13 @@ Start-Sleep -Milliseconds 300
     await oneTab();
     if ((await state()).maximized) await say('window', 'max');
     await sleep(1500);
-    const at = () => ui.evaluate(() => [screenX, screenY, devicePixelRatio]);
-    const [sx, sy, ratio] = await at();
+    const [sx, sy, ratio] = await ui.evaluate(() => [screenX, screenY, devicePixelRatio]);
+    // Where Windows has the window, which the page hears of only when it is told.
+    const at = () => powershell(`Add-Type -Namespace ff -Name win -MemberDefinition '[StructLayout(LayoutKind.Sequential)] public struct R { public int L, T, Rr, B; } [DllImport("user32.dll")] public static extern bool GetWindowRect(System.IntPtr h, out R r);'
+$r=New-Object ff.win+R
+[void][ff.win]::GetWindowRect((Get-Process -Id ${app.pid}).MainWindowHandle, [ref]$r)
+"$($r.L),$($r.T)"`).split(',').map(Number);
+    const [wx, wy] = at();
     // A bare piece of the row, left of the window's buttons.
     const x = Math.round((sx + 500) * ratio), y = Math.round((sy + 30) * ratio);
     powershell(`Add-Type -AssemblyName System.Windows.Forms,System.Drawing
@@ -559,9 +564,10 @@ go ${x} ${y}; [ff.mouse]::mouse_event(2,0,0,0,0); Start-Sleep -Milliseconds 400
 [ff.mouse]::mouse_event(4,0,0,0,0)`);
     await sleep(1500);
     screen('dragged');
-    const [nx, ny] = await at();
-    note(`  window from ${sx},${sy} to ${nx},${ny}`);
-    assert(nx - sx > 30 && ny - sy > 20, `moved ${nx - sx},${ny - sy}`);
+    const [nx, ny] = at();
+    note(`  window from ${wx},${wy} to ${nx},${ny}`);
+    assert(nx - wx > 30 && ny - wy > 20, `moved ${nx - wx},${ny - wy}`);
+    await until('the page to know', async () => (await ui.evaluate(() => screenX)) - sx > 30, 5000);
   });
 
   await check('tabs are grouped from their menu', async () => {
