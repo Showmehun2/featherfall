@@ -24,8 +24,10 @@ machine, but has had little use on a real PC.
 | ![The Aurora theme](docs/screenshots/aurora.jpg) | ![The Sunset theme](docs/screenshots/sunset.jpg) |
 | **Cherry blossom** | **Settings** |
 | ![The Cherry blossom theme](docs/screenshots/blossom.jpg) | ![The settings page](docs/screenshots/settings.jpg) |
+| **Advanced theme** | |
+| ![The Advanced theme, with every colour of your choice](docs/screenshots/advanced.jpg) | |
 
-Version 0.5.0 at 2560 x 1440, drawn from the browser's own screens with example shortcuts.
+Version 0.6.0 at 2560 x 1440, drawn from the browser's own screens with example shortcuts.
 
 ## Get it
 
