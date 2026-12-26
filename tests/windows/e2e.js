@@ -552,7 +552,8 @@ Start-Sleep -Milliseconds 300
     const x = Math.round((sx + 200) * ratio), y = Math.round((sy + 30) * ratio);
     powershell(`Add-Type -AssemblyName System.Windows.Forms,System.Drawing
 Add-Type -Namespace ff -Name mouse -MemberDefinition '[DllImport("user32.dll")] public static extern void mouse_event(int f,int x,int y,int d,int e);'
-function go($x,$y){[System.Windows.Forms.Cursor]::Position=New-Object System.Drawing.Point $x,$y; [ff.mouse]::mouse_event(1,0,0,0,0); Start-Sleep -Milliseconds 100}
+$b=[System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+function go($x,$y){[ff.mouse]::mouse_event(32769,[int](($x*65535)/($b.Width-1)),[int](($y*65535)/($b.Height-1)),0,0); Start-Sleep -Milliseconds 100}
 go ${x} ${y}; [ff.mouse]::mouse_event(2,0,0,0,0); Start-Sleep -Milliseconds 400
 1..10 | ForEach-Object { go (${x}+8*$_) (${y}+6*$_) }
 [ff.mouse]::mouse_event(4,0,0,0,0)`);
