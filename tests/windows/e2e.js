@@ -549,7 +549,7 @@ Start-Sleep -Milliseconds 300
     const at = () => ui.evaluate(() => [screenX, screenY, devicePixelRatio]);
     const [sx, sy, ratio] = await at();
     // A bare piece of the row, left of the window's buttons.
-    const x = Math.round((sx + 200) * ratio), y = Math.round((sy + 30) * ratio);
+    const x = Math.round((sx + 500) * ratio), y = Math.round((sy + 30) * ratio);
     powershell(`Add-Type -AssemblyName System.Windows.Forms,System.Drawing
 Add-Type -Namespace ff -Name mouse -MemberDefinition '[DllImport("user32.dll")] public static extern void mouse_event(int f,int x,int y,int d,int e);'
 $b=[System.Windows.Forms.Screen]::PrimaryScreen.Bounds
