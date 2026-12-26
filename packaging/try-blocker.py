@@ -17,10 +17,12 @@ PAGE = b"""<!doctype html><meta http-equiv="refresh" content="6">
 <script>setTimeout(() => fetch('/seen?' + getComputedStyle(document.getElementById('ad')).display), 2000)</script>
 """
 asked = []
+first = []
 
 
 class Server(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
+        first.append(time.monotonic())
         asked.append(self.path)
         self.send_response(200)
         self.send_header("Content-Type", "text/html" if self.path == "/" else "text/javascript")
@@ -43,8 +45,13 @@ lists.mkdir(parents=True, exist_ok=True)
 
 server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Server)
 threading.Thread(target=server.serve_forever, daemon=True).start()
+started = time.monotonic()
 app = subprocess.Popen([sys.argv[1], f"http://127.0.0.1:{server.server_port}/"])
-time.sleep(40)
+# A bare test machine can be slow to start, so wait for the loads and not for a set time.
+while time.monotonic() - started < 150 and asked.count("/") < 4 and app.poll() is None:
+    time.sleep(1)
+if first:
+    print(f"first page asked for after {first[0] - started:.1f} s")
 up = app.poll() is None
 app.kill()
 
