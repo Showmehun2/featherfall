@@ -32,7 +32,12 @@ macOS:
 The Mac program is not signed, so macOS refuses it on a double click the first time: open it
 with a right click, then **Open**.
 
+The Mac build GitHub makes is for Intel Macs; a Mac with an Apple chip runs it through Rosetta,
+or can build its own. The memory number on macOS counts too little, as WebKit's page processes
+are not the program's own.
+
 ## How well each was tried
 
-Linux was run on a virtual screen: browsing, tabs, back, a download. macOS was only built and
-its unit tests run, by GitHub. Nobody has used it on a real Mac.
+Linux was run on a virtual screen: browsing, tabs, back, a download. macOS was built, its unit
+tests run and the program started, by GitHub: the home screen showed. Nobody has browsed with
+it on a Mac.
