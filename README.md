@@ -1,12 +1,19 @@
 # <img src="assets/featherfall.svg" width="40" alt=""> Featherfall
 
-A light, private web browser for Windows with a calm home screen: your sites are planets, the
-search bar is a cloud. Pages are shown by Microsoft's
-[WebView2](https://learn.microsoft.com/en-us/microsoft-edge/webview2/), the Chromium-based engine
-of Edge. The browser is written in Rust, its own screens in HTML and CSS.
+A calm, private web browser for Windows. Your home page is a night sky: your
+favourite sites are planets, and a shooting star takes you to them.
 
-Featherfall is young. It is tried automatically on a Windows build machine, but has had little use
-on a real PC.
+### [⬇ Download Featherfall for Windows](https://github.com/Showmehun2/featherfall/releases/latest/download/FeatherfallSetup.exe)
+
+- **Private:** blocks ads and trackers, and has private tabs
+- **Light:** tabs you are not using go to sleep
+- **Yours:** choose a theme and put your own shortcuts in the sky
+- **Handy:** split screen, tab groups, page translation and a built-in password manager
+
+Free and open source, written in Rust. It runs on Windows 10 and 11 and shows web pages with
+Microsoft's [WebView2](https://learn.microsoft.com/en-us/microsoft-edge/webview2/), the
+Chromium-based engine of Edge. Featherfall is young: it is tried automatically on a Windows build
+machine, but has had little use on a real PC.
 
 ## Get it
 
