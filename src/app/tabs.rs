@@ -8,7 +8,7 @@ impl App {
         &mut self,
         id: usize,
         private: bool,
-        opener: Option<ICoreWebView2Environment>,
+        opener: Option<Environment>,
     ) -> wry::Result<WebView> {
         let title = self.proxy.clone();
         let area = size(&self.window);
@@ -38,7 +38,12 @@ impl App {
         if let Some(environment) = opener {
             builder = builder.with_environment(environment);
         }
-        let view = builder.build_as_child(&self.window)?;
+        self.tint.set(self.saved.settings.colorblind);
+        #[cfg(not(windows))]
+        {
+            builder = win::prepare(builder, id, &self.rules, &self.tint, &self.proxy);
+        }
+        let view = platform::build(builder, &self.window)?;
         if let Err(e) = win::guard(&view, id, private, self.rules.clone(), self.proxy.clone()) {
             eprintln!("featherfall: {e}");
         }
@@ -57,7 +62,7 @@ impl App {
             let on = self.saved.settings.blocker && !self.sites.is_off("youtube.com", private);
             win::youtube_ads(&view, on, &self.tabs[i].ads);
         }
-        self.tint.set(self.saved.settings.colorblind);
+        #[cfg(windows)]
         if let Err(e) = win::tint_new_pages(&view, self.tint.clone()) {
             eprintln!("featherfall: {e}");
         }

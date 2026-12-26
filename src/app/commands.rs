@@ -366,8 +366,8 @@ impl App {
                 }
             }
             "downloads" => {
-                if let Some(home) = std::env::var_os("USERPROFILE") {
-                    open_folder(&PathBuf::from(home).join("Downloads"));
+                if let Some(home) = platform::home() {
+                    open_folder(&home.join("Downloads"));
                 }
             }
             "dl" => self.download(arg),
@@ -386,8 +386,8 @@ impl App {
                 self.note(said)?;
             }
             "exportsettings" => {
-                let written = std::env::var_os("USERPROFILE").is_some_and(|home| {
-                    let file = PathBuf::from(home).join("Downloads/featherfall-settings.json");
+                let written = platform::home().is_some_and(|home| {
+                    let file = home.join("Downloads/featherfall-settings.json");
                     std::fs::write(file, import::export_settings(&self.saved)).is_ok()
                 });
                 self.note(if written {

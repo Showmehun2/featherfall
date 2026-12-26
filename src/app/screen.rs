@@ -12,13 +12,13 @@ impl App {
     pub(super) fn screenshot(&mut self) -> wry::Result<()> {
         self.close_menu()?;
         let tab = &self.tabs[self.current()];
-        let (Some(view), Some(home)) = (&tab.view, std::env::var_os("USERPROFILE")) else {
+        let (Some(view), Some(home)) = (&tab.view, platform::home()) else {
             return Ok(());
         };
         if tab.url.is_empty() {
             return Ok(());
         }
-        let folder = PathBuf::from(home).join("Downloads");
+        let folder = home.join("Downloads");
         let _ = std::fs::create_dir_all(&folder);
         let stamp = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
@@ -84,6 +84,7 @@ impl App {
             let here = tab.id == self.current && !tab.url.is_empty() && tab.reveal.is_none();
             let there = beside == Some(tab.id) && self.tabs[self.current()].reveal.is_none();
             let shown = here || (there && !self.full);
+            let mut covered = false;
             if shown {
                 // The whole screen for a video; else the page stands where the layout puts it.
                 let (x, y, width, height) = if self.full {
@@ -112,9 +113,10 @@ impl App {
                     .hole
                     .filter(|_| !self.full)
                     .and_then(|popup| look::hole((x, y, width, height), popup));
+                covered = !win::CUTS && hole.is_some();
                 win::cut(view, (real(width), real(height)), hole.map(|h| h.map(real)));
             }
-            view.set_visible(shown)?;
+            view.set_visible(shown && !covered)?;
             // A page nobody looks at may give memory back.
             let level = if tab.id == self.current || there {
                 MemoryUsageLevel::Normal
@@ -245,6 +247,7 @@ impl App {
             "settingsPage": tab.settings,
             "maximized": self.window.is_maximized(),
             "full": self.full || self.wide,
+            "native": platform::NATIVE_FRAME,
             // Whether the back arrow leads anywhere: on a page as the engine says; the
             // settings give back the page they took the place of.
             "back": tab.view.as_ref().is_some_and(|view| {

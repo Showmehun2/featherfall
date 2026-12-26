@@ -196,6 +196,11 @@ Downloads go where Windows keeps your downloads, and so does a saved settings fi
 - Private tabs are meant to keep nothing after they close. They do not hide you from websites or
   your network.
 
+## Linux and macOS
+
+A first, smaller version builds for both. What it can and cannot do, and how to build it, is in
+[docs/linux-mac.md](docs/linux-mac.md).
+
 ## Licence
 
 Featherfall is under the [MIT](LICENSE-MIT) or the [Apache 2.0](LICENSE-APACHE) licence, as you

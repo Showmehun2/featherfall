@@ -67,6 +67,30 @@ const SMALLEST_LIST: usize = 10_000;
 const LARGEST_LIST: u64 = 20 * 1024 * 1024;
 /// How many class names and ids of one page are looked up.
 const MOST_NAMES: usize = 20_000;
+/// The built-in blocked hosts in the form WebKit reads, for the engines that do their own
+/// blocking. Only what comes from another site than the page is stopped.
+#[cfg(not(windows))]
+pub fn content_rules() -> String {
+    let rules: Vec<serde_json::Value> = ADS_RULES
+        .lines()
+        .chain(TRACKER_RULES.lines())
+        .filter_map(|line| line.strip_prefix("||")?.split_once('^'))
+        .map(|(host, _)| {
+            serde_json::json!({
+                "trigger": {
+                    "url-filter": format!(
+                        "^[a-z]+://([^/]*\\.)?{}[:/]",
+                        host.replace('.', "\\.")
+                    ),
+                    "load-type": ["third-party"],
+                },
+                "action": { "type": "block" },
+            })
+        })
+        .collect();
+    serde_json::Value::Array(rules).to_string()
+}
+
 const ADS_RULES: &str = "\
 ||doubleclick.net^
 ||googlesyndication.com^
@@ -598,5 +622,18 @@ mod tests {
         }
         println!("one request: {:?}", start.elapsed() / 40_000);
         println!("in use after matching: {}", memory());
+    }
+
+    #[cfg(not(windows))]
+    #[test]
+    fn webkit_is_given_each_built_in_host_for_other_sites_only() {
+        let rules: serde_json::Value = serde_json::from_str(&super::content_rules()).unwrap();
+        let first = &rules[0];
+        assert_eq!(
+            first["trigger"]["url-filter"],
+            r"^[a-z]+://([^/]*\.)?doubleclick\.net[:/]"
+        );
+        assert_eq!(first["trigger"]["load-type"][0], "third-party");
+        assert!(rules.as_array().unwrap().len() >= 13);
     }
 }

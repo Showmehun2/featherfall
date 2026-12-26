@@ -66,6 +66,9 @@ use crate::look;
 use crate::model;
 use crate::recover::Failed;
 
+/// A popup of the browser's page shows through a hole cut into the page above it.
+pub const CUTS: bool = true;
+
 /// What every page view goes by. Changed by the settings while pages are open.
 #[derive(Default)]
 pub struct Rules {

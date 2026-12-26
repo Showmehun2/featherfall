@@ -173,6 +173,14 @@ pub fn no_engine_keys(view: &WebView) {
     }
 }
 
+/// Who the clipboard is taken for.
+pub type Owner = HWND;
+
+pub fn owner(window: &tao::window::Window) -> Owner {
+    use tao::platform::windows::WindowExtWindows;
+    HWND(window.hwnd() as *mut std::ffi::c_void)
+}
+
 /// Opens the clipboard for `window`. Another program may hold it for a moment.
 fn open_clipboard(window: HWND) -> windows_core::Result<()> {
     let mut tries = 1;
