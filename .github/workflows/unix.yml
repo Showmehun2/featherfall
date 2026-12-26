@@ -25,7 +25,7 @@ jobs:
           mkdir out
           cp LICENSE-MIT LICENSE-APACHE NOTICE.md docs/linux-mac.md target/release/featherfall out/
           tar -czf featherfall-linux-x86_64.tar.gz -C out .
-      - name: The blocker stops an advert
+      - name: The blocker stops an advert and a tracker
         run: |
           sudo apt-get install -y xvfb
           WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS=1 WEBKIT_DISABLE_COMPOSITING_MODE=1 \
@@ -59,7 +59,7 @@ jobs:
           kill -0 $app
           kill $app
           cat start.log
-      - name: The blocker stops an advert
+      - name: The blocker stops an advert and a tracker
         run: python3 packaging/try-blocker.py out/Featherfall.app/Contents/MacOS/featherfall
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
