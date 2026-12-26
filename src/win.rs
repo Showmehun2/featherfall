@@ -827,6 +827,12 @@ pub fn drag_regions(view: &WebView) {
     }
 }
 
+/// The window that holds the view moved.
+pub fn moved(view: &WebView) {
+    // Only where a dropped list opens depends on it.
+    let _ = unsafe { view.controller().NotifyParentWindowPositionChanged() };
+}
+
 fn message(text: &str, style: MESSAGEBOX_STYLE) -> MESSAGEBOX_RESULT {
     unsafe { MessageBoxW(None, &HSTRING::from(text), w!("Featherfall"), style) }
 }
