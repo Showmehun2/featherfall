@@ -39,6 +39,8 @@ pub fn sky(theme: &str, own: &str, private: bool, og: bool) -> [u8; 3] {
         "fireflies" => [0x06, 0x16, 0x0f],
         "blossom" => [0x2a, 0x18, 0x36],
         "own" => hex(own).map_or(NIGHT, darkened),
+        // Every colour of it is chosen, the writing on it too, so it is taken as it is.
+        "custom" => hex(own).unwrap_or(NIGHT),
         _ => NIGHT,
     }
 }
@@ -57,6 +59,12 @@ fn darkened(colour: [u8; 3]) -> [u8; 3] {
         return colour;
     }
     colour.map(|v| (f64::from(v) * 0.45).round() as u8)
+}
+
+/// Whether dark writing reads better on a colour than light.
+pub fn light(colour: [u8; 3]) -> bool {
+    let [r, g, b] = colour.map(|v| f64::from(v) / 255.0);
+    0.2126 * r + 0.7152 * g + 0.0722 * b > 0.45
 }
 
 /// A colour as Windows writes it: blue first.
@@ -102,6 +110,28 @@ pub struct Room {
     bars: (f64, f64),
     /// The menu opens at the left, beside the side bar there.
     menu_left: bool,
+    /// Tabs down the left side.
+    vertical: bool,
+}
+
+/// What a size setting adds to the height of the bar or of a tab, in pixels: 2 for each step of
+/// five percent. The page's styles have it as --dh and --dt.
+fn grown(percent: u32) -> f64 {
+    (f64::from(percent) - 100.0) * 2.0 / 5.0
+}
+
+impl Room {
+    /// The room with the address bar and the tabs at the sizes of the settings.
+    pub fn sized(mut self, bar: u32, tab: u32) -> Self {
+        self.top += grown(bar);
+        if self.vertical {
+            // The column of tabs grows sideways with them.
+            self.left += 2.0 * grown(tab);
+        } else {
+            self.top += grown(tab);
+        }
+        self
+    }
 }
 
 /// The room of a layout of the settings; `vertical` is for tabs down the left side. The page's
@@ -124,6 +154,7 @@ pub fn room(layout: &str, vertical: bool) -> Room {
                 bottom: FOOT,
                 bars: (0.0, 0.0),
                 menu_left: false,
+                vertical,
             };
         }
     };
@@ -139,6 +170,7 @@ pub fn room(layout: &str, vertical: bool) -> Room {
         bottom: gap,
         bars: (left, right),
         menu_left: matches!(layout, "opera" | "operagx"),
+        vertical,
     }
 }
 
@@ -286,6 +318,78 @@ mod tests {
                 "{layout}"
             );
         }
+    }
+
+    /// A length of the page's styles such as "calc(64px + var(--dh))", with the sizes put in.
+    fn length(rule: &str, property: &str, dh: f64, dt: f64) -> f64 {
+        let at = PAGE.find(rule).expect(rule) + rule.len();
+        let text = &PAGE[at..at + PAGE[at..].find('}').unwrap()];
+        let at = text.find(property).expect(property) + property.len();
+        let text = text[at..].split([';', '}']).next().unwrap();
+        let text = text.trim_start_matches("calc(");
+        let mut total = 0.0;
+        for part in text.split(" + ") {
+            let part = part.trim_end_matches(')');
+            total += match part {
+                "var(--dh" => dh,
+                "var(--dt" => dt,
+                "var(--dt)*2" => 2.0 * dt,
+                px => px.trim_end_matches("px").parse().expect(px),
+            };
+        }
+        total
+    }
+
+    #[test]
+    fn pages_move_with_the_sizes_of_the_bar_and_the_tabs() {
+        for (bar, tab) in [(80, 100), (100, 80), (150, 100), (100, 150), (115, 135)] {
+            let (dh, dt) = (grown(bar), grown(tab));
+            // Featherfall's own: the bar ends 8 above the page.
+            let own = room("featherfall", false).sized(bar, tab);
+            let top = length("\n#top{", ";top:", dh, dt) + length("\n#top{", "height:", dh, dt);
+            assert_eq!(own.top, top + 8.0);
+            assert_eq!(
+                own.top,
+                length("#settings{position:fixed;", ";top:", dh, dt)
+            );
+            assert_eq!(own.left, EDGE);
+            let side = room("featherfall", true).sized(bar, tab);
+            let rule = "body.vertical #settings{";
+            assert_eq!(side.top, length(rule, "top:", dh, dt));
+            assert_eq!(side.left, length(rule, "left:", dh, dt));
+            // The others: the two rows grow, and down the side the column does.
+            for layout in crate::model::LAYOUTS.into_iter().skip(1) {
+                let (plain, grew) = (room(layout, false), room(layout, false).sized(bar, tab));
+                assert_eq!((grew.top, grew.left), (plain.top + dh + dt, plain.left));
+                let (plain, grew) = (room(layout, true), room(layout, true).sized(bar, tab));
+                assert_eq!(
+                    (grew.top, grew.left),
+                    (plain.top + dh, plain.left + 2.0 * dt)
+                );
+            }
+        }
+        for said in [
+            "--sh:calc(var(--strip) + var(--dt));--th:calc(var(--bh) + var(--dh));--T:calc(var(--sh) + var(--th));",
+            "body.browser.vertical{--strip:0px;--sh:0px;--col:calc(220px + var(--dt)*2)}",
+            "set('--dh',bar===100?'':(bar-100)*2/5+'px')",
+            "set('--dt',tab===100?'':(tab-100)*2/5+'px')",
+        ] {
+            assert!(PAGE.contains(said), "{said}");
+        }
+    }
+
+    #[test]
+    fn the_advanced_themes_sky_is_the_title_bars() {
+        assert_eq!(sky("custom", "#ffffff", false, false), [255; 3]);
+        assert_eq!(
+            sky("custom", "", false, false),
+            sky("night", "", false, false)
+        );
+        assert_eq!(
+            sky("custom", "#ffffff", true, false),
+            sky("night", "", true, false)
+        );
+        assert!(light([255; 3]) && !light(NIGHT) && !light([0x70, 0x30, 0x5f]));
     }
 
     #[test]

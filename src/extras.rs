@@ -198,9 +198,12 @@ impl Sites {
         self.save();
     }
 
-    /// The zoom levels tell where someone has been: they go with the browsing data.
-    pub fn forget_zoom(&mut self) {
+    /// The zoom levels and the sites with the blocker off tell where someone has been: they go
+    /// with the browsing data.
+    pub fn forget(&mut self) {
         self.kept.zoom.clear();
+        self.kept.unblocked.clear();
+        self.private.clear();
         self.save();
     }
 
@@ -248,6 +251,18 @@ impl Sites {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn clearing_forgets_where_the_blocker_was_off() {
+        let file = std::env::temp_dir().join(format!("ff-forget-{}.json", std::process::id()));
+        let _ = std::fs::remove_file(&file);
+        let mut sites = Sites::load(file.clone());
+        sites.toggle("a.example", false);
+        assert!(sites.is_off("a.example", false));
+        sites.forget();
+        assert!(!Sites::load(file.clone()).is_off("a.example", false));
+        let _ = std::fs::remove_file(&file);
+    }
 
     #[test]
     fn settings_and_passwords_have_keys_of_their_own() {

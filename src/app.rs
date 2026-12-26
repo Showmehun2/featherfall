@@ -513,7 +513,7 @@ fn start(events: &EventLoop<Told>) -> Result<App, Box<dyn std::error::Error>> {
         .build(events)?;
     // At once, so that no white strip shows while the engine starts.
     let s = &saved.settings;
-    let sky = look::sky(&s.theme, &s.own_sky, false, s.og_themes);
+    let sky = look::sky(&s.theme, s.chosen_sky(), false, s.og_themes);
     win::title_bar(&window, sky);
     // Again at each start: an update writes the shortcuts anew.
     if s.app_icon != "now" {
@@ -608,7 +608,7 @@ fn start(events: &EventLoop<Told>) -> Result<App, Box<dyn std::error::Error>> {
     if app.saved.settings.clear_on_close {
         // What tells where someone has been, if the last run did not get to wipe it.
         app.icons.clear();
-        app.sites.forget_zoom();
+        app.sites.forget();
     }
     app.apply_rules();
     for site in &app.saved.shortcuts {
@@ -712,7 +712,7 @@ pub fn run() {
             if app.saved.settings.clear_on_close {
                 app.library.clear_history();
                 app.icons.clear();
-                app.sites.forget_zoom();
+                app.sites.forget();
                 // Wait for the data to be gone before ending.
                 let done = proxy.clone();
                 let cleared = win::clear(&app.ui, move || {

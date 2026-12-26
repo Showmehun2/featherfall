@@ -556,10 +556,17 @@ pub fn title_bar(window: &Window, sky: [u8; 3]) {
         // An older Windows does not know all of these.
         let _ = unsafe { DwmSetWindowAttribute(window, attribute, (&raw const value).cast(), 4) };
     };
-    set(DWMWA_USE_IMMERSIVE_DARK_MODE, 1);
+    // Only a sky of one's own can be light; its writing and buttons are then dark.
+    let light = look::light(sky);
+    set(DWMWA_USE_IMMERSIVE_DARK_MODE, u32::from(!light));
     set(DWMWA_CAPTION_COLOR, look::colorref(sky));
     set(DWMWA_BORDER_COLOR, look::colorref(sky));
-    set(DWMWA_TEXT_COLOR, look::colorref([0xee, 0xf1, 0xff]));
+    let writing = if light {
+        [0x17, 0x1c, 0x45]
+    } else {
+        [0xee, 0xf1, 0xff]
+    };
+    set(DWMWA_TEXT_COLOR, look::colorref(writing));
 }
 
 /// Cuts a hole into a page view's window, so that what the browser's page draws under it is

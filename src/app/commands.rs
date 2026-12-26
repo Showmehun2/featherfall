@@ -346,7 +346,8 @@ impl App {
             "clear" => {
                 self.downloads.clear();
                 self.icons.clear();
-                self.sites.forget_zoom();
+                self.sites.forget();
+                self.apply_rules();
                 self.closed.clear();
                 self.library.clear_history();
                 self.library.flush();

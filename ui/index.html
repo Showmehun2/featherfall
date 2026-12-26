@@ -19,6 +19,10 @@ body[data-theme=sea]{--sky:#08142f;--bar:#123a5c;--hover:#1f5f8a}
 body[data-theme=sunset]{--sky:#2d1330;--bar:#57254f;--hover:#853d73}
 body[data-theme=own]{--hover:color-mix(in srgb,var(--bar) 72%,#fff)}
 #stage{position:absolute;left:50%;top:50%;width:1280px;height:800px}
+/* "Address bar size" and "Tab size" (Settings, Look): --dh and --dt are what they add to the height
+   of the bar and of a tab, --kt what a tab's width is multiplied by. All neutral until chosen, and
+   src/look.rs moves web pages by the same. */
+body{--dh:0px;--dt:0px;--kt:1}
 [hidden]{display:none!important}
 button,input{font:inherit;color:inherit}
 button{border:0;background:none;cursor:pointer;padding:0}
@@ -79,12 +83,12 @@ button.row:hover{background:#cfd6fb}
 @keyframes fall{0%{transform:translate(0,0) rotate(-14deg)}50%{transform:translate(60px,90px) rotate(16deg)}100%{transform:translate(-20px,200px) rotate(-10deg)}}
 /* tabs: one rail that matches the bars, the open one a little cloud */
 #tabs{left:50%;right:auto;translate:-50% 0;top:8px;display:flex;gap:4px;padding:5px;border-radius:var(--r);background:var(--bar);width:max-content;max-width:calc(100% - 48px);box-sizing:border-box;align-items:center}
-.tab{position:relative;flex:0 1 190px;width:190px;min-width:0;height:40px;padding:0 6px 0 8px;background:none}
+.tab{position:relative;flex:0 1 calc(190px*var(--kt));width:calc(190px*var(--kt));min-width:0;height:calc(40px + var(--dt));font-size:calc(16px + var(--dt)*.2);padding:0 6px 0 8px;background:none}
 .tab:hover{background:var(--hover)}.tab.on{background:var(--accent,#eef1ff);color:var(--on-accent,#171c45)}.tab.asleep{opacity:1}
 .tab .mini{width:24px;height:24px;display:flex;align-items:center;justify-content:center}
 .tab.asleep .mini,.tab.asleep .t{opacity:.45}
-.tab .x:hover{background:rgba(127,140,220,.35)}
-#tabs>.ib{width:40px;height:40px;flex:none;font-size:22px}
+.tab .x{max-height:100%} .tab .x:hover{background:rgba(127,140,220,.35)}
+#tabs>.ib{width:calc(40px + var(--dt));height:calc(40px + var(--dt));flex:none;font-size:22px}
 .moon{flex:none;filter:drop-shadow(0 0 4px #ffe9a8aa)}
 .zz{position:relative;width:12px;height:20px;flex:none}
 .zz i{position:absolute;left:0;bottom:2px;font-size:11px;font-style:normal;font-weight:600;color:#ffe9a8;opacity:0;animation:zz 2.4s ease-out infinite}
@@ -136,13 +140,14 @@ body.photo .stars{display:none} body.photo #photo{filter:brightness(.7)}
 body.still *{animation:none!important;transition:none!important}
 body.private{--sky:#130f30;--bar:#322467;--hover:#4f3c99}
 #tabs{position:fixed;z-index:6}
-#tabs .tab{flex:0 1 190px}
-#top{position:fixed;left:24px;right:24px;top:66px}
+#tabs .tab{flex:0 1 calc(190px*var(--kt))}
+#top{position:fixed;left:24px;right:24px;top:calc(66px + var(--dt));height:calc(64px + var(--dh));font-size:calc(18px + var(--dh)*.2)}
+#top .ib{width:calc(44px + var(--dh));height:calc(44px + var(--dh))} #top :is(.ib,.shield)>svg{scale:var(--ks,none)} #star{font-size:calc(24px + var(--dh)*.4)!important}
 #top form{flex:1;display:flex}
-#addr{flex:1;min-width:0;height:44px;border:0;border-radius:var(--r);background:var(--sky);text-align:center;font:inherit;color:inherit;user-select:text}
+#addr{flex:1;min-width:0;height:calc(44px + var(--dh));border:0;border-radius:var(--r);background:var(--sky);text-align:center;font:inherit;color:inherit;user-select:text}
 #stage{position:fixed;left:50%;top:50%;width:1280px;height:800px}
 .panel{position:fixed;z-index:8;right:12px;width:320px;box-sizing:border-box;max-height:calc(100% - 150px);overflow:auto;scrollbar-width:thin;scrollbar-color:#6f77b8 transparent;padding:12px;border-radius:var(--r);background:#eef1ff;color:#171c45;animation:panel .35s cubic-bezier(.2,.8,.2,1)}
-body.home .panel{bottom:24px;max-height:calc(100% - 96px)} body.browsing .panel{top:136px}
+body.home .panel{bottom:24px;max-height:calc(100% - 96px)} body.browsing .panel{top:calc(136px + var(--dt) + var(--dh));max-height:calc(100% - 150px - var(--dt) - var(--dh))}
 @keyframes panel{from{opacity:0;transform:translateY(20px) scale(.95)}}
 .panel input[type=text]{width:100%;box-sizing:border-box;padding:8px 12px;border:1px solid #6f77b8;border-radius:var(--r);background:#fff;font:inherit;color:inherit;user-select:text}
 .panel .row{font-size:16px;padding:10px 12px}
@@ -165,7 +170,7 @@ input{user-select:text}
 @container (max-width:110px){.tab .snd,.tab .lock,.tab .moon,.tab .zz{display:none}}
 @container (max-width:64px){.tab .x{display:none} .tab .t{font-size:0}}
 #tabs .tab{touch-action:none} .tab.drag{z-index:7;cursor:grabbing;background:var(--hover)}
-#tabs .tab.pin{flex:0 0 52px;width:52px;min-width:0;justify-content:center;gap:4px;padding:0 6px}
+#tabs .tab.pin{flex:0 0 calc(52px + var(--dt));width:calc(52px + var(--dt));min-width:0;justify-content:center;gap:4px;padding:0 6px}
 .tab.pin .t{font-size:0;flex:0 0 1px} .tab.pin .x,.tab.pin .lock,.tab.pin .moon,.tab.pin .zz{display:none}
 /* The home layer is a full 1280x800 sheet: only the things on it take clicks, not the sheet itself. */
 #stage{pointer-events:none} #cloud,#adder,#bottom .bar,.planet{pointer-events:auto}
@@ -262,25 +267,25 @@ body.vertical.browsing #luna{top:auto;right:auto;bottom:22px;left:84px}
 #tabmenu input{box-sizing:border-box;width:calc(100% - 16px);margin:4px 8px;padding:7px 12px;border:1px solid #6f77b8;border-radius:min(var(--r),12px);background:#fff}
 #tabmenu .qr{margin:6px auto} #tabmenu p.address{text-align:center;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 /* tabs down the left side */
-body.vertical #tabs,body.vertical.onpage #tabs{left:8px;top:8px;max-height:calc(100% - 16px);width:204px;max-width:204px;translate:0 0;flex-direction:column;align-items:stretch;justify-content:flex-start;overflow:hidden auto;scrollbar-width:none;border-radius:min(var(--r),20px)}
-body.vertical #tabs .tab,body.vertical #tabs .tab.pin{flex:0 0 40px;width:auto;min-width:0;justify-content:flex-start;padding:0 6px 0 8px}
+body.vertical #tabs,body.vertical.onpage #tabs{left:8px;top:8px;max-height:calc(100% - 16px);width:calc(204px + var(--dt)*2);max-width:calc(204px + var(--dt)*2);translate:0 0;flex-direction:column;align-items:stretch;justify-content:flex-start;overflow:hidden auto;scrollbar-width:none;border-radius:min(var(--r),20px)}
+body.vertical #tabs .tab,body.vertical #tabs .tab.pin{flex:0 0 calc(40px + var(--dt));width:auto;min-width:0;justify-content:flex-start;padding:0 6px 0 8px}
 body.vertical .tab.pin .t{font-size:inherit;flex:1}
 body.vertical #tabs>.ib{width:auto}
 body.vertical .gname{align-self:flex-start}
-body.vertical #top{left:220px;top:6px}
+body.vertical #top{left:calc(220px + var(--dt)*2);top:6px}
 body.vertical .panel{top:auto;bottom:24px;max-height:calc(100% - 96px)}
 .qr{display:block;width:220px;height:220px;margin:8px auto;background:#fff;border-radius:8px}
 /* ---- Paper: what panels, popups and the settings page are drawn on, black in dark mode ---- */
 body{--paper:#eef1ff;--card:#fff;--ink:#171c45;--ink2:#4a5188;--line:#e0e4fa;--edge:#7b83bd;--soft:#dfe4fd;--ring:#3b3fb0;--rim:#6a72d6;--sel:var(--mark,var(--bar));--on-sel:#fff}
 body.dark{--paper:#000;--card:#0e0f18;--ink:#eef1ff;--ink2:#a9afd8;--line:#23253b;--edge:#6d72a3;--soft:#1d1f35;--ring:#fff6c2;--rim:#c9d0ff;--sel:var(--accent,#eef1ff);--on-sel:var(--on-accent,#171c45)}
-body.dark :is(.panel,.menu,#suggest,[role=menu],[role=dialog]){background:var(--paper);color:var(--ink);box-shadow:0 0 0 1px var(--line),0 12px 32px #000a;color-scheme:dark;scrollbar-color:var(--edge) transparent}
-body.dark :is(button.row:hover,#suggest button.on,#suggest button:hover,.entry:hover,.sort .ib:hover){background:var(--soft);color:var(--ink)}
-body.dark :is(.panel p,#suggest .u,.entry .u){color:var(--ink2)}
-body.dark .dl{background:var(--card)}
-body.dark :is(.dl button,.panel input[type=text],.panel input[type=password]){background:var(--soft);color:var(--ink);border-color:var(--edge)}
-body.dark #tabmenu :is(button.item:hover,button.item:focus-visible),body.dark #tabmenu .steps button:hover{background:var(--soft);color:var(--ink)}
-body.dark #tabmenu .steps button{background:var(--card);color:var(--ink)}
-body.dark .panel b{color:var(--accent,inherit)} body.dark .panel :focus-visible{outline-color:var(--ring)}
+body:is(.dark,.custom) :is(.panel,.menu,#suggest,[role=menu],[role=dialog]){background:var(--paper);color:var(--ink);box-shadow:0 0 0 1px var(--line),0 12px 32px #000a;color-scheme:dark;scrollbar-color:var(--edge) transparent}
+body:is(.dark,.custom) :is(button.row:hover,#suggest button.on,#suggest button:hover,.entry:hover,.sort .ib:hover){background:var(--soft);color:var(--ink)}
+body:is(.dark,.custom) :is(.panel p,#suggest .u,.entry .u){color:var(--ink2)}
+body:is(.dark,.custom) .dl{background:var(--card)}
+body:is(.dark,.custom) :is(.dl button,.panel input[type=text],.panel input[type=password]){background:var(--soft);color:var(--ink);border-color:var(--edge)}
+body:is(.dark,.custom) #tabmenu :is(button.item:hover,button.item:focus-visible),body:is(.dark,.custom) #tabmenu .steps button:hover{background:var(--soft);color:var(--ink)}
+body:is(.dark,.custom) #tabmenu .steps button{background:var(--card);color:var(--ink)}
+body:is(.dark,.custom) .panel b{color:var(--accent,inherit)} body:is(.dark,.custom) .panel :focus-visible{outline-color:var(--ring)}
 body.settings :is(.panel,#suggest){box-shadow:0 0 0 1px var(--line),0 12px 32px #0d113055}
 /* A real switch wherever something is on or off; the word stays for screen readers. */
 .row[role=switch] b,.sw{flex:none;position:relative;box-sizing:border-box;width:42px;height:24px;border:2px solid var(--edge);border-radius:12px;font-size:0;transition:background .2s,border-color .2s}
@@ -288,9 +293,9 @@ body.settings :is(.panel,#suggest){box-shadow:0 0 0 1px var(--line),0 12px 32px 
 [role=switch][aria-checked=true] :is(b,.sw){background:var(--sel);border-color:var(--sel)}
 [role=switch][aria-checked=true] :is(b,.sw)::after{left:22px;background:var(--on-sel)}
 /* ---- The settings page: where a web page would be, and square like one ---- */
-#settings{position:fixed;z-index:2;left:24px;right:24px;top:138px;bottom:16px;overflow:auto;box-sizing:border-box;container-type:inline-size;background:var(--paper);color:var(--ink);scrollbar-width:thin;scrollbar-color:var(--edge) transparent;animation:settle .3s cubic-bezier(.2,.8,.2,1)}
+#settings{position:fixed;z-index:2;left:24px;right:24px;top:calc(138px + var(--dt) + var(--dh));bottom:16px;overflow:auto;box-sizing:border-box;container-type:inline-size;background:var(--paper);color:var(--ink);scrollbar-width:thin;scrollbar-color:var(--edge) transparent;animation:settle .3s cubic-bezier(.2,.8,.2,1)}
 @keyframes settle{from{opacity:0;transform:translateY(14px)}}
-body.vertical #settings{left:220px;top:78px}
+body.vertical #settings{left:calc(220px + var(--dt)*2);top:calc(78px + var(--dh))}
 body.dark #settings{color-scheme:dark}
 body.settings #star{display:none}
 #addr::placeholder{color:#c3c9ff;opacity:.7}
@@ -351,7 +356,9 @@ input[type=color]::-webkit-color-swatch-wrapper{padding:0} #settings input[type=
 @media (max-width:900px){#top{gap:6px;padding:0 10px}#top .ib{width:40px}}
 /* A narrow bar: the address field gives way first, then the memory gauge; buttons are never squashed. */
 #top{container-type:inline-size} #top form{min-width:0} #top>:is(.ib,.shield){flex:none}
-@container (max-width:620px){#top .gauge{display:none!important}#top .ib{width:36px}}
+@container (max-width:620px){#top .gauge{display:none!important}#top .ib{width:36px}#top :is(.ib,.shield)>svg{scale:var(--kn,none)}}
+/* Only larger tabs down the side make a bar this narrow. */
+@container (max-width:480px){#top .ib{width:32px}}
 /* ---- Passwords, in their side panel and on the settings page ---- */
 .vhead{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:2px 6px}
 .vault h2{margin:0 6px;font-size:18px;font-weight:600}
@@ -537,7 +544,7 @@ body[data-theme=aurora] .planet span{color:#fff;text-shadow:0 0 3px #000,0 1px 7
 /* ---- Sky extras (on whether or not the skies are the original ones) ----
    Moons: the starry night's #luna also keeps the aurora, the fireflies and the cherry blossom, each in
    its own colour. The original aurora and fireflies had none. */
-body:is([data-theme=sea],[data-theme=sunset],[data-theme=own]) #luna,body.photo #luna,
+body:is([data-theme=sea],[data-theme=sunset],[data-theme=own],[data-theme=custom]) #luna,body.photo #luna,
 body.og:is([data-theme=aurora],[data-theme=fireflies]) #luna{display:none}
 body[data-theme=aurora] #luna{--m1:#fbffff;--m2:#e2f7f4;--m3:#b4d9de;--m4:#7ea2b8;--mh:#b8ffe8}
 body[data-theme=fireflies] #luna{--m1:#fffbe0;--m2:#fbeaa0;--m3:#e3c870;--m4:#a88f4c;--mh:#e6f58a}
@@ -550,7 +557,7 @@ body:is([data-theme=aurora],[data-theme=fireflies],[data-theme=blossom]) #luna{&
 body.browsing[data-theme=blossom] #luna{background:radial-gradient(closest-side,#2a1836 55%,#2a183600)}
 /* The blossom has the branch at the top right, so at home its moon stands at the top left. */
 body[data-theme=blossom]:not(.browsing) #luna{right:calc(95vw - min(10vw,15vh));top:max(7vh,64px)}
-body.vertical[data-theme=blossom]:not(.browsing) #luna{right:calc(98vw - 220px - min(10vw,15vh))}
+body.vertical[data-theme=blossom]:not(.browsing) #luna{right:calc(98vw - 220px - var(--dt)*2 - min(10vw,15vh))}
 /* Sunglasses while a private tab is the current one. */
 .shades{display:none} body.private .shades{display:inline}
 /* What moves in the sky. Things are placed as on the 1280x800 drawing they lie over (--x and --y are
@@ -590,8 +597,8 @@ body.browser[data-layout=firefox]{--strip:48px;--bh:46px;--sl:0px;--sr:0px;--gap
 body.browser[data-layout=brave]{--strip:44px;--bh:46px;--sl:0px;--sr:0px;--gap:0px}
 body.browser[data-layout=opera]{--strip:44px;--bh:44px;--sl:48px;--sr:0px;--gap:0px}
 body.browser[data-layout=operagx]{--strip:42px;--bh:46px;--sl:56px;--sr:0px;--gap:4px}
-body.browser{--col:0px;--corner:0px;--L:calc(var(--sl) + var(--gap) + var(--col));--T:calc(var(--strip) + var(--bh));--R:calc(var(--sr) + var(--gap));--B:var(--gap)}
-body.browser.vertical{--strip:0px;--col:220px}
+body.browser{--col:0px;--corner:0px;--L:calc(var(--sl) + var(--gap) + var(--col));--sh:calc(var(--strip) + var(--dt));--th:calc(var(--bh) + var(--dh));--T:calc(var(--sh) + var(--th));--R:calc(var(--sr) + var(--gap));--B:var(--gap)}
+body.browser.vertical{--strip:0px;--sh:0px;--col:calc(220px + var(--dt)*2)}
 body.browser:is([data-layout=edge],[data-layout=firefox]){--corner:40px}
 /* Where a page goes: the home screen is fitted into it, and some layouts frame it. */
 body.browser #room{display:block;position:fixed;left:var(--L);top:var(--T);right:var(--R);bottom:var(--B);pointer-events:none}
@@ -600,33 +607,35 @@ body.browser #settings{left:var(--L);top:var(--T);right:var(--R);bottom:var(--B)
 body.browser #bottom,body.browser.browsing #luna{display:none}
 body.browser #luna{top:calc(var(--T) + 3vh);right:calc(var(--R) + 3vw);width:min(7vw,11vh)}
 /* the tab strip */
-body.browser #tabs{left:calc(var(--sl) + var(--corner) + 6px);right:var(--sr);top:0;height:var(--strip);width:auto;max-width:none;translate:0 0;transition:none;padding:0;gap:2px;border-radius:0;background:none;justify-content:flex-start}
-body.browser #tabs>.ib{width:30px;height:30px;font-size:20px}
+body.browser #tabs{left:calc(var(--sl) + var(--corner) + 6px);right:var(--sr);top:0;height:var(--sh);width:auto;max-width:none;translate:0 0;transition:none;padding:0;gap:2px;border-radius:0;background:none;justify-content:flex-start}
+body.browser #tabs>.ib{width:calc(30px + var(--dt)*.5);height:calc(30px + var(--dt)*.5);font-size:20px}
 body.browser #tabs>.ib:hover{transform:none}
-body.browser #tabs .tab{height:34px;font-size:14px;border-radius:min(var(--r),10px)}
-body.browser:not(.vertical) #tabs .tab:not(.pin){flex:0 1 220px;width:220px}
+body.browser #tabs .tab{height:calc(34px + var(--dt));font-size:calc(14px + var(--dt)*.2);border-radius:min(var(--r),10px)}
+body.browser:not(.vertical) #tabs .tab:not(.pin){flex:0 1 calc(220px*var(--kt));width:calc(220px*var(--kt))}
 body.browser #tabs .tab.on{background:var(--bar);color:#eef1ff}
 body.browser #tabs .tab.drag{background:var(--hover)}
-body.browser.vertical #tabs{left:calc(var(--sl) + 6px);right:auto;top:calc(var(--bh) + 6px + var(--corner));height:auto;width:208px;max-width:208px;max-height:calc(100% - var(--bh) - 12px - var(--corner));padding:5px;border-radius:min(var(--r),10px);background:color-mix(in srgb,var(--bar) 55%,transparent)}
+body.browser.vertical #tabs{left:calc(var(--sl) + 6px);right:auto;top:calc(var(--th) + 6px + var(--corner));height:auto;width:calc(208px + var(--dt)*2);max-width:calc(208px + var(--dt)*2);max-height:calc(100% - var(--th) - 12px - var(--corner));padding:5px;border-radius:min(var(--r),10px);background:color-mix(in srgb,var(--bar) 55%,transparent)}
 body.browser.vertical #tabs .tab.on{background:var(--hover)}
 /* the toolbar, under the tabs on every screen */
-body.browser #top{z-index:3;left:var(--sl);right:var(--sr);top:var(--strip);height:var(--bh);padding:0 8px;gap:4px;border-radius:0;font-size:14px}
-body.browser #top .ib{order:1;width:34px;height:34px;border-radius:min(var(--r),8px)}
+body.browser #top{z-index:3;left:var(--sl);right:var(--sr);top:var(--sh);height:var(--th);padding:0 8px;gap:4px;border-radius:0;font-size:calc(14px + var(--dh)*.2)}
+body.browser #top .ib{order:1;width:calc(34px + var(--dh));height:calc(34px + var(--dh));border-radius:min(var(--r),8px)}
 body.browser #top .ib:hover{transform:none}
 body.browser #top>[data-do=forward]{order:2} body.browser #top>[data-do=reload]{order:3} body.browser #top>[data-do=home]{order:4}
 body.browser #top form{order:11} body.browser #top #translate{order:12} body.browser #top #key{order:13} body.browser #top #star{order:14}
-body.browser #top .shield{order:10;font-size:14px} body.browser #top .gauge{order:20;margin-left:6px} body.browser #top>[data-do="panel:menu"]{order:30}
-body.browser #addr{height:34px;text-align:left;padding:0 12px;border-radius:0}
+body.browser #top .shield{order:10;font-size:calc(14px + var(--dh)*.2)} body.browser #top .gauge{order:20;margin-left:6px} body.browser #top>[data-do="panel:menu"]{order:30}
+body.browser #addr{height:calc(34px + var(--dh));text-align:left;padding:0 12px;border-radius:0}
 /* The address field and the buttons in it look like one field. */
-body.browser #top form,body.browser #top .shield,body.browser #top .ib:where(#translate,#key,#star){background:var(--sky);height:34px;margin:0 -2px;border-radius:0}
-body.browser #top :is(#translate,#key,#star,.shield){width:36px!important}
+body.browser #top form,body.browser #top .shield,body.browser #top .ib:where(#translate,#key,#star){background:var(--sky);height:calc(34px + var(--dh));margin:0 -2px;border-radius:0}
+body.browser #top :is(#translate,#key,#star){width:36px!important}
 body.browser #top .shield{border-radius:min(var(--r),17px) 0 0 min(var(--r),17px)}
+/* The shield is tall: inside the address field it grows less than the field, which widens for it. */
+body.browser #top .shield{width:calc(36px + max(0px,var(--dh))*.5)!important} body.browser #top .shield>svg{scale:min(var(--ks,1),1.2)}
 body.browser #top #star{border-radius:0 min(var(--r),17px) min(var(--r),17px) 0}
 body.browser #top #translate[aria-pressed=true]{background:var(--accent,#eef1ff);color:var(--on-accent,#171c45)}
 body.browser .panel,body.browser.vertical .panel{top:calc(var(--T) + 4px);bottom:auto;right:calc(var(--sr) + 12px);max-height:calc(100% - var(--T) - 12px);border-radius:min(var(--r),12px)}
 /* the button at the start of the tab strip, and the side bars */
-body.browser:not(.boot) #corner:not(:empty){display:block;position:fixed;z-index:7;left:calc(var(--sl) + 6px);top:calc((var(--strip) - 34px)/2)}
-body.browser.vertical #corner:not(:empty){top:calc(var(--bh) + 6px)}
+body.browser:not(.boot) #corner:not(:empty){display:block;position:fixed;z-index:7;left:calc(var(--sl) + 6px);top:calc((var(--sh) - 34px)/2)}
+body.browser.vertical #corner:not(:empty){top:calc(var(--th) + 6px)}
 #side{position:fixed;z-index:6;top:0;bottom:0;left:0;width:var(--sl);box-sizing:border-box;flex-direction:column;align-items:center;gap:4px;padding:6px 0;overflow:hidden auto;scrollbar-width:none;background:var(--bar)}
 #side .gap{flex:1}
 :is(#side,#corner) .ib{flex:none;width:36px;height:34px;border-radius:min(var(--r),8px)}
@@ -634,24 +643,24 @@ body.browser.vertical #corner:not(:empty){top:calc(var(--bh) + 6px)}
 #side .ib.meter{height:auto;flex-direction:column;gap:2px;padding:4px 0;font-size:10px;line-height:1.2;text-align:center}
 /* Chrome: rounded tabs that run into the toolbar, thin lines between the others, a round address field. */
 body.browser[data-layout=chrome]:not(.vertical) #tabs{align-items:flex-end}
-body.browser[data-layout=chrome]:not(.vertical) #tabs .tab{height:36px;border-radius:min(var(--r),12px) min(var(--r),12px) 0 0}
+body.browser[data-layout=chrome]:not(.vertical) #tabs .tab{height:calc(36px + var(--dt));border-radius:min(var(--r),12px) min(var(--r),12px) 0 0}
 body.browser[data-layout=chrome]:not(.vertical) #tabs .tab:not(.on)+.tab:not(.on):not(.grouped){box-shadow:-1px 0 0 #ffffff30}
 body.browser[data-layout=chrome]:not(.vertical) #tabs>.ib{align-self:center}
 body.browser[data-layout=chrome] #top>[data-do="panel:menu"] svg,body.browser[data-layout=edge] #top>[data-do="panel:menu"] svg{display:none}
 body.browser[data-layout=chrome] #top>[data-do="panel:menu"]::before{content:'⋮';font-size:22px}
 /* Edge: tabs as cards, a squarer address field, a framed page and a side bar on the right. */
 body.browser[data-layout=edge]:not(.vertical) #tabs{align-items:flex-end}
-body.browser[data-layout=edge]:not(.vertical) #tabs .tab{height:33px;border-radius:min(var(--r),7px) min(var(--r),7px) 0 0}
+body.browser[data-layout=edge]:not(.vertical) #tabs .tab{height:calc(33px + var(--dt));border-radius:min(var(--r),7px) min(var(--r),7px) 0 0}
 body.browser[data-layout=edge]:not(.vertical) #tabs>.ib{align-self:center}
 body.browser[data-layout=edge] #top>[data-do="panel:menu"]::before{content:'⋯';font-size:22px}
 body.browser[data-layout=edge] #top .shield{border-radius:min(var(--r),7px) 0 0 min(var(--r),7px)}
 body.browser[data-layout=edge] #top #star{border-radius:0 min(var(--r),7px) min(var(--r),7px) 0}
-body.browser[data-layout=edge] #side{left:auto;right:0;top:var(--strip);width:var(--sr)}
+body.browser[data-layout=edge] #side{left:auto;right:0;top:var(--sh);width:var(--sr)}
 body.browser[data-layout=edge] #room{box-shadow:0 0 0 1px var(--hover);background:color-mix(in srgb,var(--bar) 30%,transparent)}
 /* Firefox: tabs float over the toolbar, and the address field stands in the middle of it. */
 body.browser[data-layout=firefox] #tabs{gap:6px}
-body.browser[data-layout=firefox]:not(.vertical) #tabs .tab:not(.pin){flex:0 1 210px;width:210px}
-body.browser[data-layout=firefox] #tabs .tab{height:36px;border-radius:min(var(--r),7px)}
+body.browser[data-layout=firefox]:not(.vertical) #tabs .tab:not(.pin){flex:0 1 calc(210px*var(--kt));width:calc(210px*var(--kt))}
+body.browser[data-layout=firefox] #tabs .tab{height:calc(36px + var(--dt));border-radius:min(var(--r),7px)}
 body.browser[data-layout=firefox] #tabs .tab.on{background:var(--hover);box-shadow:0 1px 6px #0009}
 body.browser[data-layout=firefox] #top .shield{margin-left:5vw;border-radius:min(var(--r),6px) 0 0 min(var(--r),6px)}
 body.browser[data-layout=firefox] #top #star{margin-right:5vw;border-radius:0 min(var(--r),6px) min(var(--r),6px) 0}
@@ -665,7 +674,7 @@ body.browser[data-layout=brave] #addr{border-radius:min(var(--r),9px) 0 0 min(va
 body.browser[data-layout=brave] #top .shield{order:15;border-radius:0 min(var(--r),9px) min(var(--r),9px) 0}
 /* Opera: the menu and a narrow side bar on the left, tabs as islands, a flat toolbar. */
 body.browser[data-layout=opera] #tabs{gap:6px}
-body.browser[data-layout=opera]:not(.vertical) #tabs .tab:not(.pin){flex:0 1 200px;width:200px}
+body.browser[data-layout=opera]:not(.vertical) #tabs .tab:not(.pin){flex:0 1 calc(200px*var(--kt));width:calc(200px*var(--kt))}
 body.browser[data-layout=opera] #tabs .tab{border-radius:min(var(--r),14px);background:color-mix(in srgb,var(--bar) 45%,transparent)}
 body.browser[data-layout=opera] #tabs .tab.on{background:var(--hover)}
 body.browser:is([data-layout=opera],[data-layout=operagx]) #top>[data-do="panel:menu"]{display:none}
@@ -679,7 +688,7 @@ body.browser[data-layout=operagx] #side{border-right:2px solid var(--lit)}
 body.browser[data-layout=operagx] #side .ib{border-radius:0;clip-path:polygon(8px 0,100% 0,100% calc(100% - 8px),calc(100% - 8px) 100%,0 100%,0 8px)}
 body.browser[data-layout=operagx] #side .ib:focus-visible{clip-path:none}
 body.browser[data-layout=operagx]:not(.vertical) #tabs{align-items:flex-end;gap:3px}
-body.browser[data-layout=operagx]:not(.vertical) #tabs .tab:not(.pin){flex:0 1 180px;width:180px}
+body.browser[data-layout=operagx]:not(.vertical) #tabs .tab:not(.pin){flex:0 1 calc(180px*var(--kt));width:calc(180px*var(--kt))}
 body.browser[data-layout=operagx] #tabs .tab{border-radius:0;background:color-mix(in srgb,var(--bar) 55%,transparent);clip-path:polygon(10px 0,100% 0,100% 100%,0 100%,0 10px)}
 body.browser[data-layout=operagx] #tabs .tab.on{background:var(--bar);box-shadow:inset 0 2px 0 var(--lit)}
 body.browser[data-layout=operagx] #tabs .tab.on.grouped{box-shadow:inset 0 2px 0 var(--lit),inset 0 -4px 0 var(--group)}
@@ -702,6 +711,50 @@ body.browser[data-layout=brave] #stats{display:flex;position:absolute;left:100px
 </style>
 <template id="og-art"><svg class="stars" viewBox="0 0 1280 800" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><g class="scene sunset"><defs><linearGradient id="sk" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1b1446"/><stop offset=".45" stop-color="#6e2a6e"/><stop offset=".75" stop-color="#d9586f"/><stop offset="1" stop-color="#ffb066"/></linearGradient><radialGradient id="glow"><stop offset="0" stop-color="#ffd27a" stop-opacity=".85"/><stop offset=".6" stop-color="#ffd27a" stop-opacity=".3"/><stop offset="1" stop-color="#ffd27a" stop-opacity="0"/></radialGradient></defs><rect width="1280" height="800" fill="url(#sk)"/><circle cx="640" cy="660" r="330" fill="url(#glow)"/><circle cx="640" cy="668" r="118" fill="#ffe2a0"/><use class="shades" href="#shades" transform="translate(640 632) scale(3.9)"/><rect x="90" y="420" width="260" height="9" rx="4" fill="#ffc2a8" opacity=".55"/><rect x="160" y="438" width="170" height="9" rx="4" fill="#ffc2a8" opacity=".55"/><rect x="900" y="385" width="300" height="9" rx="4" fill="#ffc2a8" opacity=".55"/><rect x="960" y="403" width="190" height="9" rx="4" fill="#ffc2a8" opacity=".55"/><rect x="500" y="575" width="280" height="9" rx="4" fill="#ffc2a8" opacity=".55"/><path d="M0 680L150 590L260 650L420 560L600 700L760 690L900 575L1040 660L1160 600L1280 650V800H0Z" fill="#7b2f5e"/><path d="M0 750L120 690L300 745L480 700L640 765L820 720L1000 760L1150 700L1280 735V800H0Z" fill="#3a1640"/><path d="M300 330q12 -12 24 0q12 -12 24 0" fill="none" stroke="#2a0f30" stroke-width="3" stroke-linecap="round"/><path d="M350 352q8 -8 16 0q8 -8 16 0" fill="none" stroke="#2a0f30" stroke-width="3" stroke-linecap="round"/><path d="M268 362q7 -7 14 0q7 -7 14 0" fill="none" stroke="#2a0f30" stroke-width="3" stroke-linecap="round"/><path d="M930 520q10 -10 20 0q10 -10 20 0" fill="none" stroke="#2a0f30" stroke-width="3" stroke-linecap="round"/></g><g class="scene sea"><defs><linearGradient id="sea1" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#08142f"/><stop offset=".7" stop-color="#1d5f86"/><stop offset="1" stop-color="#3f9bb0"/></linearGradient><radialGradient id="halo"><stop offset="0" stop-color="#fff6d0" stop-opacity=".7"/><stop offset="1" stop-color="#fff6d0" stop-opacity="0"/></radialGradient></defs><rect width="1280" height="800" fill="url(#sea1)"/><circle cx="1120" cy="150" r="190" fill="url(#halo)"/><circle cx="1140" cy="140" r="58" fill="#fdf6d8"/><use class="shades" href="#shades" transform="translate(1140 136) scale(1.93)"/><path class="w1" d="M-200 610q50 -26 100 0t100 0q50 -26 100 0t100 0q50 -26 100 0t100 0q50 -26 100 0t100 0q50 -26 100 0t100 0q50 -26 100 0t100 0q50 -26 100 0t100 0q50 -26 100 0t100 0q50 -26 100 0t100 0V800H-200Z" fill="#1b6480"/><path class="w2" d="M-200 665q50 -30 100 0t100 0q50 -30 100 0t100 0q50 -30 100 0t100 0q50 -30 100 0t100 0q50 -30 100 0t100 0q50 -30 100 0t100 0q50 -30 100 0t100 0q50 -30 100 0t100 0q50 -30 100 0t100 0V800H-200Z" fill="#124c68"/><path class="w3" d="M-200 725q50 -26 100 0t100 0q50 -26 100 0t100 0q50 -26 100 0t100 0q50 -26 100 0t100 0q50 -26 100 0t100 0q50 -26 100 0t100 0q50 -26 100 0t100 0q50 -26 100 0t100 0q50 -26 100 0t100 0V800H-200Z" fill="#0b3550"/><rect class="tw" x="1080" y="625" width="90" height="4" rx="2" fill="#fdf6d8" opacity=".6"/><rect class="tw" x="1110" y="650" width="60" height="4" rx="2" fill="#fdf6d8" opacity=".6"/><rect class="tw" x="1060" y="690" width="120" height="4" rx="2" fill="#fdf6d8" opacity=".6"/><rect class="tw" x="1120" y="740" width="70" height="4" rx="2" fill="#fdf6d8" opacity=".6"/><g transform="translate(330 120)"><g class="fall"><g transform="rotate(35) scale(0.8)"><path d="M0 -38C18 -26 20 0 6 22L0 30L-6 22C-20 0-18 -26 0 -38Z" fill="#eef6ff"/><path d="M0 -30V44M0 -14L12 -22M0 0L14 -9M0 -8L-13 -16M0 8L-13 -1" fill="none" stroke="#7d9bc4" stroke-width="2" stroke-linecap="round"/></g></g></g><g transform="translate(960 300)"><g class="fall late"><g transform="rotate(-28) scale(0.55)"><path d="M0 -38C18 -26 20 0 6 22L0 30L-6 22C-20 0-18 -26 0 -38Z" fill="#eef6ff"/><path d="M0 -30V44M0 -14L12 -22M0 0L14 -9M0 -8L-13 -16M0 8L-13 -1" fill="none" stroke="#7d9bc4" stroke-width="2" stroke-linecap="round"/></g></g></g></g><g class="scene fireflies"><rect width="1280" height="800" fill="#06160f"/><path d="M-30 800L30 520L90 800Z" fill="#0a241b"/><path d="M60 800L120 600L180 800Z" fill="#0d2e22"/><path d="M150 800L210 480L270 800Z" fill="#0a241b"/><path d="M960 800L1020 560L1080 800Z" fill="#0d2e22"/><path d="M1060 800L1120 460L1180 800Z" fill="#0a241b"/><path d="M1170 800L1230 590L1290 800Z" fill="#0d2e22"/><circle class="fly" style="animation-delay:-1.9s" cx="1114" cy="366" r="3" fill="#eaff8f"/><circle class="fly" style="animation-delay:-7.3s" cx="970" cy="620" r="4" fill="#eaff8f"/><circle class="fly" style="animation-delay:-0.5s" cx="26" cy="765" r="3" fill="#eaff8f"/><circle class="fly" style="animation-delay:-2.1s" cx="479" cy="398" r="4" fill="#eaff8f"/><circle class="fly" style="animation-delay:-3.8s" cx="1125" cy="543" r="3" fill="#eaff8f"/><circle class="fly" style="animation-delay:-5.1s" cx="308" cy="418" r="4" fill="#eaff8f"/><circle class="fly" style="animation-delay:-1.2s" cx="1071" cy="499" r="4" fill="#eaff8f"/><circle class="fly" style="animation-delay:-0.1s" cx="131" cy="381" r="4" fill="#eaff8f"/><circle class="fly" style="animation-delay:-0.3s" cx="63" cy="721" r="3" fill="#eaff8f"/><circle class="fly" style="animation-delay:-3.8s" cx="793" cy="665" r="3" fill="#eaff8f"/><circle class="fly" style="animation-delay:-3.2s" cx="1181" cy="527" r="2" fill="#eaff8f"/><circle class="fly" style="animation-delay:-7.0s" cx="199" cy="318" r="2" fill="#eaff8f"/><circle class="fly" style="animation-delay:-4.0s" cx="528" cy="644" r="3" fill="#eaff8f"/><circle class="fly" style="animation-delay:-6.2s" cx="616" cy="515" r="4" fill="#eaff8f"/><circle class="fly" style="animation-delay:-6.7s" cx="1175" cy="479" r="4" fill="#eaff8f"/><circle class="fly" style="animation-delay:-4.7s" cx="1196" cy="418" r="3" fill="#eaff8f"/><circle class="fly" style="animation-delay:-5.5s" cx="58" cy="738" r="3" fill="#eaff8f"/><circle class="fly" style="animation-delay:-7.9s" cx="334" cy="657" r="3" fill="#eaff8f"/><circle class="fly" style="animation-delay:-7.7s" cx="1171" cy="591" r="2" fill="#eaff8f"/><circle class="fly" style="animation-delay:-5.7s" cx="432" cy="624" r="4" fill="#eaff8f"/><circle class="fly" style="animation-delay:-2.1s" cx="254" cy="332" r="3" fill="#eaff8f"/><circle class="fly" style="animation-delay:-6.8s" cx="990" cy="345" r="3" fill="#eaff8f"/><circle class="fly" style="animation-delay:-6.4s" cx="840" cy="759" r="2" fill="#eaff8f"/><circle class="fly" style="animation-delay:-0.2s" cx="874" cy="693" r="3" fill="#eaff8f"/><circle class="fly" style="animation-delay:-7.0s" cx="90" cy="609" r="4" fill="#eaff8f"/><circle class="fly" style="animation-delay:-6.1s" cx="773" cy="667" r="4" fill="#eaff8f"/><circle class="fly" style="animation-delay:-2.6s" cx="571" cy="558" r="2" fill="#eaff8f"/><circle class="fly" style="animation-delay:-8.0s" cx="634" cy="303" r="2" fill="#eaff8f"/><circle class="fly" style="animation-delay:-0.9s" cx="1096" cy="316" r="2" fill="#eaff8f"/><circle class="fly" style="animation-delay:-7.8s" cx="597" cy="612" r="3" fill="#eaff8f"/><circle class="fly" style="animation-delay:-1.2s" cx="86" cy="744" r="3" fill="#eaff8f"/><circle class="fly" style="animation-delay:-2.5s" cx="283" cy="759" r="3" fill="#eaff8f"/><circle class="fly" style="animation-delay:-3.0s" cx="1065" cy="497" r="4" fill="#eaff8f"/><circle class="fly" style="animation-delay:-6.9s" cx="1145" cy="352" r="4" fill="#eaff8f"/><circle class="fly" style="animation-delay:-7.8s" cx="1038" cy="438" r="3" fill="#eaff8f"/><circle class="fly" style="animation-delay:-5.1s" cx="486" cy="779" r="3" fill="#eaff8f"/><circle class="fly" style="animation-delay:-3.5s" cx="528" cy="566" r="3" fill="#eaff8f"/><circle class="fly" style="animation-delay:-4.4s" cx="23" cy="703" r="3" fill="#eaff8f"/><circle class="fly" style="animation-delay:-7.9s" cx="644" cy="310" r="3" fill="#eaff8f"/><circle class="fly" style="animation-delay:-4.9s" cx="272" cy="330" r="4" fill="#eaff8f"/></g><g class="scene blossom"><rect width="1280" height="800" fill="#2a1836"/></g><g class="aurora"><path d="M-50 260C200 80 420 330 700 190S1100 60 1330 210L1330 290C1080 180 930 320 690 300S230 210 -50 380Z" fill="#43e6a6"></path><path d="M-50 180C260 20 500 230 800 110S1150 40 1330 110L1330 150C1100 110 960 200 780 190S240 110 -50 260Z" fill="#54b9ff"></path></g><circle cx="663" cy="154" r="1.4" fill="#fff" opacity="0.9" class="tw"></circle><circle cx="98" cy="74" r="2" fill="#fff" opacity="0.35"></circle><circle cx="748" cy="596" r="0.8" fill="#fff" opacity="0.9"></circle><circle cx="439" cy="38" r="0.8" fill="#fff" opacity="0.6"></circle><circle cx="856" cy="71" r="1" fill="#fff" opacity="0.35"></circle><circle cx="1128" cy="434" r="0.8" fill="#fff" opacity="0.9"></circle><circle cx="253" cy="228" r="2" fill="#fff" opacity="0.35"></circle><circle cx="1181" cy="599" r="1.4" fill="#fff" opacity="0.35"></circle><circle cx="452" cy="47" r="2" fill="#fff" opacity="0.35"></circle><circle cx="593" cy="429" r="1" fill="#fff" opacity="0.9" class="tw"></circle><circle cx="241" cy="584" r="1" fill="#fff" opacity="0.9"></circle><circle cx="370" cy="105" r="2" fill="#fff" opacity="0.9"></circle><circle cx="384" cy="381" r="0.8" fill="#fff" opacity="0.9"></circle><circle cx="128" cy="577" r="0.8" fill="#fff" opacity="0.9"></circle><circle cx="421" cy="508" r="2" fill="#fff" opacity="0.6"></circle><circle cx="643" cy="476" r="2" fill="#fff" opacity="0.6"></circle><circle cx="740" cy="306" r="1" fill="#fff" opacity="0.35"></circle><circle cx="499" cy="83" r="2" fill="#fff" opacity="0.6"></circle><circle cx="1075" cy="506" r="1" fill="#fff" opacity="0.9" class="tw"></circle><circle cx="919" cy="294" r="2" fill="#fff" opacity="0.35"></circle><circle cx="241" cy="524" r="1.4" fill="#fff" opacity="0.35"></circle><circle cx="700" cy="155" r="1.4" fill="#fff" opacity="0.6"></circle><circle cx="80" cy="684" r="0.8" fill="#fff" opacity="0.9"></circle><circle cx="1173" cy="321" r="1" fill="#fff" opacity="0.9"></circle><circle cx="717" cy="608" r="1.4" fill="#fff" opacity="0.9"></circle><circle cx="934" cy="70" r="0.8" fill="#fff" opacity="0.6"></circle><circle cx="970" cy="713" r="0.8" fill="#fff" opacity="0.35"></circle><circle cx="634" cy="662" r="2" fill="#fff" opacity="0.9" class="tw"></circle><circle cx="912" cy="291" r="1.4" fill="#fff" opacity="0.9"></circle><circle cx="710" cy="23" r="1.4" fill="#fff" opacity="0.6"></circle><circle cx="344" cy="625" r="0.8" fill="#fff" opacity="0.6"></circle><circle cx="120" cy="223" r="1" fill="#fff" opacity="0.35"></circle><circle cx="507" cy="407" r="1.4" fill="#fff" opacity="0.6"></circle><circle cx="165" cy="170" r="1.4" fill="#fff" opacity="0.6"></circle><circle cx="1125" cy="284" r="1" fill="#fff" opacity="0.6"></circle><circle cx="1126" cy="285" r="1.4" fill="#fff" opacity="0.6"></circle><circle cx="779" cy="236" r="1" fill="#fff" opacity="0.35" class="tw"></circle><circle cx="360" cy="154" r="1" fill="#fff" opacity="0.9"></circle><circle cx="477" cy="12" r="1.4" fill="#fff" opacity="0.9"></circle><circle cx="373" cy="269" r="1" fill="#fff" opacity="0.35"></circle><circle cx="298" cy="429" r="2" fill="#fff" opacity="0.6"></circle><circle cx="1248" cy="579" r="1" fill="#fff" opacity="0.35"></circle><circle cx="1055" cy="632" r="0.8" fill="#fff" opacity="0.6"></circle><circle cx="1145" cy="401" r="1.4" fill="#fff" opacity="0.6"></circle><circle cx="807" cy="106" r="1.4" fill="#fff" opacity="0.9"></circle><circle cx="820" cy="63" r="1" fill="#fff" opacity="0.35" class="tw"></circle><circle cx="427" cy="451" r="1" fill="#fff" opacity="0.35"></circle><circle cx="696" cy="615" r="0.8" fill="#fff" opacity="0.35"></circle><circle cx="0" cy="580" r="1" fill="#fff" opacity="0.9"></circle><circle cx="207" cy="372" r="2" fill="#fff" opacity="0.35"></circle><circle cx="144" cy="212" r="2" fill="#fff" opacity="0.6"></circle><circle cx="304" cy="649" r="1" fill="#fff" opacity="0.6"></circle><circle cx="1233" cy="372" r="1.4" fill="#fff" opacity="0.35"></circle><circle cx="236" cy="499" r="1.4" fill="#fff" opacity="0.6"></circle><circle cx="990" cy="319" r="0.8" fill="#fff" opacity="0.35" class="tw"></circle><circle cx="209" cy="767" r="1" fill="#fff" opacity="0.9"></circle><circle cx="542" cy="490" r="1" fill="#fff" opacity="0.9"></circle><circle cx="47" cy="210" r="2" fill="#fff" opacity="0.6"></circle><circle cx="300" cy="706" r="2" fill="#fff" opacity="0.35"></circle><circle cx="1081" cy="305" r="0.8" fill="#fff" opacity="0.9"></circle><circle cx="534" cy="530" r="1" fill="#fff" opacity="0.35"></circle><circle cx="728" cy="790" r="1" fill="#fff" opacity="0.9"></circle><circle cx="1109" cy="797" r="2" fill="#fff" opacity="0.6"></circle><circle cx="456" cy="627" r="1" fill="#fff" opacity="0.35" class="tw"></circle><circle cx="820" cy="757" r="1" fill="#fff" opacity="0.35"></circle><circle cx="1060" cy="504" r="1" fill="#fff" opacity="0.9"></circle><circle cx="59" cy="28" r="1" fill="#fff" opacity="0.6"></circle><circle cx="530" cy="198" r="2" fill="#fff" opacity="0.6"></circle><circle cx="915" cy="740" r="1" fill="#fff" opacity="0.6"></circle><circle cx="164" cy="225" r="0.8" fill="#fff" opacity="0.35"></circle><circle cx="962" cy="201" r="1" fill="#fff" opacity="0.35"></circle><circle cx="988" cy="639" r="2" fill="#fff" opacity="0.35"></circle><circle cx="981" cy="668" r="1" fill="#fff" opacity="0.9" class="tw"></circle><circle cx="173" cy="676" r="0.8" fill="#fff" opacity="0.6"></circle><circle cx="408" cy="489" r="1" fill="#fff" opacity="0.6"></circle><circle cx="680" cy="88" r="1.4" fill="#fff" opacity="0.6"></circle><circle cx="822" cy="761" r="0.8" fill="#fff" opacity="0.9"></circle><circle cx="325" cy="174" r="1" fill="#fff" opacity="0.35"></circle><circle cx="309" cy="604" r="1.4" fill="#fff" opacity="0.9"></circle><circle cx="299" cy="626" r="2" fill="#fff" opacity="0.6"></circle><circle cx="717" cy="159" r="2" fill="#fff" opacity="0.9"></circle><circle cx="268" cy="21" r="0.8" fill="#fff" opacity="0.9" class="tw"></circle><circle cx="210" cy="539" r="1" fill="#fff" opacity="0.6"></circle><circle cx="398" cy="216" r="0.8" fill="#fff" opacity="0.6"></circle><circle cx="435" cy="299" r="2" fill="#fff" opacity="0.35"></circle><circle cx="1201" cy="333" r="1" fill="#fff" opacity="0.9"></circle><circle cx="858" cy="134" r="0.8" fill="#fff" opacity="0.9"></circle><circle cx="724" cy="469" r="2" fill="#fff" opacity="0.9"></circle><circle cx="861" cy="513" r="1" fill="#fff" opacity="0.9"></circle><circle cx="310" cy="536" r="2" fill="#fff" opacity="0.35"></circle><circle cx="901" cy="795" r="1" fill="#fff" opacity="0.9" class="tw"></circle><circle cx="8" cy="794" r="1" fill="#fff" opacity="0.35"></circle><circle cx="289" cy="484" r="2" fill="#fff" opacity="0.9"></circle><circle cx="246" cy="569" r="0.8" fill="#fff" opacity="0.6"></circle><circle cx="1061" cy="543" r="2" fill="#fff" opacity="0.6"></circle><circle cx="217" cy="573" r="0.8" fill="#fff" opacity="0.35"></circle><circle cx="391" cy="283" r="0.8" fill="#fff" opacity="0.35"></circle><circle cx="1039" cy="463" r="2" fill="#fff" opacity="0.35"></circle><circle cx="129" cy="453" r="1" fill="#fff" opacity="0.9"></circle><circle cx="1035" cy="620" r="2" fill="#fff" opacity="0.35" class="tw"></circle><circle cx="567" cy="463" r="2" fill="#fff" opacity="0.9"></circle><circle cx="979" cy="519" r="1" fill="#fff" opacity="0.9"></circle><circle cx="1071" cy="265" r="2" fill="#fff" opacity="0.35"></circle><circle cx="916" cy="140" r="1.4" fill="#fff" opacity="0.35"></circle><circle cx="803" cy="452" r="1" fill="#fff" opacity="0.35"></circle><circle cx="492" cy="438" r="0.8" fill="#fff" opacity="0.35"></circle><circle cx="620" cy="125" r="1" fill="#fff" opacity="0.9"></circle><circle cx="749" cy="146" r="1" fill="#fff" opacity="0.35"></circle><circle cx="957" cy="224" r="0.8" fill="#fff" opacity="0.6" class="tw"></circle><circle cx="997" cy="166" r="1" fill="#fff" opacity="0.35"></circle><circle cx="883" cy="527" r="1.4" fill="#fff" opacity="0.6"></circle><circle cx="862" cy="200" r="1" fill="#fff" opacity="0.6"></circle><circle cx="188" cy="739" r="1" fill="#fff" opacity="0.35"></circle><circle cx="692" cy="567" r="1.4" fill="#fff" opacity="0.6"></circle><circle cx="37" cy="393" r="1" fill="#fff" opacity="0.9"></circle><circle cx="1277" cy="302" r="2" fill="#fff" opacity="0.35"></circle><circle cx="231" cy="234" r="0.8" fill="#fff" opacity="0.35"></circle><circle cx="543" cy="278" r="0.8" fill="#fff" opacity="0.35" class="tw"></circle><circle cx="553" cy="773" r="1" fill="#fff" opacity="0.6"></circle><circle cx="529" cy="415" r="1" fill="#fff" opacity="0.9"></circle><circle cx="1054" cy="584" r="1.4" fill="#fff" opacity="0.9"></circle><circle cx="669" cy="91" r="1" fill="#fff" opacity="0.35"></circle><circle cx="375" cy="435" r="0.8" fill="#fff" opacity="0.6"></circle><circle cx="34" cy="649" r="0.8" fill="#fff" opacity="0.6"></circle><circle cx="171" cy="622" r="1" fill="#fff" opacity="0.35"></circle><circle cx="541" cy="124" r="1.4" fill="#fff" opacity="0.35"></circle><circle cx="694" cy="566" r="1.4" fill="#fff" opacity="0.6" class="tw"></circle><circle cx="1273" cy="132" r="0.8" fill="#fff" opacity="0.9"></circle><circle cx="488" cy="112" r="1" fill="#fff" opacity="0.6"></circle><circle cx="103" cy="185" r="1" fill="#fff" opacity="0.6"></circle><circle cx="624" cy="543" r="1" fill="#fff" opacity="0.6"></circle><circle cx="912" cy="512" r="1" fill="#fff" opacity="0.6"></circle><circle cx="710" cy="18" r="1" fill="#fff" opacity="0.35"></circle><circle cx="31" cy="18" r="2" fill="#fff" opacity="0.9"></circle><circle cx="388" cy="526" r="1.4" fill="#fff" opacity="0.35"></circle><circle cx="915" cy="108" r="1.4" fill="#fff" opacity="0.9" class="tw"></circle><circle cx="1013" cy="559" r="1.4" fill="#fff" opacity="0.9"></circle><circle cx="630" cy="704" r="1" fill="#fff" opacity="0.35"></circle><circle cx="701" cy="203" r="1" fill="#fff" opacity="0.6"></circle><circle cx="711" cy="55" r="1" fill="#fff" opacity="0.35"></circle><circle cx="144" cy="640" r="1" fill="#fff" opacity="0.6"></circle><circle cx="334" cy="56" r="0.8" fill="#fff" opacity="0.9"></circle><circle cx="780" cy="518" r="1" fill="#fff" opacity="0.9"></circle><circle cx="496" cy="709" r="1" fill="#fff" opacity="0.35"></circle><circle cx="940" cy="189" r="1" fill="#fff" opacity="0.6" class="tw"></circle><circle cx="913" cy="3" r="1" fill="#fff" opacity="0.6"></circle><circle cx="673" cy="560" r="1" fill="#fff" opacity="0.35"></circle><circle cx="70" cy="316" r="1" fill="#fff" opacity="0.6"></circle><circle cx="374" cy="1" r="1" fill="#fff" opacity="0.6"></circle><circle cx="171" cy="486" r="1" fill="#fff" opacity="0.9"></circle><circle cx="411" cy="254" r="2" fill="#fff" opacity="0.35"></circle><circle cx="186" cy="270" r="0.8" fill="#fff" opacity="0.35"></circle><circle cx="818" cy="600" r="0.8" fill="#fff" opacity="0.6"></circle><circle cx="46" cy="306" r="1" fill="#fff" opacity="0.9" class="tw"></circle><circle cx="476" cy="86" r="2" fill="#fff" opacity="0.9"></circle><circle cx="317" cy="673" r="2" fill="#fff" opacity="0.6"></circle><circle cx="667" cy="737" r="1.4" fill="#fff" opacity="0.35"></circle><circle cx="581" cy="741" r="2" fill="#fff" opacity="0.9"></circle><circle cx="296" cy="44" r="2" fill="#fff" opacity="0.9"></circle><circle cx="879" cy="751" r="2" fill="#fff" opacity="0.35"></circle><circle cx="1072" cy="770" r="2" fill="#fff" opacity="0.9"></circle><circle cx="32" cy="702" r="2" fill="#fff" opacity="0.9"></circle><circle cx="470" cy="87" r="0.8" fill="#fff" opacity="0.35" class="tw"></circle><circle cx="272" cy="652" r="1" fill="#fff" opacity="0.35"></circle><circle cx="771" cy="462" r="2" fill="#fff" opacity="0.35"></circle><circle cx="38" cy="641" r="2" fill="#fff" opacity="0.9"></circle><circle cx="500" cy="501" r="1" fill="#fff" opacity="0.35"></circle><circle cx="935" cy="71" r="2" fill="#fff" opacity="0.9"></circle><circle cx="188" cy="675" r="2" fill="#fff" opacity="0.35"></circle><circle cx="970" cy="258" r="0.8" fill="#fff" opacity="0.6"></circle></svg><svg id="luna" viewBox="0 0 100 100" aria-hidden="true"><defs><radialGradient id="halo-luna"><stop offset=".55" stop-color="#fff2c4" stop-opacity=".34"/><stop offset="1" stop-color="#fff2c4" stop-opacity="0"/></radialGradient><radialGradient id="face-luna" cx=".36" cy=".32" r=".8"><stop offset="0" stop-color="#fffdf3"/><stop offset=".65" stop-color="#f4ebc6"/><stop offset="1" stop-color="#c3b485"/></radialGradient></defs>
 <circle cx="50" cy="50" r="50" fill="url(#halo-luna)"/><circle cx="50" cy="50" r="30" fill="url(#face-luna)"/><g fill="#cbbd8a" opacity=".5"><ellipse cx="41" cy="40" rx="9" ry="7" transform="rotate(-20 41 40)"/><ellipse cx="54" cy="34" rx="6" ry="4"/><ellipse cx="38" cy="54" rx="4.5" ry="7" transform="rotate(14 38 54)"/><ellipse cx="50" cy="47" rx="3.5" ry="3"/></g><g fill="#b9a86f" opacity=".55"><circle cx="62" cy="59" r="5.5"/><circle cx="50" cy="71" r="3"/><circle cx="67" cy="42" r="2.4"/><circle cx="33" cy="66" r="1.8"/><circle cx="59" cy="48" r="1.3"/></g><g fill="none" stroke="#fffdf0" stroke-width="1" stroke-linecap="round" opacity=".75"><path d="M58 63a5.5 5.5 0 0 0 8-8"/><path d="M48 73a3 3 0 0 0 4-4"/></g><use class="shades" href="#shades" transform="translate(50 48)"/></svg></template>
+<style id="custom">
+/* ---- The advanced theme: every colour chosen by the person. A rule counts only for a colour that was
+   chosen (body's data-c names them), so that all the others stay as the layout draws them. The colour
+   itself is in --c-<name>; --sky, --bar, --hover and --accent are set from them by the script. ---- */
+body.custom{color:var(--c-bar_text,#eef1ff)}
+body[data-c~=home_text] :is(.planet span,.planet:hover span,#clock,#stats,#stats b){color:var(--c-home_text)!important;text-shadow:0 0 3px var(--sky),0 0 8px var(--sky)}
+body[data-c~=bar_text] :is(#top,#bottom) .gauge{color:var(--c-bar_text)!important} body[data-c~=icon] :is(#top,#bottom) .gauge{color:var(--c-icon)!important}
+body[data-c~=cloud] .cloudsvg .body{fill:var(--c-cloud)!important} body[data-c~=cloud] #cloud{--cl-shade:var(--c-cloud)} body[data-c~=cloud] .puff{background:var(--c-cloud)}
+body[data-c~=cloud_text] #where{color:var(--c-cloud_text)} body[data-c~=cloud_text] #where::placeholder{color:var(--c-cloud_text);opacity:.75}
+body[data-c~=bar_text] :is(#top,#tabs,#bottom .bar,#side,#corner,#adder){color:var(--c-bar_text)}
+body.browser[data-c~=bar_text]:not([data-c~=tab_on_text]) #tabs .tab.on{color:var(--c-bar_text)!important}
+body[data-c~=bar_text] :is(#top,#tabs,#side,#corner,#bottom) :focus-visible{outline-color:var(--c-bar_text)}
+body[data-c~=icon] :is(#top,#side,#corner,#bottom,#adder) :is(.ib,.lines,.shield:not(.off)),body[data-c~=icon] #tabs>.ib{color:var(--c-icon)!important}
+body[data-c~=field] #addr,body.browser[data-c~=field] #top :is(form,.shield,#translate:not([aria-pressed=true]),#key,#star){background:var(--c-field)!important}
+body[data-c~=field_text] #addr{color:var(--c-field_text)} body[data-c~=field_text] #addr::placeholder{color:var(--c-field_text)}
+body.browser[data-c~=field_text] #top :is(.shield:not(.off),#translate:not([aria-pressed=true]),#key,#star){color:var(--c-field_text)!important}
+body[data-c~=bar_edge] :is(.bar,#side),body:not(.browser)[data-c~=bar_edge] #tabs{box-shadow:inset 0 0 0 1px var(--c-bar_edge)}
+body[data-c~=tab] #tabs .tab:not(.on):not(:hover):not(.drag){background:var(--c-tab)!important}
+body[data-c~=tab_text] #tabs .tab:not(.on){color:var(--c-tab_text)!important}
+body[data-c~=tab_on] #tabs .tab.on{background:var(--c-tab_on)!important}
+body[data-c~=tab_on_text] #tabs .tab.on{color:var(--c-tab_on_text)!important}
+body[data-c~=button]:not(.cb){--sel:var(--c-button)} body[data-c~=button_text]:not(.cb){--on-sel:var(--c-button_text)}
+/* Menus and panels, then the settings page. From a background and a writing colour the rest follows,
+   until it is chosen too. */
+body[data-c~=menu] :is(.panel,.menu,#suggest,#tabmenu){--paper:var(--c-menu);color-scheme:var(--menu-scheme)!important}
+body[data-c~=menu_text] :is(.panel,.menu,#suggest,#tabmenu){--ink:var(--c-menu_text);--ring:var(--c-menu_text)}
+body:is([data-c~=menu],[data-c~=menu_text]) :is(.panel,.menu,#suggest,#tabmenu){background:var(--paper);color:var(--ink);--card:color-mix(in srgb,var(--paper),var(--ink) 6%);--soft:color-mix(in srgb,var(--paper),var(--ink) 13%);--line:color-mix(in srgb,var(--paper),var(--ink) 15%);--edge:color-mix(in srgb,var(--paper),var(--ink) 55%);--ink2:color-mix(in srgb,var(--ink) 78%,var(--paper))}
+body:is([data-c~=menu],[data-c~=menu_text]) .panel b{color:var(--ink)}
+body[data-c~=menu_soft_text] :is(.panel,.menu,#suggest,#tabmenu){--ink2:var(--c-menu_soft_text)}
+body[data-c~=menu_hover] :is(.panel,.menu,#suggest,#tabmenu){--soft:var(--c-menu_hover)}
+body[data-c~=menu_line] :is(.panel,.menu,#suggest,#tabmenu){--line:var(--c-menu_line)}
+body.custom #tabmenu p{color:var(--ink2)} body.custom #tabmenu hr{border-color:var(--line)} body.custom #tabmenu input{background:var(--card);color:var(--ink);border-color:var(--edge)}
+body[data-c~=page] #settings{--paper:var(--c-page);color-scheme:var(--page-scheme)!important}
+body[data-c~=page_text] #settings{--ink:var(--c-page_text);--ring:var(--c-page_text)}
+body:is([data-c~=page],[data-c~=page_text]) #settings{background:var(--paper);color:var(--ink);--card:color-mix(in srgb,var(--paper),var(--ink) 6%);--soft:color-mix(in srgb,var(--paper),var(--ink) 13%);--line:color-mix(in srgb,var(--paper),var(--ink) 15%);--edge:color-mix(in srgb,var(--paper),var(--ink) 55%);--ink2:color-mix(in srgb,var(--ink) 78%,var(--paper))}
+body[data-c~=card] #settings{--card:var(--c-card)}
+body[data-c~=page_soft_text] #settings{--ink2:var(--c-page_soft_text)}
+body[data-c~=page_line] #settings{--line:var(--c-page_line)}
+body[data-c~=control_edge] :is(#settings,.panel,#suggest,#tabmenu){--edge:var(--c-control_edge)}
+body[data-c~=nav] #settings nav{background:var(--c-nav)}
+body[data-c~=nav_text] #settings nav{color:var(--c-nav_text)} body[data-c~=nav_text] #settings nav :focus-visible{outline-color:var(--c-nav_text)}
+.adv h3{margin:0;padding:10px 16px 4px;font-size:13px;font-weight:600;color:var(--ink2)}
+.adv .dot{width:14px;height:14px;margin-right:6px;box-shadow:0 0 0 1px var(--edge)}
+</style>
 </head>
 <body class="boot home" data-theme="night">
 <img id="photo" alt="" hidden>
@@ -1047,13 +1100,27 @@ function arrange(){const s=S.settings,b=document.body,now=Object.hasOwn(LAYOUTS,
  const stand=$('#corner [data-do^="set:vertical_tabs"]');if(stand){stand.dataset.do='set:vertical_tabs:'+!vertical();stand.setAttribute('aria-pressed',vertical());}
  all('.opened').forEach(e=>e.textContent=S.tabs.length);all('.slept').forEach(e=>e.textContent=S.tabs.filter(t=>t.asleep).length);
  if(moved)fit();}
+const step=v=>Math.round(clamp(v,80,150,100)/5)*5;
+let sized='100 100';
 // Sets what the person chose over the theme; anything left alone stays as designed.
 function looks(){const s=S.settings,b=document.body,set=(k,v)=>v?b.style.setProperty(k,v):b.style.removeProperty(k);
  const accent=COLOUR.test(s.accent)?s.accent:'',own=s.theme==='own'&&!b.classList.contains('private');
- set('--accent',accent);set('--on-accent',accent&&(lum(accent)>.45?'#171c45':'#fff'));set('--mark',accent&&`color-mix(in srgb,${accent} 55%,#000)`);
+ // The advanced theme's chosen colours. A private tab keeps its own look.
+ const custom=s.theme==='custom'&&!b.classList.contains('private'),c={};
+ for(const k of CUSTOM_KEYS){const v=custom&&s.custom?.[k];if(v&&COLOUR.test(v))c[k]=v;set('--c-'+k,c[k]);}
+ b.classList.toggle('custom',custom);b.dataset.c=Object.keys(c).join(' ');
+ for(const[k,v]of[['--menu-scheme',c.menu],['--page-scheme',c.page]])set(k,v&&(lum(v)>.45?'light':'dark'));
+ const high=c.accent||accent;
+ set('--accent',high);set('--on-accent',c.accent_text||high&&(lum(high)>.45?'#171c45':'#fff'));set('--mark',high&&`color-mix(in srgb,${high} 55%,#000)`);
  // The writing is light, so a light colour of one's own is darkened to stay readable.
  const dark=c=>COLOUR.test(c)?lum(c)>.3?`color-mix(in srgb,${c} 45%,#000)`:c:'';
- set('--sky',own&&dark(s.own_sky));set('--bar',own&&dark(s.own_bar));
+ set('--sky',own?dark(s.own_sky):c.sky);set('--bar',own?dark(s.own_bar):c.bar);
+ set('--hover',c.hover||c.bar&&`color-mix(in srgb,${c.bar} 75%,${c.bar_text||'#fff'})`);
+ // The address bar's and the tabs' own sizes, in steps of five percent.
+ const bar=step(s.bar_size),tab=step(s.tab_size);
+ set('--dh',bar===100?'':(bar-100)*2/5+'px');set('--ks',bar===100?'':bar/100);set('--kn',bar===100?'':Math.min(125,bar)/100);
+ set('--dt',tab===100?'':(tab-100)*2/5+'px');set('--kt',tab===100?'':tab/100);
+ if(sized!==bar+' '+tab){sized=bar+' '+tab;fit();}
  const corners=clamp(s.corners,0,32,32),size=clamp(s.planet_size,70,130,100);
  set('--r',corners===32?'':corners+'px');set('--planet',size===100?'':size/100);
  b.classList.toggle('nostars',s.stars===false);b.classList.toggle('cb',!!s.colorblind);dress(!!s.og_themes);tick();}
@@ -1061,7 +1128,7 @@ function looks(){const s=S.settings,b=document.body,set=(k,v)=>v?b.style.setProp
 let timer=0;
 function tick(){clearTimeout(timer);const c=$('#clock'),on=!!S.settings.clock;c.hidden=!on;if(!on||S.page||S.settingsPage||document.hidden)return;
  c.textContent=new Date().toLocaleTimeString(lang,{hour:'2-digit',minute:'2-digit'});timer=setTimeout(tick,60500-Date.now()%60000);}
-const THEMES={own:['Your own colours','#888'],night:['Starry night','#0d1130'],aurora:['Aurora','#1d8f7a'],sea:['Moonlit sea','#1b6f8f'],sunset:['Sunset','#c4507a'],fireflies:['Fireflies','#3f7d3a'],blossom:['Cherry blossom','#e27aa8']};
+const THEMES={own:['Your own colours','#888'],custom:['Advanced','#888'],night:['Starry night','#0d1130'],aurora:['Aurora','#1d8f7a'],sea:['Moonlit sea','#1b6f8f'],sunset:['Sunset','#c4507a'],fireflies:['Fireflies','#3f7d3a'],blossom:['Cherry blossom','#e27aa8']};
 const ENGINES={duckduckgo:'DuckDuckGo',brave:'Brave Search',startpage:'Startpage',google:'Google',bing:'Bing'};
 // Seconds; 0 is never.
 const SLEEP=[30,60,300,0],CLOSE=[60,300,1200,3600,0];
@@ -1143,13 +1210,14 @@ const foot=t=>`<p class="foot">${t}</p>`;
 const lab=(name,hint='',id='')=>`<span class="lab"><span${id?` id="l-${id}"`:''}>${name}</span>${hint?`<small${id?` id="h-${id}"`:''}>${hint}</small>`:''}</span>`;
 // Every option has a button beside it that puts it back; the app says what the default is.
 const def=(id,label,more)=>`<button class="def" id="d-${id}" title="${T('Back to the default')}" aria-labelledby="d-${id}${label}" ${more}>${T('Default')}</button>`;
-const opt=(key,html)=>`<div class="opt">${html}${def(key,' l-'+key,`data-def="${key}" data-do="default:${key}"`)}</div>`;
-const atDefault=k=>k==='picture'?!document.body.classList.contains('photo'):!!S.defaults&&S.settings[k]===S.defaults[k];
+const opt=(key,html,id=key)=>`<div class="opt">${html}${def(id,' l-'+id,`data-def="${key}" data-do="default:${key}"`)}</div>`;
+const atDefault=k=>k==='picture'?!document.body.classList.contains('photo'):k==='custom'?!Object.keys(S.settings.custom||{}).length
+ :k.startsWith('custom.')?!S.settings.custom?.[k.slice(7)]:!!S.defaults&&S.settings[k]===S.defaults[k];
 function markDefaults(){for(const b of all('#settings [data-def]'))b.setAttribute('aria-disabled',atDefault(b.dataset.def));}
 // A switch: its name and what it means are read out with it.
 const sw=(key,name,hint='')=>opt(key,`<button class="set" role="switch" data-sw="${key}" aria-labelledby="l-${key}"${hint?` aria-describedby="h-${key}"`:''}>${lab(name,hint,key)}<span class="sw" aria-hidden="true"></span></button>`);
 // A row of choices, one of them picked.
-const picks=(key,name,list,hint='')=>opt(key,`<div class="set many" role="group" aria-labelledby="l-${key}">${lab(name,hint,key)}<span class="seg">${list.map(([v,text])=>`<button data-do="set:${key}:${v}" data-pick="${key}:${v}">${text}</button>`).join('')}</span></div>`);
+const picks=(key,name,list,hint='',id=key)=>opt(key,`<div class="set many" role="group" aria-labelledby="l-${id}">${lab(name,hint,id)}<span class="seg">${list.map(([v,text])=>`<button data-do="set:${key}:${v}" data-pick="${key}:${v}">${text}</button>`).join('')}</span></div>`,id);
 const times=list=>list.map(s=>[s,span_of(s)]);
 const range=(key,name,min,max,step)=>opt(key,`<label class="set">${lab(name,'',key)}<input type="range" data-set="${key}" min="${min}" max="${max}" step="${step}"></label>`);
 const swatch=(key,name)=>opt(key,`<label class="set">${lab(name,'',key)}<input type="color" data-set="${key}"></label>`);
@@ -1161,7 +1229,8 @@ const SKY={night:'<linearGradient id="sky-night" x1="0" y1="0" x2="0" y2="1"><st
  sunset:'<path fill="url(#sky-dusk)" d="M-24-24h48v48h-48z"/><circle cx="5" cy="5" r="8.5" fill="#ffe8a8"/><g fill="#ffa07c"><path d="M-24-6q6-1 8-4q5-3 9 1q6 0 9 3q-13 2-26 0z"/><path d="M3-12q6-1 8-3q5-2 8 1q4 0 7 2q-11 2-23 0z"/></g><path fill="none" stroke="#2c0d36" stroke-width="1.3" stroke-linecap="round" d="M-10-15q3-3 5 0q2-3 5 0M-2-8q2-2 3.5 0q1.5-2 3.5 0"/><path fill="#bd5a81" d="M-24 6q7-7 12-3t10 6t13-1t13-2v18h-48z"/><path fill="url(#sky-dusk-water)" d="M-24 10h48v14h-48z"/><path stroke="#ffe0a0" stroke-width="1.2" stroke-linecap="round" d="M-1 12.5h12M2 15.5h6"/><path fill="#59225a" d="M-24 9l3-5 2 4 2-7 3 9C-9 13-6 17 0 24h-24zM24 9C15 12 11 16 6 24h18z"/><path fill="#2b0e33" d="M-24 19q14-3 24 2q12-2 24-7v10h-48z"/><path fill="#2b0e33" d="M14 19q2-5 0-9q-5 1-6-2q2-4 6-2q2-4 6-2q5 1 3 5q-2 3-6 1q-1 4 0 9z"/>',
  fireflies:'<radialGradient id="sky-fly"><stop offset="0" stop-color="#fbffd6"/><stop offset=".3" stop-color="#d9fb6a" stop-opacity=".7"/><stop offset="1" stop-color="#b8f04a" stop-opacity="0"/></radialGradient><path fill="#061a1c" d="M-24-24h48v48h-48z"/><ellipse cy="9" rx="30" ry="19" fill="#2f7a50"/><path fill="#14432d" d="M-26 12l5-12 4 7 4-13 6 14 4-5 4 7 5-9 4 9 5-16 6 15 5-6v13h-52z"/><path fill="#03100b" d="M-24-24h10q-3 22-1 34t9 14h-18zM24-24h-8q2 24 0 34t-8 14h16z"/><ellipse cx="-14" cy="-22" rx="16" ry="9" fill="#04140e"/><ellipse cx="17" cy="-23" rx="14" ry="8" fill="#04140e"/><path fill="#08261a" d="M-26 17q14-7 27-1t25-4v14h-52z"/><path fill="#030f09" d="M-18 26q0-10-5-14 7 3 8 9 0-8 4-12-1 8 1 12 2-6 6-7-4 5-3 12zM6 26q1-8-2-13 5 4 6 8 1-7 6-10-3 6-2 10 2-4 5-4-3 4-3 9z"/><g fill="url(#sky-fly)"><circle cx="-6" cy="-7" r="7"/><circle cx="8" cy="2" r="5.5"/><circle cx="-11" cy="8" r="4"/><circle cx="9" cy="-13" r="3.5"/><circle cx="1" cy="14" r="4.5"/></g><g fill="#dcff78"><circle cx="-1" cy="2" r=".8"/><circle cx="12" cy="10" r=".7"/><circle cx="3" cy="-5" r=".6"/></g>',
  blossom:'<path fill="#2a1836" d="M-24-24h48v48h-48z"/><path d="M26-12C14-8 6-10-3-1M8-8C7 0 2 5-5 6" fill="none" stroke="#7a4c70" stroke-width="2.4" stroke-linecap="round"/><g fill="#ffb3d1"><circle cx="-3" cy="-1" r="5"/><circle cx="8" cy="-10" r="4"/><circle cx="-6" cy="7" r="3.4"/><circle cx="17" cy="-9" r="4.5"/></g><g fill="#fff0f6"><circle cx="-3" cy="-1" r="1.4"/><circle cx="17" cy="-9" r="1.3"/></g><g fill="#ff9fc4"><ellipse cx="-14" cy="-6" rx="3" ry="1.7" transform="rotate(30 -14 -6)"/><ellipse cx="10" cy="12" rx="3" ry="1.7" transform="rotate(-25 10 12)"/></g>',
- own:'<path class="own-sky" d="M-24-24h48L-24 24z"/><path class="own-bar" d="M24-24v48h-48z"/>'};
+ own:'<path class="own-sky" d="M-24-24h48L-24 24z"/><path class="own-bar" d="M24-24v48h-48z"/>',
+ custom:'<path fill="#4a3a8a" d="M-24-24h24v24h-24z"/><path fill="#c4507a" d="M0-24h24v24H0z"/><path fill="#2a8f7f" d="M-24 0h24v24h-24z"/><path fill="#e9b44c" d="M0 0h24v24H0z"/>'};
 // The skies as they were before, for whoever liked them better: their drawings wait in #og-art,
 // which takes the new ones' place, and the styles of the new ones are put away.
 const OG_SKY={night:'<path fill="#10153a" d="M-24-24h48v48h-48z"/><circle cx="8" cy="-8" r="6.5" fill="#f4ebc6"/><g fill="#fff"><circle cx="-13" cy="-9" r="1.3"/><circle cx="-5" cy="5" r=".9"/><circle cx="11" cy="10" r="1.2"/><circle cx="-14" cy="12" r=".8"/><circle cx="0" cy="-16" r=".9"/></g>',
@@ -1181,6 +1250,27 @@ function dress(on){const kept=$('#og-art');if(on===og||!kept)return;og=on;
  for(const k in OG_SKY){const g=$(`#settings [data-do="set:theme:${k}"] g[clip-path]`);if(g)g.innerHTML=(on?OG_SKY:SKY)[k];}}
 const skies=()=>`<div class="skies" role="group" aria-label="${T('Theme')}">`+'<svg class="defs" width="0" height="0" aria-hidden="true"><defs><clipPath id="sky-clip"><circle r="24"/></clipPath><radialGradient id="sky-shade" cx=".32" cy=".28" r=".85"><stop offset="0" stop-color="#fff" stop-opacity=".35"/><stop offset=".5" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".45"/></radialGradient><linearGradient id="sky-dusk" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1b1446"/><stop offset=".5" stop-color="#6e2a6e"/><stop offset=".8" stop-color="#d9586f"/><stop offset="1" stop-color="#ffb066"/></linearGradient></defs></svg>'
  +Object.keys(SKY).map(k=>`<button class="sky" data-do="set:theme:${k}" data-pick="theme:${k}"><svg viewBox="-44 -30 88 60" aria-hidden="true"><path class="rim back" d="M-38 0A38 12 0 0 1 38 0" transform="rotate(-18)"/><g clip-path="url(#sky-clip)">${(og&&OG_SKY[k])||SKY[k]}</g><circle r="24" fill="url(#sky-shade)"/><path class="rim" d="M-38 0A38 12 0 0 0 38 0" transform="rotate(-18)"/></svg><span>${T(THEMES[k][0])}</span></button>`).join('')+'</div>';
+// ---- The advanced theme. Each colour: its name in the settings file (src/model.rs has the same list),
+// what it is called, what the picker shows while it is not chosen, and the same in dark mode. ----
+const CUSTOM=[
+ ['Home screen',[['sky','Background and title bar','#0d1130'],['home_text','Planet names and clock','#cfd4ff'],['cloud','Cloud','#eef1ff'],['cloud_text','Writing in the cloud','#171c45']]],
+ ['Bars',[['bar','Bar background','#20265a'],['bar_text','Bar writing','#eef1ff'],['icon','Bar icons','#eef1ff'],['field','Address field','#0d1130'],['field_text','Address field writing','#eef1ff'],['hover','Under the mouse','#39428c'],['bar_edge','Bar borders','#20265a']]],
+ ['Tabs',[['tab','Tab','#20265a'],['tab_text','Tab writing','#eef1ff'],['tab_on','Open tab','#eef1ff'],['tab_on_text','Open tab writing','#171c45']]],
+ ['Highlights and buttons',[['accent','Highlight','#eef1ff'],['accent_text','Writing on the highlight','#171c45'],['button','Buttons and switches','#20265a','#eef1ff'],['button_text','Button writing','#ffffff','#171c45']]],
+ ['Menus and panels',[['menu','Menu background','#eef1ff','#000000'],['menu_text','Menu writing','#171c45','#eef1ff'],['menu_soft_text','Menu small print','#4a5188','#a9afd8'],['menu_hover','Menu row under the mouse','#cfd6fb','#1d1f35'],['menu_line','Menu lines','#e0e4fa','#23253b']]],
+ ['Settings page',[['page','Page background','#eef1ff','#000000'],['card','Cards','#ffffff','#0e0f18'],['page_text','Page writing','#171c45','#eef1ff'],['page_soft_text','Page small print','#4a5188','#a9afd8'],['page_line','Page lines','#e0e4fa','#23253b'],['control_edge','Button and field borders','#7b83bd','#6d72a3'],['nav','Section list background','#20265a','#0e0f18'],['nav_text','Section list writing','#eef1ff']]]];
+const CUSTOM_KEYS=CUSTOM.flatMap(g=>g[1].map(c=>c[0]));
+const CUSTOM_SHOWN=Object.fromEntries(CUSTOM.flatMap(g=>g[1].map(([k,,light,dark])=>[k,[light,dark||light]])));
+// Ready-made colours to start from, in the order of the list above.
+const PRESETS={daylight:['Daylight','dbe6ff 1c2350 ffffff 171c45 f7f8ff 171c45 2c356e ffffff 171c45 dfe4fd b9c1ee e6eaff 2c356e 3b3fb0 ffffff 3b3fb0 ffffff 3b3fb0 ffffff f7f8ff 171c45 4a5188 dfe4fd d5daf5 eef1ff ffffff 171c45 4a5188 d5daf5 6a72ad ffffff 171c45'],
+ forest:['Forest','0b1f17 d6f2de dcf0e0 10301f 14402c eefaf0 bfe8c9 08170f e4f6e8 226044 2f6b4d 14402c d6f2de a8e6a3 0c2414 a8e6a3 0c2414 9bdc96 0c2414 10281c eefaf0 b4d6bf 1d4a33 24503a 0b1a12 122a1e eefaf0 b4d6bf 24503a 6f9e82 14402c eefaf0'],
+ rose:['Rose','fbe4ee 4a1232 ffffff 4a1232 f6c6da 4a1232 4a1232 ffffff 4a1232 eca8c6 c46a94 fadbe8 4a1232 8f2f5e ffffff 8f2f5e ffffff 8f2f5e ffffff fff5f9 3d0f29 7a3a5c f6dbe8 f0cfdf fff0f6 ffffff 3d0f29 7a3a5c f0cfdf a8648a 8f2f5e ffffff'],
+ contrast:['High contrast','000000 ffffff ffffff 000000 000000 ffffff ffffff 000000 ffffff 333333 ffffff 000000 ffffff ffd800 000000 ffd800 000000 ffd800 000000 000000 ffffff e0e0e0 333333 808080 000000 000000 ffffff e0e0e0 808080 ffffff 000000 ffffff']};
+const presetColours=name=>Object.fromEntries(PRESETS[name][1].split(' ').map((v,i)=>[CUSTOM_KEYS[i],'#'+v]));
+function advanced(){const starts=Object.entries(PRESETS).map(([k,[name,list]])=>`<button data-do="preset:${k}"><i class="dot" style="background:linear-gradient(135deg,#${list.split(' ')[0]} 50%,#${list.split(' ')[4]} 50%)" aria-hidden="true"></i>${T(name)}</button>`).join('');
+ return card(T('Advanced theme'),opt('custom',`<div class="set many" role="group" aria-labelledby="l-custom">${lab(T('Start from'),T('Then change any colour below. Default puts one back, and this one all of them.'),'custom')}<span class="seg">${starts}</span></div>`)
+   +picks('layout',T('Arranged like'),Object.entries(LAYOUTS).map(([k,[name]])=>[k,name]),'','adv-layout')
+   +CUSTOM.map(([group,list])=>`<div><h3>${T(group)}</h3>`+list.map(([k,name])=>swatch('custom.'+k,T(name))).join('')+'</div>').join(''));}
 // The icons to choose from; the pictures themselves are in the program too.
 const APP_ICONS={now:['Classic#icon',"<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"256\" height=\"256\" viewBox=\"0 0 100 100\"><rect width=\"100\" height=\"100\" rx=\"30\" fill=\"#171146\"></rect><ellipse cx=\"40\" cy=\"42\" rx=\"34\" ry=\"22\" fill=\"#d25fc0\" opacity=\".45\"></ellipse><ellipse cx=\"62\" cy=\"62\" rx=\"32\" ry=\"22\" fill=\"#3fa9e0\" opacity=\".5\"></ellipse><ellipse cx=\"54\" cy=\"50\" rx=\"22\" ry=\"16\" fill=\"#7d63ff\" opacity=\".6\"></ellipse><circle cx=\"18\" cy=\"20\" r=\"1.3\" fill=\"#fff\" opacity=\"1\"></circle><circle cx=\"82\" cy=\"18\" r=\"1\" fill=\"#fff\" opacity=\"1\"></circle><circle cx=\"86\" cy=\"72\" r=\"1.4\" fill=\"#fff\" opacity=\"1\"></circle><circle cx=\"14\" cy=\"74\" r=\"0.9\" fill=\"#fff\" opacity=\"1\"></circle><circle cx=\"62\" cy=\"12\" r=\"0.8\" fill=\"#fff\" opacity=\"1\"></circle><circle cx=\"30\" cy=\"88\" r=\"1\" fill=\"#fff\" opacity=\"1\"></circle><g transform=\"translate(50 50) rotate(-34) scale(1)\"><path d=\"M0 -38C18 -26 20 0 6 22C3 27 0 30 0 30C0 30-3 27-6 22C-20 0-18 -26 0 -38Z\" fill=\"#f7f5ff\"></path><path d=\"M0 -30V42\" fill=\"none\" stroke=\"#8a7fc4\" stroke-width=\"2.6\" stroke-linecap=\"round\"></path><path d=\"M0 -14L12 -22M0 0L14 -9M0 14L10 7M0 -8L-13 -16M0 8L-13 -1\" fill=\"none\" stroke=\"#8a7fc4\" stroke-width=\"1.4\" stroke-linecap=\"round\"></path></g></svg>"],
  moon:['Moon#icon',"<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"256\" height=\"256\" viewBox=\"0 0 100 100\"><defs><linearGradient id=\"a\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#0b0e2e\"/><stop offset=\"1\" stop-color=\"#33246b\"/></linearGradient></defs><rect width=\"100\" height=\"100\" rx=\"30\" fill=\"url(#a)\"/><path d=\"M62 14a34 34 0 1 0 24 52A29 29 0 0 1 62 14z\" fill=\"#ffe9a8\"/><g transform=\"translate(52 50) rotate(32) scale(.82)\"><path d=\"M0 -38C18 -26 20 0 6 22C3 27 0 30 0 30C0 30-3 27-6 22C-20 0-18 -26 0 -38Z\" fill=\"#f7f5ff\"/><path d=\"M0 -30V42\" fill=\"none\" stroke=\"#8a7fc4\" stroke-width=\"3\" stroke-linecap=\"round\"/><path d=\"M0 -14L12 -22M0 0L14 -9M0 14L10 7M0 -8L-13 -16M0 8L-13 -1\" fill=\"none\" stroke=\"#8a7fc4\" stroke-width=\"1.8\" stroke-linecap=\"round\"/></g><circle cx=\"18\" cy=\"20\" r=\"1.5\" fill=\"#fff\"/><circle cx=\"84\" cy=\"30\" r=\"1.1\" fill=\"#fff\"/><circle cx=\"24\" cy=\"80\" r=\"1\" fill=\"#fff\"/><circle cx=\"78\" cy=\"86\" r=\"1.4\" fill=\"#fff\"/></svg>"],
@@ -1192,8 +1282,9 @@ const APP_ICONS={now:['Classic#icon',"<svg xmlns=\"http://www.w3.org/2000/svg\" 
 const iconRow=()=>picks('app_icon',T('App icon'),Object.entries(APP_ICONS).map(([k,[name,art]])=>[k,`<img class="appicon" src="data:image/svg+xml,${encodeURIComponent(art)}" width="36" height="36" alt=""><span>${T(name)}</span>`]),T('For the window, the taskbar and the shortcuts.'));
 const BODIES={
  look:()=>card(T('Theme'),opt('theme',`<div><span class="sr" id="l-theme">${T('Theme')}</span>`+skies()+'</div>')+sw('og_themes',T('Original themes'),T('The night, aurora, sea, sunset and fireflies skies as they were before.'))+sw('og_planets',T('Original planets'),T('The planets as they were drawn before.'))+'<div class="own">'+swatch('own_sky',T('Sky'))+swatch('own_bar',T('Bars'))+'</div>'+opt('accent',`<div class="set"><label class="lab" for="accent" id="l-accent">${T('Highlight colour')}</label><input id="accent" type="color" data-set="accent"></div>`))
+  +'<div class="adv"></div>'
   +card(T('Light and dark'),sw('dark_sites',T('Dark mode'),T('Websites with a dark look use it, and settings, panels and menus turn black.'))+sw('dark_pages',T('Darken bright websites'),T('For sites without a dark look. Starts working after a restart.'))+sw('colorblind',T('Colourblind mode'),T('Blue and orange instead of red and green, with marks and shapes besides the colour.')))
-  +card(T('Layout'),picks('layout',T('Arranged like'),Object.entries(LAYOUTS).map(([k,[name]])=>[k,name]),T("Tabs, buttons and side bars where that browser has them. The colours and art stay Featherfall's."))+sw('vertical_tabs',T('Tabs down the side'))+range('corners',T('Corners'),0,32,1)+range('planet_size',T('Planet size'),70,130,5)+sw('motion',T('Animations')))
+  +card(T('Layout'),picks('layout',T('Arranged like'),Object.entries(LAYOUTS).map(([k,[name]])=>[k,name]),T("Tabs, buttons and side bars where that browser has them. The colours and art stay Featherfall's."))+sw('vertical_tabs',T('Tabs down the side'))+range('bar_size',T('Address bar size'),80,150,5)+range('tab_size',T('Tab size'),80,150,5)+range('corners',T('Corners'),0,32,1)+range('planet_size',T('Planet size'),70,130,5)+sw('motion',T('Animations')))
   +card(T('App icon'),iconRow())
   +card(T('Home screen'),sw('stars',T('Stars'))+sw('shooting_star',T('Shooting star'))+sw('clock',T('Clock')))
   +card(T('Background picture'),`<div class="opt"><label class="row" tabindex="0" role="button"><span>${T('Choose a picture')}</span><b aria-hidden="true">›</b><input id="pick" type="file" accept="image/*" hidden></label><span class="sr" id="l-picture">${T('Background picture')}</span>`+def('picture',' l-picture','data-def="picture" data-do="nopicture"')+'</div>')
@@ -1223,7 +1314,8 @@ function updateRows(){const st=S.updateState,why={failed:T('That did not work. C
 function wire(el){
  for(const input of el.querySelectorAll('[data-set]'))input.onchange=()=>say('set:'+input.dataset.set,input.value);
  // Seen while it is dragged; kept when let go.
- for(const input of el.querySelectorAll('input[type=range],input[type=color]'))input.oninput=()=>{const kept=S.settings;S.settings={...kept,[input.dataset.set]:input.value};looks();S.settings=kept;};
+ for(const input of el.querySelectorAll('input[type=range],input[type=color]'))input.oninput=()=>{const kept=S.settings,[key,part]=input.dataset.set.split('.');
+  S.settings={...kept,[key]:part?{...kept[key],[part]:input.value}:input.value};looks();S.settings=kept;};
  for(const input of el.querySelectorAll('[data-send]')){input.closest('label').onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();input.click()}};
   input.onchange=async()=>{const file=input.files[0];input.value='';if(!file)return;if(file.size>16*1024*1024)return ff.note('That file is too big.');say(input.dataset.send,await file.text());};}
  const proxy=el.querySelector('#proxy');if(proxy){const box=proxy.querySelector('input');proxy.onsubmit=e=>{e.preventDefault();say('set:proxy',box.value)};box.onchange=()=>say('set:proxy',box.value);}
@@ -1244,11 +1336,13 @@ function sortRows(box){box.textContent='';S.shortcuts.forEach((url,i)=>{const na
   line.prepend(mark(url,favicons));box.append(line);});}
 // Puts what is chosen now into the section on screen. What is being typed is left alone.
 function sync(box){const s=S.settings,q=sel=>box.querySelector(sel),free=el=>el&&el!==document.activeElement;
+ // The advanced theme's rows are there only while it is the theme.
+ const adv=q('.adv');if(adv){if(s.theme!=='custom')adv.textContent='';else if(!adv.firstChild){adv.innerHTML=advanced();wire(adv);}}
  for(const b of box.querySelectorAll('[data-sw]')){const k=b.dataset.sw,on=k==='suggestions'?s[k]!==false:!!s[k];b.setAttribute('aria-checked',on);b.dataset.do=`set:${k}:${!on}`;}
  for(const b of box.querySelectorAll('[data-pick]')){const[k,v]=b.dataset.pick.split(':');b.setAttribute('aria-pressed',String(s[k]??({language:'en',layout:'featherfall'}[k]??''))===v);}
  const list=q('[data-set=translate_to]');if(list)redraw(list,S.languages,()=>{list.textContent='';list.add(new Option(T('Same as Featherfall'),''));for(const[code,name]of S.languages||[])list.add(new Option(name,code));});
- for(const input of box.querySelectorAll('[data-set]')){if(!free(input))continue;const k=input.dataset.set,v=s[k];
-  input.value=input.type==='color'?(COLOUR.test(v)?v:k==='accent'?'#eef1ff':'#000000'):k==='corners'?v??32:k==='planet_size'?v??100:v||'';}
+ for(const input of box.querySelectorAll('[data-set]')){if(!free(input))continue;const k=input.dataset.set,part=k.startsWith('custom.')&&k.slice(7),v=part?s.custom?.[part]:s[k];
+  input.value=input.type==='color'?(COLOUR.test(v)?v:part?CUSTOM_SHOWN[part][s.dark_sites?1:0]:k==='accent'?'#eef1ff':'#000000'):k==='corners'?v??32:k.endsWith('_size')?v??100:v||'';}
  if(q('.own'))q('.own').hidden=s.theme!=='own';
  for(const[part,colour]of[['.own-sky',s.own_sky],['.own-bar',s.own_bar]])if(q(part))q(part).style.fill=COLOUR.test(colour)?colour:'#888';
  if(free(q('#proxy input')))q('#proxy input').value=s.proxy||'';
@@ -1489,6 +1583,7 @@ addEventListener('click',e=>{if(dragged){dragged=false;if(e.detail)return}
  else if(d==='unname')say('rename',S.shortcuts[+arg]+' ');
   else if(d==='move'){const[i,by]=arg.split(':').map(Number);say('move',S.shortcuts[i]+' '+(i+by));}
  else if(d==='set'){const j=arg.indexOf(':');say('set:'+arg.slice(0,j),arg.slice(j+1));}
+ else if(d==='preset')say('set:custom',JSON.stringify(presetColours(arg)));
  else if(d.startsWith('pw-'))vaultClick(d,el,arg);
  else{if(d==='clear'){const b=el.querySelector('b');b.textContent=T('Clearing…');setTimeout(()=>b.innerHTML=MORE,3000);}if(d==='reload'){el.classList.remove('spin');void el.offsetWidth;el.classList.add('spin');}say(d,arg);}
 });
@@ -1502,7 +1597,7 @@ addEventListener('keydown',e=>{const k=e.key.toLowerCase();
  else if(e.ctrlKey&&k==='l'){($('#top').hidden?$('#where'):$('#addr')).focus();}else return;e.preventDefault();});
 addEventListener('contextmenu',e=>{if(!e.target.closest('input'))e.preventDefault();const p=e.target.closest('.planet[data-url]');if(p)openPlanetMenu(p,e.clientX,e.clientY);const t=e.target.closest('#tabs .tab');if(t)openTabMenu(t);});
 // The home screen fills the room under the tabs, or, in another layout, the room a page would have.
-function fit(){let left=vertical()?220:0,top=left?0:60,right=0;
+function fit(){const dt=(step(S.settings.tab_size)-100)*2/5;let left=vertical()?220+dt*2:0,top=left?0:60+dt,right=0;
  if(layout!=='featherfall'){const r=$('#room').getBoundingClientRect();left=r.left;top=r.top;right=innerWidth-r.right;}
  const s=Math.min((innerWidth-left-right)/1280,(innerHeight-top)/800);$('#stage').style.transform=`translate(calc(-50% + ${(left-right)/2}px),calc(-50% + ${top/2}px)) scale(${s})`;$('#stage').style.setProperty('--k',Math.min(1.45,Math.max(1,.8/s)));}
 addEventListener('resize',fit);fit();

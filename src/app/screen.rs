@@ -90,7 +90,8 @@ impl App {
                     (0.0, 0.0, area.width, area.height)
                 } else {
                     let settings = &self.saved.settings;
-                    let room = look::room(&settings.layout, settings.vertical_tabs);
+                    let room = look::room(&settings.layout, settings.vertical_tabs)
+                        .sized(settings.bar_size, settings.tab_size);
                     let window = (area.width, area.height);
                     let second = beside.map(|_| there);
                     look::page_box(window, &room, !self.panel.is_empty(), second)
@@ -168,13 +169,14 @@ impl App {
         self.send_icons()?;
         let tab = &self.tabs[self.current()];
         let settings = &self.saved.settings;
-        // In the dark the settings are black, and their title bar with them.
-        let sky = if tab.settings && settings.dark_sites {
+        // In the dark the settings are black, and their title bar with them; the advanced
+        // theme's title bar keeps the colour chosen for it.
+        let sky = if tab.settings && settings.dark_sites && settings.theme != "custom" {
             [0; 3]
         } else {
             look::sky(
                 &settings.theme,
-                &settings.own_sky,
+                settings.chosen_sky(),
                 tab.private,
                 settings.og_themes,
             )
