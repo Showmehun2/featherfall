@@ -29,9 +29,6 @@ pub fn guard(
 ) {
     let web = view.webview();
     downloads::follow(&web, id, &rules, &proxy);
-    if rules.borrow().block {
-        add_filter(&web, &blocker::content_rules());
-    }
     let p = proxy.clone();
     web.connect_uri_notify(move |web| {
         if let Some(url) = web.uri() {
@@ -85,12 +82,51 @@ pub fn guard(
     shortcuts(view, proxy);
 }
 
-/// Compiles rules in WebKit's own form and puts them on the view. WebKit then stops what they
-/// name itself, before it is asked for.
-fn add_filter(web: &webkit2gtk::WebView, rules: &str) {
-    let Some(manager) = web.user_content_manager() else {
+/// A list that WebKit compiled, held for as long as this is.
+pub struct Filter(*mut sys::WebKitUserContentFilter);
+
+impl Drop for Filter {
+    fn drop(&mut self) {
+        // SAFETY: the one hold taken when it was made.
+        unsafe { sys::webkit_user_content_filter_unref(self.0) };
+    }
+}
+
+pub fn filter(view: &WebView, filters: &[Filter]) {
+    let Some(manager) = view.webview().user_content_manager() else {
         return;
     };
+    // SAFETY: the manager and each filter are alive; the manager takes its own hold.
+    unsafe {
+        sys::webkit_user_content_manager_remove_all_filters(manager.to_glib_none().0);
+        for filter in filters {
+            sys::webkit_user_content_manager_add_filter(manager.to_glib_none().0, filter.0);
+        }
+    }
+}
+
+/// What a compile in progress needs when it ends.
+struct Wanted {
+    rules: Rc<RefCell<Rules>>,
+    proxy: EventLoopProxy<Told>,
+    asked: u32,
+    name: &'static str,
+}
+
+/// Compiles each list in WebKit's own form. WebKit then stops and hides what it names by
+/// itself. The old ones are dropped at once; `Told::Filtered` says when a new one is ready.
+pub fn compile(
+    lists: Vec<(&'static str, String)>,
+    rules: &Rc<RefCell<Rules>>,
+    proxy: &EventLoopProxy<Told>,
+) {
+    let asked = {
+        let mut held = rules.borrow_mut();
+        held.asked += 1;
+        held.filters.clear();
+        held.asked
+    };
+    let _ = proxy.send_event(Told::Filtered);
     let Some(folder) = crate::platform::data_home() else {
         return;
     };
@@ -105,7 +141,7 @@ fn add_filter(web: &webkit2gtk::WebView, rules: &str) {
         data: *mut c_void,
     ) {
         // SAFETY: `data` is the box made below, taken back exactly once, here.
-        let manager = unsafe { Box::from_raw(data.cast::<webkit2gtk::UserContentManager>()) };
+        let wanted = unsafe { Box::from_raw(data.cast::<Wanted>()) };
         let mut error = std::ptr::null_mut();
         // SAFETY: WebKit hands this callback the store it was called on and its result.
         let filter = unsafe {
@@ -113,34 +149,48 @@ fn add_filter(web: &webkit2gtk::WebView, rules: &str) {
         };
         if filter.is_null() {
             if !error.is_null() {
-                // SAFETY: an error that WebKit made is ours to free.
-                unsafe { glib::ffi::g_error_free(error) };
+                // SAFETY: an error that WebKit made, with its text, is ours to read and free.
+                unsafe {
+                    let text = std::ffi::CStr::from_ptr((*error).message).to_string_lossy();
+                    eprintln!("featherfall: the {} filter: {text}", wanted.name);
+                    glib::ffi::g_error_free(error);
+                }
             }
-            eprintln!("featherfall: the content filter could not be made");
             return;
         }
-        // SAFETY: both are alive; the manager keeps its own hold on the filter.
-        unsafe {
-            sys::webkit_user_content_manager_add_filter(manager.to_glib_none().0, filter);
-            sys::webkit_user_content_filter_unref(filter);
+        let filter = Filter(filter);
+        let mut rules = wanted.rules.borrow_mut();
+        if rules.asked == wanted.asked {
+            rules.filters.push(filter);
+            let _ = wanted.proxy.send_event(Told::Filtered);
         }
     }
 
-    let source = glib::Bytes::from(rules.as_bytes());
-    let data = Box::into_raw(Box::new(manager));
-    // SAFETY: the path and the name end in a zero and are copied by WebKit, as is the source;
-    // the callback takes the box back.
-    unsafe {
-        let store = sys::webkit_user_content_filter_store_new(path.as_ptr());
-        sys::webkit_user_content_filter_store_save(
-            store,
-            c"featherfall".as_ptr(),
-            source.to_glib_none().0,
-            std::ptr::null_mut(),
-            Some(saved),
-            data.cast(),
-        );
-        glib::gobject_ffi::g_object_unref(store.cast());
+    for (name, list) in lists {
+        let Ok(id) = CString::new(name) else {
+            continue;
+        };
+        let source = glib::Bytes::from_owned(list.into_bytes());
+        let data = Box::into_raw(Box::new(Wanted {
+            rules: rules.clone(),
+            proxy: proxy.clone(),
+            asked,
+            name,
+        }));
+        // SAFETY: the path and the name end in a zero and are copied by WebKit, the source is
+        // held by it; the callback takes the box back.
+        unsafe {
+            let store = sys::webkit_user_content_filter_store_new(path.as_ptr());
+            sys::webkit_user_content_filter_store_save(
+                store,
+                id.as_ptr(),
+                source.to_glib_none().0,
+                std::ptr::null_mut(),
+                Some(saved),
+                data.cast(),
+            );
+            glib::gobject_ffi::g_object_unref(store.cast());
+        }
     }
 }
 

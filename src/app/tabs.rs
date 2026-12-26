@@ -44,6 +44,15 @@ impl App {
             builder = win::prepare(builder, id, &self.rules, &self.tint, &self.proxy);
         }
         let view = platform::build(builder, &self.window)?;
+        #[cfg(not(windows))]
+        {
+            let on = {
+                let rules = self.rules.borrow();
+                let url = self.index(id).map_or("", |i| self.tabs[i].url.as_str());
+                (rules.block || rules.hide) && !rules.is_off(url, private)
+            };
+            win::filter(&view, &self.rules, on);
+        }
         if let Err(e) = win::guard(&view, id, private, self.rules.clone(), self.proxy.clone()) {
             eprintln!("featherfall: {e}");
         }

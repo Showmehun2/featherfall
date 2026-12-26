@@ -5,14 +5,16 @@ A first version. Windows is the main one; these two use WebKit, which offers les
 **Works:** the home screen and themes, tabs, private tabs, bookmarks, history, the password
 manager, downloads, settings and languages.
 
-**Ad and tracker blocking** is a short built-in list of hosts, given to the engine. The big
-filter lists are not applied to requests. On Linux their rules for hiding parts of a page are.
+**Ad, tracker and cookie pop-up blocking** uses the same lists as on Windows, turned into the
+form WebKit reads: WebKit itself then stops the requests and hides the boxes. A few kinds of
+rule have no such form and are left out, so a little more gets through than on Windows. The
+shield does not count what was stopped, and a page opened in the first seconds after starting
+may be loaded before the lists are ready.
 
 **Missing on both:** extensions, tabs that sleep, updating itself, screenshots, a find bar (a
 small box asks instead) and do-not-track headers.
 
-**Missing on macOS too:** the built-in blocking, browser shortcut keys while a website has the
-keyboard, and hiding parts of pages.
+**Missing on macOS too:** browser shortcut keys while a website has the keyboard.
 
 **Downloads** are never opened from the browser, only shown in their folder.
 

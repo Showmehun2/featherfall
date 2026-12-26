@@ -67,28 +67,34 @@ const SMALLEST_LIST: usize = 10_000;
 const LARGEST_LIST: u64 = 20 * 1024 * 1024;
 /// How many class names and ids of one page are looked up.
 const MOST_NAMES: usize = 20_000;
-/// The built-in blocked hosts in the form WebKit reads, for the engines that do their own
-/// blocking. Only what comes from another site than the page is stopped.
+/// The lists switched on, each in the form WebKit reads, for the engines that do their own
+/// blocking. One each: an exception only reaches the rules of its own list.
 #[cfg(not(windows))]
-pub fn content_rules() -> String {
-    let rules: Vec<serde_json::Value> = ADS_RULES
-        .lines()
-        .chain(TRACKER_RULES.lines())
-        .filter_map(|line| line.strip_prefix("||")?.split_once('^'))
-        .map(|(host, _)| {
-            serde_json::json!({
-                "trigger": {
-                    "url-filter": format!(
-                        "^[a-z]+://([^/]*\\.)?{}[:/]",
-                        host.replace('.', "\\.")
-                    ),
-                    "load-type": ["third-party"],
-                },
-                "action": { "type": "block" },
-            })
+pub fn content_rules(folder: &Path, on: On) -> Vec<(&'static str, String)> {
+    parts(on)
+        .filter_map(|part| {
+            // Only a set that keeps its text can be turned into WebKit's form.
+            let mut set = FilterSet::new(true);
+            set.add_filter_list(part.built_in.into(), ParseOptions::default());
+            if let Ok(text) = std::fs::read_to_string(folder.join(part.file)) {
+                set.add_filter_list(text, ParseOptions::default());
+            }
+            let (rules, _) = set.into_content_blocking().ok()?;
+            // WebKit takes a list with no rules for a broken one.
+            if rules.is_empty() {
+                return None;
+            }
+            let name = part.file.strip_suffix(".txt").unwrap_or(part.file);
+            let name = if name == "easylist" {
+                "ads"
+            } else if name == "easyprivacy" {
+                "trackers"
+            } else {
+                name
+            };
+            Some((name, serde_json::to_string(&rules).ok()?))
         })
-        .collect();
-    serde_json::Value::Array(rules).to_string()
+        .collect()
 }
 
 const ADS_RULES: &str = "\
@@ -167,12 +173,12 @@ pub fn start(
     folder: PathBuf,
     proxy: Option<String>,
     mut on: On,
-    built: impl Fn(Engine) + Send + 'static,
+    built: impl Fn(Engine, On) + Send + 'static,
 ) -> Sender<Option<On>> {
     let (ask, asked) = channel::<Option<On>>();
     let again = ask.clone();
     std::thread::spawn(move || {
-        built(build(&folder, on));
+        built(build(&folder, on), on);
         let lists = folder.clone();
         std::thread::spawn(move || {
             if refresh(&lists, proxy.as_deref()) {
@@ -183,7 +189,7 @@ pub fn start(
             // Only what was asked for last is built.
             let waiting = std::iter::once(first).chain(asked.try_iter());
             on = waiting.flatten().last().unwrap_or(on);
-            built(build(&folder, on));
+            built(build(&folder, on), on);
         }
     });
     ask
@@ -561,7 +567,7 @@ mod tests {
             dir.clone(),
             Some("nonsense://".into()),
             ADS,
-            move |engine| {
+            move |engine, _| {
                 let _ = built.send(blocks(&engine, "https://ad.test/a.js", PAGE, "script"));
             },
         );
@@ -626,14 +632,32 @@ mod tests {
 
     #[cfg(not(windows))]
     #[test]
-    fn webkit_is_given_each_built_in_host_for_other_sites_only() {
-        let rules: serde_json::Value = serde_json::from_str(&super::content_rules()).unwrap();
-        let first = &rules[0];
-        assert_eq!(
-            first["trigger"]["url-filter"],
-            r"^[a-z]+://([^/]*\.)?doubleclick\.net[:/]"
-        );
-        assert_eq!(first["trigger"]["load-type"][0], "third-party");
-        assert!(rules.as_array().unwrap().len() >= 13);
+    fn webkit_is_given_the_whole_of_each_list_switched_on() {
+        let folder = std::env::temp_dir().join(format!("ff-webkit-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(
+            folder.join("easylist.txt"),
+            "/ff-banner.js\n@@||good.example^\n##.ff-ad\n",
+        )
+        .unwrap();
+        let on = super::On {
+            ads: true,
+            trackers: false,
+            cookies: false,
+        };
+        let lists = super::content_rules(&folder, on);
+        std::fs::remove_dir_all(&folder).unwrap();
+        assert_eq!(lists.len(), 1);
+        assert_eq!(lists[0].0, "ads");
+        let rules: Vec<serde_json::Value> = serde_json::from_str(&lists[0].1).unwrap();
+        let has = |kind: &str, part: &str| {
+            rules
+                .iter()
+                .any(|r| r["action"]["type"] == kind && r.to_string().contains(part))
+        };
+        assert!(has("block", "ff-banner"));
+        assert!(has("block", "doubleclick"), "the built-in rules too");
+        assert!(has("ignore-previous-rules", "good"));
+        assert!(has("css-display-none", ".ff-ad"));
     }
 }

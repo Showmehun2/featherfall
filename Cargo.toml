@@ -27,6 +27,10 @@ zeroize = "1"
 tao = "0.38"
 wry = "0.58"
 
+# The lists in the form that WebKit reads.
+[target.'cfg(not(windows))'.dependencies]
+adblock = { version = "0.14", default-features = false, features = ["content-blocking"] }
+
 [target.'cfg(target_os = "linux")'.dependencies]
 gtk = "0.19"
 webkit2gtk = { version = "3", features = ["v2_38"] }
@@ -34,6 +38,10 @@ webkit2gtk-sys = { version = "3", features = ["v2_38"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 muda = { version = "0.17", default-features = false }
+block2 = "0.6"
+objc2 = "0.6"
+objc2-foundation = { version = "0.3", features = ["NSError", "NSString"] }
+objc2-web-kit = { version = "0.3", features = ["WKContentRuleList", "WKContentRuleListStore", "WKUserContentController", "block2"] }
 
 [target.'cfg(windows)'.dependencies]
 webview2-com = "0.39"

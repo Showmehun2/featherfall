@@ -19,6 +19,8 @@ use crate::model;
 
 #[cfg(target_os = "linux")]
 pub mod linux;
+#[cfg(not(target_os = "linux"))]
+mod mac;
 
 /// Whether a hole can be cut into a page for a popup of the browser's own to show through.
 /// Where it cannot, the page is put out of sight meanwhile.
@@ -38,6 +40,25 @@ pub struct Rules {
     pub started: RefCell<Vec<(usize, downloads::webview::Handle)>>,
     pub clean_links: bool,
     pub popups: VecDeque<Popup>,
+    /// The lists as WebKit compiled them.
+    pub filters: Vec<Filter>,
+    /// Counts the times they were asked for, so that a late one of before is left out.
+    pub asked: u32,
+}
+
+#[cfg(target_os = "linux")]
+pub use linux::{Filter, compile};
+#[cfg(not(target_os = "linux"))]
+pub use mac::{Filter, compile};
+
+/// Puts the compiled lists on a page view, or takes them off it.
+pub fn filter(view: &WebView, rules: &Rc<RefCell<Rules>>, on: bool) {
+    let rules = rules.borrow();
+    let filters: &[Filter] = if on { &rules.filters } else { &[] };
+    #[cfg(target_os = "linux")]
+    linux::filter(view, filters);
+    #[cfg(not(target_os = "linux"))]
+    mac::filter(view, filters);
 }
 
 impl Rules {

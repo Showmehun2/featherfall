@@ -84,6 +84,12 @@ pub enum Told {
     Key(&'static str),
     FullScreen(usize, bool),
     Lists(Box<Engine>),
+    /// The lists in WebKit's form, to be compiled.
+    #[cfg(not(windows))]
+    Rules(Vec<(&'static str, String)>),
+    /// One of them is compiled and waits for the pages.
+    #[cfg(not(windows))]
+    Filtered,
     /// What the search engine thinks was being typed.
     Searches(String, Vec<String>),
     /// A download waits in the rules.
@@ -443,6 +449,25 @@ impl App {
                 eprintln!("featherfall: {e}");
             }
         }
+        #[cfg(not(windows))]
+        {
+            drop(rules);
+            self.filter_pages();
+        }
+    }
+
+    /// Puts the compiled lists on each page, or takes them off where its site is left alone.
+    #[cfg(not(windows))]
+    pub(super) fn filter_pages(&self) {
+        for tab in &self.tabs {
+            if let Some(view) = &tab.view {
+                let on = {
+                    let rules = self.rules.borrow();
+                    (rules.block || rules.hide) && !rules.is_off(&tab.url, tab.private)
+                };
+                win::filter(view, &self.rules, on);
+            }
+        }
     }
 }
 
@@ -588,12 +613,17 @@ fn start(events: &EventLoop<Told>) -> Result<App, Box<dyn std::error::Error>> {
     });
     let engines = proxy.clone();
     let on = switched_on(&saved.settings);
+    #[cfg(not(windows))]
+    let listed = folder.join("lists");
     let lists = blocker::start(
         folder.join("lists"),
         started_proxy.clone(),
         on,
-        move |engine| {
+        move |engine, _on| {
             let _ = engines.send_event(Told::Lists(Box::new(engine)));
+            // Turning the lists over takes a moment, so it is done here, off the window's thread.
+            #[cfg(not(windows))]
+            let _ = engines.send_event(Told::Rules(blocker::content_rules(&listed, _on)));
         },
     );
 

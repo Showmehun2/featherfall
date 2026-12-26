@@ -61,6 +61,8 @@ impl App {
                     self.tabs[i].tidy = TIDY;
                     if moved {
                         self.zoom_to_site(i);
+                        #[cfg(not(windows))]
+                        self.filter_pages();
                     }
                     self.save();
                 }
@@ -94,6 +96,10 @@ impl App {
                 self.layout()?;
             }
             Told::Lists(engine) => self.rules.borrow_mut().engine = Some(*engine),
+            #[cfg(not(windows))]
+            Told::Rules(lists) => win::compile(lists, &self.rules, &self.proxy),
+            #[cfg(not(windows))]
+            Told::Filtered => self.filter_pages(),
             Told::Cleared => return Ok(true),
             Told::PageIcon(id, data) => {
                 if let Some(i) = self.index(id)
