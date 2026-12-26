@@ -513,7 +513,7 @@ fn start(events: &EventLoop<Told>) -> Result<App, Box<dyn std::error::Error>> {
         .build(events)?;
     // At once, so that no white strip shows while the engine starts.
     let s = &saved.settings;
-    let sky = look::sky(&s.theme, &s.own_sky, false, s.og_themes);
+    let sky = look::sky(&s.theme, s.chosen_sky(), false, s.og_themes);
     win::title_bar(&window, sky);
     // Again at each start: an update writes the shortcuts anew.
     if s.app_icon != "now" {

@@ -252,7 +252,9 @@ pub fn import_settings(text: &str, saved: &mut Saved) -> Result<(), Refused> {
             }
             match value {
                 Value::String(text) => saved.settings.set(name, text),
-                Value::Bool(_) | Value::Number(_) => saved.settings.set(name, &value.to_string()),
+                Value::Bool(_) | Value::Number(_) | Value::Object(_) => {
+                    saved.settings.set(name, &value.to_string());
+                }
                 _ => {}
             }
         }
@@ -340,6 +342,8 @@ mod tests {
     fn settings_go_out_and_come_back() {
         let mut saved = Saved::at_start(None, true);
         saved.settings.set("theme", "sea");
+        saved.settings.set("custom.sky", "#123456");
+        saved.settings.set("bar_size", "125");
         saved.settings.set("sleep_after", "90");
         saved.settings.set("blocker", "false");
         saved.settings.set("proxy", "10.0.0.1:80");

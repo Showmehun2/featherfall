@@ -23,7 +23,7 @@ function fakeApp(WORDS) {
     settings: { theme: 'night', search: 'google', blocker: true, cookie_popups: true, block_permissions: true, strict_tracking: true,
       do_not_track: true, clean_links: true, sleep_after: 30, close_after: 300, round: true, motion: true, share_processes: false,
       restore_tabs: false, clear_on_close: false, dark_sites: true, extensions: false, proxy_on: false, proxy: '', corners: 32, planet_size: 100,
-      vertical_tabs: false, dark_pages: false, update_check: true, language: 'en',
+      vertical_tabs: false, dark_pages: false, update_check: true, bar_size: 100, tab_size: 100, custom: {}, language: 'en',
       accent: '', own_sky: '#0d1130', own_bar: '#20265a', colorblind: false, stars: true, shooting_star: true, clock: false,
       trackers: true, suggestions: true, translate_to: '', og_themes: false, og_planets: false, layout: 'featherfall', app_icon: 'now' },
     names: {}, planets: {},
@@ -31,7 +31,7 @@ function fakeApp(WORDS) {
     tabs: [], marks: [], seen: [], query: '', current: 0, next: 1, panel: '', icons: {}, memory: 212, sent: [], extensions: ['A <b>bad</b> name'],
   };
   // The app sends the defaults along; the page has none of its own.
-  S.defaults = { ...S.settings };
+  S.defaults = { ...S.settings, custom: {} };
   const tab = () => S.tabs.find((t) => t.id === S.current);
   const newTab = (priv) => {
     if (S.tabs.length >= 12) return;
@@ -174,7 +174,10 @@ function fakeApp(WORDS) {
     else if (cmd === 'background') { S.picture = arg; window.ff.background(arg); }
     else if (cmd === 'nopicture') window.ff.background(null);
     else if (cmd === 'ready') window.ff.background(null);
-    else if (cmd === 'default') S.settings[arg] = S.defaults[arg];
+    else if (cmd === 'default' && arg.startsWith('custom.')) delete S.settings.custom[arg.slice(7)];
+    else if (cmd === 'default') S.settings[arg] = JSON.parse(JSON.stringify(S.defaults[arg]));
+    else if (cmd === 'set:custom') S.settings.custom = JSON.parse(arg);
+    else if (cmd.startsWith('set:custom.')) { if (arg) S.settings.custom[cmd.slice(11)] = arg; }
     else if (cmd.startsWith('set:')) {
       const k = cmd.slice(4);
       S.settings[k] = typeof S.settings[k] === 'boolean' ? arg === 'true' : typeof S.settings[k] === 'number' ? +arg : arg;
@@ -2311,6 +2314,7 @@ async function layouts(browser, errors) {
   await tabsAndPopups(browser, errors);
   await home(browser, errors);
   await layouts(browser, errors);
+  await sizesAndColours(browser, errors);
   await languages(browser, errors);
   await planets(browser, errors);
 
@@ -2442,5 +2446,256 @@ async function planets(browser, errors) {
   await p.press('#newsite', 'Enter');
   await wait(1600);
   assert.strictEqual(await p.locator('.planet[data-url="reddit.com"]').count(), 1);
+  await p.close();
+}
+
+// ---- The sizes of the address bar and of the tabs, and the advanced theme. ----
+async function sizesAndColours(browser, errors) {
+  const p = await browser.newPage({ viewport: { width: 1280, height: 860 } });
+  p.on('pageerror', (e) => errors.push(e.message));
+  p.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
+  await p.addInitScript(fakeApp, WORDS);
+  await p.route('http://ff.test/', (r) => r.fulfill({ contentType: 'text/html; charset=utf-8', body: HTML }));
+  await p.goto('http://ff.test/');
+  const wait = (ms) => p.waitForTimeout(ms);
+  await wait(500);
+  const app = async (cmd, arg = '') => { await p.evaluate(([c, a]) => window.app.command(c, a), [cmd, String(arg)]); await wait(80); };
+  const shot = async (name) => shots && p.screenshot({ path: path.join(shots, name + '.png') });
+  const last = () => p.evaluate(() => window.app.S.sent.filter((m) => !['suggest', 'hole', 'lookup'].includes(m[0])).at(-1));
+  // src/look.rs `room` and `sized`, whose numbers its own tests check against the page's styles.
+  const ROOMS = { chrome: [42, 46, 0, 0, 0], edge: [40, 44, 0, 46, 6], firefox: [48, 46, 0, 0, 0], brave: [44, 46, 0, 0, 0], opera: [44, 44, 48, 0, 0], operagx: [42, 46, 56, 0, 4] };
+  const pageBox = (layout, vertical, bar, tab, [w, h]) => {
+    const dh = (bar - 100) * 2 / 5, dt = (tab - 100) * 2 / 5;
+    let left, top, right, bottom;
+    if (layout === 'featherfall') [left, top, right, bottom] = [vertical ? 220 : 24, vertical ? 78 : 138, 24, 16];
+    else { const [strip, th, sl, sr, gap] = ROOMS[layout]; [left, top, right, bottom] = [sl + gap + (vertical ? 220 : 0), (vertical ? 0 : strip) + th, sr + gap, gap]; }
+    top += dh + (vertical ? 0 : dt); if (vertical) left += 2 * dt;
+    return [left, top, w - left - right, h - top - bottom];
+  };
+  // Nothing of the bar or the tabs leaves the window, lies under the page or lies over another.
+  const wrong = (box) => p.evaluate((page) => {
+    const found = [...document.querySelectorAll('#tabs .tab, #tabs > .ib, #top .ib, #top .shield, #addr, #side .ib, #corner .ib')]
+      .filter((e) => e.offsetWidth && getComputedStyle(e).visibility !== 'hidden').map((e) => [e.id || e.getAttribute('aria-label') || e.className, e, e.getBoundingClientRect()]);
+    const out = [];
+    for (const [i, [name, e, r]] of found.entries()) {
+      // A full column of tabs scrolls.
+      const column = e.closest('body.vertical #tabs');
+      if (!column && (r.left < -1 || r.top < -1 || r.right > innerWidth + 1 || r.bottom > innerHeight + 1)) out.push(name + ' leaves the window');
+      if (!column && r.left < page[0] + page[2] - 1 && r.right > page[0] + 1 && r.top < page[1] + page[3] - 1 && r.bottom > page[1] + 1) out.push(name + ' lies under the page');
+      for (const [other, f, q] of found.slice(i + 1)) if (!e.contains(f) && !f.contains(e) && r.left < q.right - 3 && r.right > q.left + 3 && r.top < q.bottom - 3 && r.bottom > q.top + 3) out.push(name + ' over ' + other);
+    }
+    for (const sel of ['#tabs', '#top']) { const e = document.querySelector(sel), r = e.getBoundingClientRect();
+      if (r.width && r.left < page[0] + page[2] - 1 && r.right > page[0] + 1 && r.top < page[1] + page[3] - 1 && r.bottom > page[1] + 1) out.push(sel + ' reaches under the page'); }
+    return out;
+  }, box);
+  const height = (sel) => p.evaluate((sel) => document.querySelector(sel).getBoundingClientRect().height, sel);
+  const width = (sel) => p.evaluate((sel) => document.querySelector(sel).getBoundingClientRect().width, sel);
+
+  // Two sliders, each of which changes its own thing only.
+  await p.evaluate(() => { window.app.S.settings.shooting_star = false; });
+  await app('go', 'https://a.example/');
+  await wait(1200);
+  const before = { addr: await height('#addr'), tab: await height('#tabs .tab'), wide: await width('#tabs .tab') };
+  assert.deepStrictEqual(before, { addr: 46, tab: 40, wide: 190 }, 'as ever until chosen');
+  await app('set:bar_size', 150);
+  assert.deepStrictEqual([await height('#addr'), await height('#tabs .tab'), await width('#tabs .tab')], [66, 40, 190], 'the bar alone');
+  await app('set:bar_size', 100);
+  await app('set:tab_size', 150);
+  assert.deepStrictEqual([await height('#addr'), await height('#tabs .tab'), await width('#tabs .tab')], [46, 60, 285], 'the tabs alone');
+  await app('set:tab_size', 100);
+  await app('settings', 'look');
+  await wait(600);
+  for (const [key, v] of [['bar_size', 125], ['tab_size', 80]]) {
+    await p.locator(`#settings [data-set="${key}"]`).fill(String(v));
+    await wait(150);
+    assert.deepStrictEqual(await last(), ['set:' + key, String(v)]);
+    await p.click(`#settings [data-def="${key}"]`);
+    await wait(150);
+    assert.equal(await p.inputValue(`#settings [data-set="${key}"]`), '100', key + ': back to the default');
+  }
+
+  // Every layout, both ways round, large and small windows: the page is where the app puts it.
+  for (const [w, h] of [[1280, 860], [760, 520]]) {
+    for (const layout of ['featherfall', ...Object.keys(ROOMS)]) {
+      for (const [bar, tab] of [[150, 150], [80, 80], [150, 80], [80, 150]]) {
+        for (const vertical of [false, true]) {
+          const where = `${layout} ${w} bar ${bar} tabs ${tab}${vertical ? ' down the side' : ''}`;
+          await p.setViewportSize({ width: w, height: h });
+          await p.evaluate(([layout, bar, tab, vertical]) => { const { S, command } = window.app;
+            Object.assign(S.settings, { layout, bar_size: bar, tab_size: tab, vertical_tabs: vertical, motion: false, colorblind: bar === 80 }); S.panel = '';
+            for (let i = S.tabs.length; i > 1; i--) command('close', ''); for (let i = 0; i < 4; i++) command('new', '');
+            command('go', 'https://a.example/'); command('split', String(S.tabs[0].id)); }, [layout, bar, tab, vertical]);
+          await wait(150);
+          const box = pageBox(layout, vertical, bar, tab, [w, h]);
+          assert.deepStrictEqual(await wrong(box), [], where);
+          assert.ok(await width('#addr') >= 90, where + ': room to type in, ' + await width('#addr'));
+          // The settings tab stands where a page would.
+          await app('settings', 'look');
+          const got = await p.locator('#settings').boundingBox();
+          assert.deepStrictEqual([got.x, got.y, got.width, got.height].map(Math.round), box, where + ': settings');
+          await app('close');
+          if (w === 760 || bar === tab) {
+            await app('go', 'https://a.example/');
+            await p.evaluate((b) => { const e = document.createElement('div'); e.id = 'stand-in';
+              e.style.cssText = `position:fixed;z-index:1;left:${b[0]}px;top:${b[1]}px;width:${b[2]}px;height:${b[3]}px;background:#f4f4f6`; document.body.append(e); }, box);
+            await shot(`size-${layout}-${w}-${bar}-${tab}${vertical ? '-side' : ''}`);
+            await p.evaluate(() => document.getElementById('stand-in').remove());
+          }
+        }
+      }
+      // A popup over the page is cut out of it, where it is now.
+      await p.evaluate(() => { const { S, command } = window.app; S.settings.vertical_tabs = false; command('go', 'https://a.example/'); });
+      await wait(150);
+      await p.locator('#tabs .tab').first().click({ button: 'right' });
+      await wait(400);
+      const [menu, hole] = await p.evaluate(() => { const r = document.getElementById('tabmenu').getBoundingClientRect(); return [[r.left, r.top, r.width, r.height], window.app.S.hole]; });
+      hole.split(' ').slice(0, 4).forEach((v, i) => assert.ok(Math.abs(v - menu[i]) <= 1, `${layout}: hole ${hole}, menu ${menu}`));
+      await p.keyboard.press('Escape');
+      // A tab is still dragged along the row.
+      const first = await p.evaluate(() => window.app.S.tabs[0].id), from = await p.locator('#tabs .tab').first().boundingBox(), to = await p.locator('#tabs .tab').nth(2).boundingBox();
+      await p.mouse.move(from.x + 20, from.y + from.height / 2);
+      await p.mouse.down();
+      await p.mouse.move(to.x + to.width - 3, to.y + to.height / 2, { steps: 6 });
+      await p.mouse.up();
+      await wait(150);
+      assert.deepStrictEqual(await last(), ['tabmove', first + ' 2'], layout);
+    }
+  }
+  await p.setViewportSize({ width: 1280, height: 860 });
+  await p.evaluate(() => { const { S, command } = window.app; Object.assign(S.settings, { layout: 'featherfall', bar_size: 100, tab_size: 100, colorblind: false });
+    for (let i = S.tabs.length; i > 0; i--) command('close', ''); });
+
+  // The advanced theme: a theme like the others, whose rows are there only while it is chosen.
+  await app('settings', 'look');
+  await wait(600);
+  assert.equal(await p.locator('#settings .adv *').count(), 0);
+  await p.click('#settings [data-pick="theme:custom"]');
+  await wait(300);
+  const keys = await p.$$eval('#settings .adv input[type=color]', (l) => l.map((e) => e.dataset.set));
+  assert.equal(keys.length, 32, 'every colour has a picker');
+  assert.equal(await p.locator('#settings .adv .opt:not(:has([data-def]))').count(), 0);
+  assert.equal(await p.locator('#settings .adv [data-pick^="layout:"]').count(), 7);
+  await p.click('#settings .adv [data-pick="layout:edge"]');
+  await wait(300);
+  assert.deepStrictEqual(await last(), ['set:layout', 'edge']);
+  await app('set:layout', 'featherfall');
+  // Until a colour is chosen, nothing but the sky's picture differs from a plain night.
+  const paint = () => p.evaluate(() => ['#top', '#addr', '#tabs', '#tabs .tab.on', '#settings', '#settings nav', '#settings .rows', 'body'].map((q) => {
+    const c = getComputedStyle(document.querySelector(q)); return c.color + ' ' + c.backgroundColor; }));
+  const plain = await paint();
+  await app('set:theme', 'night');
+  assert.deepStrictEqual(await paint(), plain);
+  await app('set:theme', 'custom');
+  // A colour shows while it is picked, is kept when let go, and Default puts it back.
+  const colour = (sel, what = 'backgroundColor') => p.evaluate(([q, w]) => getComputedStyle(document.querySelector(q))[w], [sel, what]);
+  await p.evaluate(() => { const i = document.querySelector('#settings [data-set="custom.bar"]'); i.value = '#224466'; i.dispatchEvent(new Event('input', { bubbles: true })); });
+  assert.equal(await colour('#top'), 'rgb(34, 68, 102)', 'live');
+  await p.locator('#settings [data-set="custom.bar"]').fill('#336699');
+  await wait(200);
+  assert.deepStrictEqual(await last(), ['set:custom.bar', '#336699']);
+  await p.click('#settings [data-def="custom.bar"]');
+  await wait(200);
+  assert.deepStrictEqual(await last(), ['default', 'custom.bar']);
+  assert.equal(await colour('#top'), 'rgb(32, 38, 90)');
+  // Each colour alone reaches what it names.
+  const SHOWS = { sky: ['body'], bar: ['#top'], bar_text: ['#top', 'color'], icon: ['#top .ib', 'color'], field: ['#addr'], field_text: ['#addr', 'color'], bar_edge: ['#top', 'boxShadow'],
+    tab: ['#tabs .tab:not(.on)'], tab_text: ['#tabs .tab:not(.on)', 'color'], tab_on: ['#tabs .tab.on'], tab_on_text: ['#tabs .tab.on', 'color'], accent: ['#settings nav [aria-current]'],
+    accent_text: ['#settings nav [aria-current]', 'color'], button: ['#settings .seg [aria-pressed=true]'], button_text: ['#settings .seg [aria-pressed=true]', 'color'],
+    page: ['#settings'], card: ['#settings .rows'], page_text: ['#settings .spage h1', 'color'], page_soft_text: ['#settings .card h2', 'color'], page_line: ['#settings .rows>*+*', 'borderTopColor'],
+    control_edge: ['#settings .def', 'borderTopColor'], nav: ['#settings nav'], nav_text: ['#settings nav button:not([aria-current])', 'color'] };
+  await app('new');
+  await app('go', 'https://b.example/');
+  await app('settings', 'look');
+  await wait(600);
+  for (const [key, [sel, what]] of Object.entries(SHOWS)) {
+    await app('set:custom.' + key, '#ff0102');
+    await wait(350);
+    assert.match(await colour(sel, what), /rgb\(255, 1, 2\)/, key);
+    await app('default', 'custom.' + key);
+  }
+  await app('set:layout', 'chrome');
+  await app('set:custom.bar_text', '#01ff02');
+  await app('set:custom.tab_on_text', '#ff0102');
+  await wait(350);
+  assert.equal(await colour('#tabs .tab.on', 'color'), 'rgb(255, 1, 2)', 'the open tab keeps its own writing colour');
+  await app('default', 'custom');
+  await app('set:layout', 'featherfall');
+  // Menus, over a page and in either mode.
+  for (const dark of [false, true]) {
+    await app('set:dark_sites', dark);
+    await app('set:custom.menu', '#ff0102');
+    await app('set:custom.menu_text', '#01ff02');
+    await app('panel', 'menu');
+    await wait(500);
+    assert.deepStrictEqual([await colour('#panel'), await colour('#panel .row', 'color')], ['rgb(255, 1, 2)', 'rgb(1, 255, 2)'], 'menu, dark ' + dark);
+    await app('panel', '');
+    await app('default', 'custom');
+  }
+  // Home: the cloud and what stands on the sky.
+  await app('new');
+  await wait(1600);
+  await app('set:custom.cloud', '#ff0102');
+  await app('set:custom.cloud_text', '#01ff02');
+  await app('set:custom.home_text', '#0201ff');
+  await wait(400);
+  assert.deepStrictEqual([await colour('.cloudsvg .body', 'fill'), await colour('#where', 'color'), await colour('.planet span', 'color')], ['rgb(255, 1, 2)', 'rgb(1, 255, 2)', 'rgb(2, 1, 255)']);
+  await app('default', 'custom');
+  await app('close');
+
+  // The ready-made colours: every one names every colour, and its writing can be read.
+  await app('settings', 'look');
+  await wait(600);
+  const lum = (c) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4))
+    .reduce((t, v, i) => t + v * [0.2126, 0.7152, 0.0722][i], 0);
+  const contrast = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((m, n) => n - m); return (x + 0.05) / (y + 0.05); };
+  const PAIRS = [['home_text', 'sky'], ['cloud_text', 'cloud'], ['bar_text', 'bar'], ['bar_text', 'sky'], ['icon', 'bar'], ['icon', 'sky'], ['field_text', 'field'], ['bar_text', 'hover'], ['tab_text', 'tab'], ['tab_text', 'bar'],
+    ['tab_on_text', 'tab_on'], ['accent_text', 'accent'], ['button_text', 'button'], ['menu_text', 'menu'], ['menu_soft_text', 'menu'], ['menu_text', 'menu_hover'], ['page_text', 'page'],
+    ['page_text', 'card'], ['page_soft_text', 'page'], ['page_soft_text', 'card'], ['nav_text', 'nav']];
+  const poor = [];
+  for (const name of ['daylight', 'forest', 'rose', 'contrast']) {
+    await p.click(`#settings [data-do="preset:${name}"]`);
+    await wait(400);
+    const [cmd, arg] = await last(), chosen = JSON.parse(arg);
+    assert.equal(cmd, 'set:custom');
+    assert.deepStrictEqual(Object.keys(chosen), keys.map((k) => k.slice(7)), name);
+    for (const [text, back] of PAIRS) if (contrast(chosen[text], chosen[back]) < 4.5) poor.push(`${name}: ${text} on ${back} ${contrast(chosen[text], chosen[back]).toFixed(1)}`);
+    await shot(`advanced-${name}-settings`);
+    await p.evaluate(() => document.querySelector('#settings .adv').scrollIntoView());
+    await shot(`advanced-${name}-rows`);
+    await app('go', 'https://c.example/');
+    await app('panel', 'menu');
+    await wait(500);
+    await shot(`advanced-${name}-menu`);
+    await app('panel', '');
+    await p.locator('#tabs .tab').first().click({ button: 'right' });
+    await wait(300);
+    await shot(`advanced-${name}-tabmenu`);
+    await p.keyboard.press('Escape');
+    await app('new');
+    await wait(1600);
+    await shot(`advanced-${name}-home`);
+    for (const layout of ['chrome', 'operagx']) { await app('set:layout', layout); await app('go', 'https://d.example/'); await wait(500); await shot(`advanced-${name}-${layout}`); await app('home'); await wait(300); }
+    await app('set:layout', 'featherfall');
+    await app('close');
+    await app('settings', 'look');
+    await wait(600);
+  }
+  assert.deepStrictEqual(poor, []);
+  // A private tab keeps its own look; all of them go back at once; another theme takes no colour along.
+  await app('private');
+  await wait(300);
+  assert.equal(await colour('body'), 'rgb(19, 15, 48)');
+  await app('close');
+  await app('settings', 'look');
+  await wait(600);
+  await app('set:theme', 'night');
+  assert.equal(await colour('#top'), 'rgb(32, 38, 90)');
+  assert.equal(await p.locator('#settings .adv *').count(), 0);
+  await app('set:theme', 'custom');
+  await wait(200);
+  await p.click('#settings [data-def="custom"]');
+  await wait(300);
+  assert.deepStrictEqual(await last(), ['default', 'custom']);
+  assert.deepStrictEqual(await paint(), plain);
   await p.close();
 }

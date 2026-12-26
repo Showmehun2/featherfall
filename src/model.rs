@@ -57,6 +57,11 @@ pub struct Settings {
     pub corners: u32,
     /// Size of the planets, in percent.
     pub planet_size: u32,
+    /// Sizes of the address bar and of the tabs, in percent: two settings of their own.
+    pub bar_size: u32,
+    pub tab_size: u32,
+    /// The colours of the theme "custom" that were chosen, by their names in [`COLOURS`].
+    pub custom: BTreeMap<String, String>,
     /// The highlight colour as `#rrggbb`; empty for the theme's own.
     pub accent: String,
     /// Sky and bar colour of the theme "own".
@@ -108,6 +113,9 @@ impl Default for Settings {
             close_after: 300,
             corners: 32,
             planet_size: 100,
+            bar_size: 100,
+            tab_size: 100,
+            custom: BTreeMap::new(),
             accent: String::new(),
             own_sky: "#0d1130".into(),
             own_bar: "#20265a".into(),
@@ -140,7 +148,7 @@ pub fn icon_resource(name: &str) -> u16 {
         .map_or(1, |(number, _)| number)
 }
 
-pub const THEMES: [&str; 7] = [
+pub const THEMES: [&str; 8] = [
     "night",
     "aurora",
     "sea",
@@ -148,6 +156,42 @@ pub const THEMES: [&str; 7] = [
     "fireflies",
     "blossom",
     "own",
+    "custom",
+];
+/// What the theme "custom" gives a colour of its own; ui/index.html says what each is.
+pub const COLOURS: [&str; 32] = [
+    "sky",
+    "home_text",
+    "cloud",
+    "cloud_text",
+    "bar",
+    "bar_text",
+    "icon",
+    "field",
+    "field_text",
+    "hover",
+    "bar_edge",
+    "tab",
+    "tab_text",
+    "tab_on",
+    "tab_on_text",
+    "accent",
+    "accent_text",
+    "button",
+    "button_text",
+    "menu",
+    "menu_text",
+    "menu_soft_text",
+    "menu_hover",
+    "menu_line",
+    "page",
+    "card",
+    "page_text",
+    "page_soft_text",
+    "page_line",
+    "control_edge",
+    "nav",
+    "nav_text",
 ];
 pub const LAYOUTS: [&str; 7] = [
     "featherfall",
@@ -160,6 +204,8 @@ pub const LAYOUTS: [&str; 7] = [
 ];
 pub const CORNERS: std::ops::RangeInclusive<u32> = 0..=32;
 pub const PLANET_SIZE: std::ops::RangeInclusive<u32> = 70..=130;
+/// Of the address bar and of the tabs, in steps of five.
+pub const BAR_SIZE: std::ops::RangeInclusive<u32> = 80..=150;
 /// Longest name a shortcut can be given, in characters.
 const NAME: usize = 24;
 
@@ -219,8 +265,21 @@ impl Settings {
         settings
     }
 
+    /// The sky colour the person chose, for the theme that has one.
+    pub fn chosen_sky(&self) -> &str {
+        if self.theme == "custom" {
+            self.custom.get("sky").map_or("", String::as_str)
+        } else {
+            &self.own_sky
+        }
+    }
+
     /// Puts one setting back as a first start has it. Unknown names are ignored.
     pub fn reset(&mut self, name: &str) {
+        if let Some(colour) = name.strip_prefix("custom.") {
+            self.custom.remove(colour);
+            return;
+        }
         use serde_json::{Value, from_value, to_value};
         let (Ok(Value::Object(mut now)), Ok(Value::Object(mut first))) =
             (to_value(&*self), to_value(Self::defaults()))
@@ -240,6 +299,14 @@ impl Settings {
 
     /// Changes one setting by name. Unknown names and values are ignored.
     pub fn set(&mut self, name: &str, value: &str) {
+        if let Some(colour) = name.strip_prefix("custom.") {
+            if COLOURS.contains(&colour) && is_colour(value) {
+                self.custom.insert(colour.into(), value.into());
+            } else if value.is_empty() {
+                self.custom.remove(colour);
+            }
+            return;
+        }
         let flag = match name {
             "blocker" => &mut self.blocker,
             "trackers" => self.trackers.get_or_insert(false),
@@ -279,6 +346,28 @@ impl Settings {
                 };
                 if let Ok(number) = value.parse::<u32>() {
                     *field = number.clamp(*range.start(), *range.end());
+                }
+                return;
+            }
+            "bar_size" | "tab_size" => {
+                let field = if name == "bar_size" {
+                    &mut self.bar_size
+                } else {
+                    &mut self.tab_size
+                };
+                if let Ok(number) = value.parse::<u32>() {
+                    let number = number.clamp(*BAR_SIZE.start(), *BAR_SIZE.end());
+                    *field = (number + 2) / 5 * 5;
+                }
+                return;
+            }
+            // All the colours at once: a ready-made set, or a settings file's.
+            "custom" => {
+                if let Ok(chosen) = serde_json::from_str::<BTreeMap<String, String>>(value) {
+                    self.custom.clear();
+                    for (name, value) in chosen {
+                        self.set(&format!("custom.{name}"), &value);
+                    }
                 }
                 return;
             }
@@ -700,6 +789,64 @@ mod tests {
             settings.reset(name);
         }
         assert_eq!(settings, Settings::defaults());
+    }
+
+    #[test]
+    fn the_sizes_keep_to_their_steps_and_each_is_its_own() {
+        let mut s = Settings::default();
+        for (given, kept) in [
+            ("150", 150),
+            ("999", 150),
+            ("0", 80),
+            ("113", 115),
+            ("x", 115),
+        ] {
+            s.set("bar_size", given);
+            assert_eq!((s.bar_size, s.tab_size), (kept, 100), "{given}");
+        }
+        s.set("tab_size", "85");
+        s.reset("bar_size");
+        assert_eq!((s.bar_size, s.tab_size), (100, 85));
+    }
+
+    #[test]
+    fn only_colours_of_the_list_are_taken() {
+        let mut s = Settings::default();
+        s.set("custom.sky", "#12abEF");
+        s.set("custom.sky", "red");
+        s.set("custom.bar", "#fff;}");
+        s.set("custom.nothing", "#000000");
+        assert_eq!(s.custom.len(), 1);
+        assert_eq!(s.chosen_sky(), "#0d1130", "another theme's sky");
+        s.set("theme", "custom");
+        assert_eq!(s.chosen_sky(), "#12abEF");
+        s.set(
+            "custom",
+            r##"{"bar":"#000000","nav":"url(x)","odd":"#000000"}"##,
+        );
+        assert_eq!(s.custom.keys().collect::<Vec<_>>(), ["bar"]);
+        s.set("custom", "not a list");
+        assert_eq!(s.custom.len(), 1);
+        s.set("custom.tab", "#010101");
+        s.reset("custom.bar");
+        assert_eq!(s.custom.keys().collect::<Vec<_>>(), ["tab"]);
+        s.reset("custom");
+        assert!(s.custom.is_empty());
+    }
+
+    #[test]
+    fn the_page_has_the_same_colours_in_the_same_order() {
+        let page = include_str!("../ui/index.html");
+        let list = &page[page.find("const CUSTOM=[").unwrap()..];
+        let list = &list[..list.find("const CUSTOM_KEYS").unwrap()];
+        let named: Vec<&str> = list
+            .split("['")
+            .skip(1)
+            .filter_map(|part| part.split_once("','"))
+            .map(|(key, _)| key)
+            .filter(|key| key.bytes().all(|b| b.is_ascii_lowercase() || b == b'_'))
+            .collect();
+        assert_eq!(named, COLOURS);
     }
 
     #[test]
