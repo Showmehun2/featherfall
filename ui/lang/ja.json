@@ -385,5 +385,9 @@
 "That is not the recovery key.": "回復キーが違います。",
 "Minimize": "最小化",
 "Maximize": "最大化",
-"Close window": "ウィンドウを閉じる"
+"Close window": "ウィンドウを閉じる",
+"Import from Firefox": "Firefox からインポート",
+"From Firefox: {cookies} cookies, {pages} history pages, {marks} bookmarks.": "Firefox から: Cookie {cookies} 件、履歴 {pages} 件、ブックマーク {marks} 件。",
+"Firefox was not found on this computer.": "このコンピューターに Firefox が見つかりません。",
+"From Firefox come cookies, history and bookmarks. For passwords, save them to a file in Firefox and import that file on the Passwords page.": "Firefox から Cookie、履歴、ブックマークを取り込みます。パスワードは Firefox でファイルに保存し、パスワードのページで読み込んでください。"
 }

@@ -385,5 +385,9 @@
 "That is not the recovery key.": "Ez nem a helyreállító kulcs.",
 "Minimize": "Kis méret",
 "Maximize": "Teljes méret",
-"Close window": "Ablak bezárása"
+"Close window": "Ablak bezárása",
+"Import from Firefox": "Importálás Firefoxból",
+"From Firefox: {cookies} cookies, {pages} history pages, {marks} bookmarks.": "Firefoxból: {cookies} süti, {pages} előzményoldal, {marks} könyvjelző.",
+"Firefox was not found on this computer.": "A Firefox nem található ezen a számítógépen.",
+"From Firefox come cookies, history and bookmarks. For passwords, save them to a file in Firefox and import that file on the Passwords page.": "A Firefoxból a sütik, az előzmények és a könyvjelzők jönnek át. A jelszavakat a Firefoxban mentsd fájlba, majd importáld azt a Jelszavak oldalon."
 }

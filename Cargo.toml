@@ -26,6 +26,7 @@ zeroize = "1"
 
 tao = "0.38"
 wry = "0.58"
+rusqlite = { version = "0.44.0", features = ["bundled"] }
 
 # The lists in the form that WebKit reads.
 [target.'cfg(not(windows))'.dependencies]

@@ -390,5 +390,9 @@
 "That is not the recovery key.": "Das ist nicht der Wiederherstellungsschlüssel.",
 "Minimize": "Minimieren",
 "Maximize": "Maximieren",
-"Close window": "Fenster schließen"
+"Close window": "Fenster schließen",
+"Import from Firefox": "Aus Firefox importieren",
+"From Firefox: {cookies} cookies, {pages} history pages, {marks} bookmarks.": "Aus Firefox: {cookies} Cookies, {pages} Verlaufsseiten, {marks} Lesezeichen.",
+"Firefox was not found on this computer.": "Firefox wurde auf diesem Computer nicht gefunden.",
+"From Firefox come cookies, history and bookmarks. For passwords, save them to a file in Firefox and import that file on the Passwords page.": "Aus Firefox kommen Cookies, Verlauf und Lesezeichen. Passwörter in Firefox in eine Datei speichern und diese auf der Passwortseite importieren."
 }

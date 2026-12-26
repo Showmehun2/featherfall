@@ -49,6 +49,30 @@ $g.CopyFromScreen($b.Location,[System.Drawing.Point]::Empty,$b.Size)
 $i.Save('${file}')`);
 }
 
+// A Firefox of our own for the import: one profile with two cookies, a page and a bookmark.
+const roaming = fs.mkdtempSync(path.join(os.tmpdir(), 'ff-roaming-'));
+function fakeFirefox() {
+  const root = path.join(roaming, 'Mozilla', 'Firefox'), profile = path.join(root, 'Profiles', 'one');
+  fs.mkdirSync(profile, { recursive: true });
+  fs.writeFileSync(path.join(root, 'profiles.ini'), '[Profile0]\nName=one\nIsRelative=1\nPath=Profiles/one\nDefault=1\n');
+  execFileSync('python', ['-c', `
+import sqlite3, sys, time
+folder, later = sys.argv[1], int(time.time()) + 3600
+db = sqlite3.connect(folder + '/cookies.sqlite')
+db.execute('CREATE TABLE moz_cookies (originAttributes, name, value, host, path, expiry, lastAccessed, isSecure, isHttpOnly, sameSite)')
+db.execute("INSERT INTO moz_cookies VALUES ('', 'under', 'domain', '.ff-fox.invalid', '/', ?, 1, 0, 0, 0)", (later,))
+db.execute("INSERT INTO moz_cookies VALUES ('', 'only', 'host', 'ff-fox.invalid', '/', ?, 1, 0, 0, 0)", (later,))
+db.commit()
+db = sqlite3.connect(folder + '/places.sqlite')
+db.execute('CREATE TABLE moz_places (id INTEGER PRIMARY KEY, url, title, hidden, last_visit_date)')
+db.execute('CREATE TABLE moz_bookmarks (id INTEGER PRIMARY KEY, type, fk, title, dateAdded)')
+db.execute("INSERT INTO moz_places VALUES (1, 'https://fox-history.invalid/', 'Old page', 0, 5)")
+db.execute("INSERT INTO moz_places VALUES (2, 'https://fox-mark.invalid/', 'Marked', 0, NULL)")
+db.execute("INSERT INTO moz_bookmarks VALUES (1, 1, 2, 'Fox mark', 1)")
+db.commit()
+`, profile]);
+}
+
 const pages = () => browser.contexts().flatMap(c => c.pages());
 
 // One rule of our own, so that what our blocker does shows apart from what WebView2's own
@@ -58,7 +82,7 @@ fs.writeFileSync(path.join(data, 'Featherfall', 'lists', 'easylist.txt'), '/ff-t
 
 async function start() {
   app = spawn(exe, [], {
-    env: { ...process.env, LOCALAPPDATA: data, FEATHERFALL_TEST_PORT: String(PORT) },
+    env: { ...process.env, LOCALAPPDATA: data, APPDATA: roaming, FEATHERFALL_TEST_PORT: String(PORT) },
     stdio: 'inherit',
   });
   app.gone = new Promise(r => app.on('exit', code => r(code)));
@@ -670,6 +694,44 @@ go ${x} ${y}; [ff.mouse]::mouse_event(2,0,0,0,0); Start-Sleep -Milliseconds 400
     await until('the icon request at the proxy', () => through.some(u => u.startsWith('ff-icon.invalid:443')));
     await say('set:proxy_on', 'false');
     await stateWhere('off again', s => !s.settings.proxy_on);
+    proxy.close();
+  });
+
+  await check('import from Firefox brings cookies that the site is sent, history and bookmarks', async () => {
+    fakeFirefox();
+    const sent = {};
+    const proxy = http.createServer((req, res) => {
+      sent[req.url] = req.headers.cookie || '';
+      res.writeHead(200, { 'content-type': 'text/html' }).end('<title>fox</title>ok');
+    });
+    proxy.on('connect', (req, socket) => { socket.on('error', () => {}); socket.end('HTTP/1.1 502 Bad Gateway\r\n\r\n'); });
+    await new Promise(r => proxy.listen(0, '127.0.0.1', r));
+    await oneTab();
+    await ui.evaluate(() => {
+      const told = window.ff.note;
+      window.ff.note = text => { window.__note = text; told(text); };
+    });
+    await say('importfirefox');
+    await until('what was imported', () => ui.evaluate(() => window.__note));
+    assert.strictEqual(await ui.evaluate(() => window.__note), 'From Firefox: 2 cookies, 1 history pages, 1 bookmarks.');
+    await say('set:proxy', `127.0.0.1:${proxy.address().port}`);
+    await say('set:proxy_on', 'true');
+    await stateWhere('the setting', s => s.settings.proxy_on);
+    assert.strictEqual(await stop(), 0);
+    await start();
+    await say('new');
+    await open('http://www.ff-fox.invalid/under', 'www.ff-fox.invalid');
+    await until('the page under the site', () => 'http://www.ff-fox.invalid/under' in sent);
+    await open('http://ff-fox.invalid/itself', '/itself');
+    await until('the site itself', () => 'http://ff-fox.invalid/itself' in sent);
+    // A cookie for a site and all under it reaches both; one for the site alone does not.
+    assert.match(sent['http://www.ff-fox.invalid/under'], /under=domain/);
+    assert.doesNotMatch(sent['http://www.ff-fox.invalid/under'], /only=host/);
+    assert.match(sent['http://ff-fox.invalid/itself'], /only=host/);
+    await say('set:proxy_on', 'false');
+    await stateWhere('off again', s => !s.settings.proxy_on);
+    assert.strictEqual(await stop(), 0);
+    await start();
     proxy.close();
   });
 

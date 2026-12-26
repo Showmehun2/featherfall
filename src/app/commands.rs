@@ -21,6 +21,42 @@ impl App {
         }
     }
 
+    /// Takes over what this computer's Firefox has, and says what came.
+    pub(super) fn import_firefox(&mut self) -> String {
+        let Some(profile) = firefox::profile() else {
+            return "Firefox was not found on this computer.".into();
+        };
+        // The copies hold the logins' cookies: they lie in the browser's own folder and go
+        // at once.
+        let scratch = self.folder.join("firefox-copy");
+        let _ = std::fs::remove_dir_all(&scratch);
+        let now = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_or(0, |since| since.as_secs() as i64);
+        let found = match std::fs::create_dir_all(&scratch) {
+            Ok(()) => firefox::read(&profile, &scratch, now),
+            Err(_) => firefox::Found::default(),
+        };
+        if let Err(e) = std::fs::remove_dir_all(&scratch) {
+            eprintln!("featherfall: {e}");
+        }
+        let cookies = found
+            .cookies
+            .iter()
+            .filter(|c| self.ui.set_cookie(&c.for_engine()).is_ok())
+            .count();
+        let mut marks = 0;
+        for (url, title) in &found.bookmarks {
+            if !self.library.is_bookmarked(url) {
+                self.library.toggle_bookmark(url, title);
+                marks += usize::from(self.library.is_bookmarked(url));
+            }
+        }
+        let pages = self.library.take_history(found.history);
+        self.library.flush();
+        format!("From Firefox: {cookies} cookies, {pages} history pages, {marks} bookmarks.")
+    }
+
     /// Where the tab of this number stands.
     fn named(&self, id: &str) -> Option<usize> {
         id.parse().ok().and_then(|id| self.index(id))
@@ -373,6 +409,10 @@ impl App {
             "dl" => self.download(arg),
             "importbookmarks" => {
                 let said = self.import_bookmarks(arg);
+                self.note(&said)?;
+            }
+            "importfirefox" => {
+                let said = self.import_firefox();
                 self.note(&said)?;
             }
             "importsettings" => {

@@ -390,5 +390,9 @@
 "That is not the recovery key.": "Ce n’est pas la clé de récupération.",
 "Minimize": "Réduire",
 "Maximize": "Agrandir",
-"Close window": "Fermer la fenêtre"
+"Close window": "Fermer la fenêtre",
+"Import from Firefox": "Importer depuis Firefox",
+"From Firefox: {cookies} cookies, {pages} history pages, {marks} bookmarks.": "Depuis Firefox : {cookies} cookies, {pages} pages d’historique, {marks} marque-pages.",
+"Firefox was not found on this computer.": "Firefox est introuvable sur cet ordinateur.",
+"From Firefox come cookies, history and bookmarks. For passwords, save them to a file in Firefox and import that file on the Passwords page.": "De Firefox viennent les cookies, l’historique et les marque-pages. Pour les mots de passe, enregistrez-les dans un fichier depuis Firefox, puis importez-le sur la page des mots de passe."
 }

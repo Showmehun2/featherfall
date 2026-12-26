@@ -390,5 +390,9 @@
 "That is not the recovery key.": "Dat is niet de herstelsleutel.",
 "Minimize": "Minimaliseren",
 "Maximize": "Maximaliseren",
-"Close window": "Venster sluiten"
+"Close window": "Venster sluiten",
+"Import from Firefox": "Importeren uit Firefox",
+"From Firefox: {cookies} cookies, {pages} history pages, {marks} bookmarks.": "Uit Firefox: {cookies} cookies, {pages} pagina’s uit de geschiedenis, {marks} bladwijzers.",
+"Firefox was not found on this computer.": "Firefox is niet gevonden op deze computer.",
+"From Firefox come cookies, history and bookmarks. For passwords, save them to a file in Firefox and import that file on the Passwords page.": "Uit Firefox komen cookies, geschiedenis en bladwijzers. Sla wachtwoorden in Firefox op in een bestand en importeer dat op de wachtwoordpagina."
 }

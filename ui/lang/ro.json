@@ -395,5 +395,9 @@
 "That is not the recovery key.": "Aceasta nu este cheia de recuperare.",
 "Minimize": "Minimizează",
 "Maximize": "Maximizează",
-"Close window": "Închide fereastra"
+"Close window": "Închide fereastra",
+"Import from Firefox": "Importă din Firefox",
+"From Firefox: {cookies} cookies, {pages} history pages, {marks} bookmarks.": "Din Firefox: cookie-uri {cookies}, pagini din istoric {pages}, semne de carte {marks}.",
+"Firefox was not found on this computer.": "Firefox nu a fost găsit pe acest computer.",
+"From Firefox come cookies, history and bookmarks. For passwords, save them to a file in Firefox and import that file on the Passwords page.": "Din Firefox vin cookie-urile, istoricul și semnele de carte. Pentru parole, salvează-le într-un fișier din Firefox și importă fișierul pe pagina Parole."
 }

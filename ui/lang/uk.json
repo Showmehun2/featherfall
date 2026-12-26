@@ -400,5 +400,9 @@
 "That is not the recovery key.": "Це не той ключ відновлення.",
 "Minimize": "Згорнути",
 "Maximize": "Розгорнути",
-"Close window": "Закрити вікно"
+"Close window": "Закрити вікно",
+"Import from Firefox": "Імпорт із Firefox",
+"From Firefox: {cookies} cookies, {pages} history pages, {marks} bookmarks.": "Із Firefox: куки — {cookies}, сторінки історії — {pages}, закладки — {marks}.",
+"Firefox was not found on this computer.": "Firefox на цьому комп’ютері не знайдено.",
+"From Firefox come cookies, history and bookmarks. For passwords, save them to a file in Firefox and import that file on the Passwords page.": "Із Firefox переносяться куки, історія та закладки. Паролі збережіть у Firefox у файл та імпортуйте його на сторінці паролів."
 }

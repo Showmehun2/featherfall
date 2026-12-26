@@ -4,7 +4,7 @@ use std::cell::RefCell;
 use std::hash::{BuildHasher, RandomState};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use adblock::Engine;
 use serde_json::json;
@@ -29,6 +29,7 @@ use crate::compat::{BuilderExt, Environment, MemoryUsageLevel, ViewExt, WindowEx
 use crate::downloads::{self, webview};
 use crate::extras::{self, Closed, Sites};
 use crate::files;
+use crate::firefox;
 use crate::icons::{self, Icons};
 use crate::import;
 use crate::lang;

@@ -10,6 +10,7 @@ mod blocker;
 mod downloads;
 mod extras;
 mod files;
+mod firefox;
 mod icons;
 mod import;
 mod lang;

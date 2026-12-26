@@ -1,5 +1,6 @@
 //! Bookmarks and history, kept only in the data folder. Nothing here leaves the computer.
 
+use std::collections::HashSet;
 use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
@@ -107,6 +108,29 @@ impl Library {
         self.history.insert(0, entry);
         self.history.truncate(MOST_HISTORY);
         self.changed = true;
+    }
+
+    /// Adds history of another browser, the last visited first, behind what is here.
+    /// How many addresses were new.
+    pub fn take_history(&mut self, older: impl IntoIterator<Item = (String, String)>) -> usize {
+        let mut here: HashSet<String> = self.history.iter().map(|e| e.url.clone()).collect();
+        let before = self.history.len();
+        for (url, title) in older {
+            if self.history.len() >= MOST_HISTORY {
+                break;
+            }
+            if keepable(&url) && here.insert(url.clone()) {
+                let title = title.chars().take(200).collect();
+                self.history.push(Entry {
+                    url,
+                    title,
+                    visits: 1,
+                });
+            }
+        }
+        let added = self.history.len() - before;
+        self.changed |= added > 0;
+        added
     }
 
     /// The page told its title after it was visited.
@@ -302,5 +326,33 @@ mod tests {
         for typed in ["İ", "https://", "www.", "𝔘", "%", &"a ".repeat(10_000)] {
             let _ = lib.suggest(typed, 6);
         }
+    }
+
+    #[test]
+    fn history_from_elsewhere_goes_behind_what_is_here() {
+        let mut library = Library::default();
+        library.visit("https://here.test/");
+        let older = [
+            ("https://here.test/", "Again"),
+            ("https://one.test/", "One"),
+            ("file:///etc/passwd", "No"),
+            ("https://two.test/", "Two"),
+        ];
+        let added = library.take_history(older.map(|(u, t)| (u.to_string(), t.to_string())));
+        assert_eq!(added, 2);
+        let now: Vec<&str> = library
+            .history("", 9)
+            .iter()
+            .map(|e| e.url.as_str())
+            .collect();
+        assert_eq!(
+            now,
+            [
+                "https://here.test/",
+                "https://one.test/",
+                "https://two.test/"
+            ]
+        );
+        assert_eq!(library.history("one", 9)[0].title, "One");
     }
 }

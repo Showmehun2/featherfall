@@ -385,5 +385,9 @@
 "That is not the recovery key.": "복구 키가 아닙니다.",
 "Minimize": "최소화",
 "Maximize": "최대화",
-"Close window": "창 닫기"
+"Close window": "창 닫기",
+"Import from Firefox": "Firefox에서 가져오기",
+"From Firefox: {cookies} cookies, {pages} history pages, {marks} bookmarks.": "Firefox에서: 쿠키 {cookies}개, 방문 기록 {pages}개, 북마크 {marks}개.",
+"Firefox was not found on this computer.": "이 컴퓨터에서 Firefox를 찾지 못했습니다.",
+"From Firefox come cookies, history and bookmarks. For passwords, save them to a file in Firefox and import that file on the Passwords page.": "Firefox에서 쿠키, 방문 기록, 북마크를 가져옵니다. 비밀번호는 Firefox에서 파일로 저장한 뒤 비밀번호 페이지에서 가져오세요."
 }

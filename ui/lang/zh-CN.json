@@ -385,5 +385,9 @@
 "That is not the recovery key.": "这不是恢复密钥。",
 "Minimize": "最小化",
 "Maximize": "最大化",
-"Close window": "关闭窗口"
+"Close window": "关闭窗口",
+"Import from Firefox": "从 Firefox 导入",
+"From Firefox: {cookies} cookies, {pages} history pages, {marks} bookmarks.": "来自 Firefox：{cookies} 个 Cookie、{pages} 条历史记录、{marks} 个书签。",
+"Firefox was not found on this computer.": "在此电脑上未找到 Firefox。",
+"From Firefox come cookies, history and bookmarks. For passwords, save them to a file in Firefox and import that file on the Passwords page.": "从 Firefox 导入 Cookie、历史记录和书签。密码请先在 Firefox 中导出为文件，再在密码页面导入。"
 }

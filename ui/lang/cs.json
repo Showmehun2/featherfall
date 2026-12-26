@@ -400,5 +400,9 @@
 "That is not the recovery key.": "To není obnovovací klíč.",
 "Minimize": "Minimalizovat",
 "Maximize": "Maximalizovat",
-"Close window": "Zavřít okno"
+"Close window": "Zavřít okno",
+"Import from Firefox": "Importovat z Firefoxu",
+"From Firefox: {cookies} cookies, {pages} history pages, {marks} bookmarks.": "Z Firefoxu: cookies {cookies}, stránky historie {pages}, záložky {marks}.",
+"Firefox was not found on this computer.": "Firefox na tomto počítači nebyl nalezen.",
+"From Firefox come cookies, history and bookmarks. For passwords, save them to a file in Firefox and import that file on the Passwords page.": "Z Firefoxu se přenesou cookies, historie a záložky. Hesla ve Firefoxu uložte do souboru a ten importujte na stránce hesel."
 }

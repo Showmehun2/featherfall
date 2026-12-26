@@ -400,5 +400,9 @@
 "That is not the recovery key.": "To nie jest klucz odzyskiwania.",
 "Minimize": "Minimalizuj",
 "Maximize": "Maksymalizuj",
-"Close window": "Zamknij okno"
+"Close window": "Zamknij okno",
+"Import from Firefox": "Importuj z Firefoksa",
+"From Firefox: {cookies} cookies, {pages} history pages, {marks} bookmarks.": "Z Firefoksa: ciasteczka {cookies}, strony historii {pages}, zakładki {marks}.",
+"Firefox was not found on this computer.": "Nie znaleziono Firefoksa na tym komputerze.",
+"From Firefox come cookies, history and bookmarks. For passwords, save them to a file in Firefox and import that file on the Passwords page.": "Z Firefoksa przychodzą ciasteczka, historia i zakładki. Hasła zapisz w Firefoksie do pliku i zaimportuj go na stronie haseł."
 }

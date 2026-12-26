@@ -86,6 +86,10 @@ If yours does not,
 - Customise: highlight colour, corner roundness, planet size, stars, shooting star, a clock.
 - Bookmarks and history, searchable and kept only on your PC, offered as you type an address.
 - Import bookmarks from another browser's exported HTML file; save and load your settings.
+- Import from Firefox: its cookies (so you stay logged in on most sites), history and
+  bookmarks, read from the Firefox on the same computer. Passwords come over as a file Firefox
+  saves, which the password manager imports. Cookies of containers are left behind, and some
+  sites will still ask you to log in again.
 - Find in page, zoom per site, mute a tab, reopen a closed tab, full screen.
 - Can open links and `.html` files as your default browser. A second start opens them in the
   window already running.
@@ -103,7 +107,7 @@ If yours does not,
 - **Updates are not signed.** A downloaded update is checked against what the GitHub release
   says about it (size and SHA-256). That catches a broken or swapped file, not a release put out
   by someone who got into the project's GitHub account. Extensions you added you update by hand.
-- Windows only.
+- Windows is the main version; Linux and macOS are early.
 
 ## Memory
 

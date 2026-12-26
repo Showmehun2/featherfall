@@ -1354,7 +1354,7 @@ const BODIES={
  extensions:()=>card(T('Extensions'),sw('extensions',T('Run extensions'))+act('extfolder',T('Open extensions folder'))+'<div class="extlist"></div>',foot(T('Put each unpacked extension in its own folder there, then restart. Extensions that need a toolbar button may not work.')))
   +card(T('Downloads'),act('downloads',T('Open downloads folder'))+act('panel:downloads',T('Show downloads'))),
  about:()=>card(T('Updates'),sw('update_check',T('Check for new versions'),T('Asks GitHub when Featherfall starts, and every few hours while it is open.'))+'<div class="upd"></div>')
-  +card(T('Import and export'),fileRow(T('Import bookmarks'),'importbookmarks','.html,.htm')+act('exportsettings',T('Save my settings to a file'))+fileRow(T('Load settings from a file'),'importsettings','.json'),foot(T('Bookmarks come from the HTML file another browser exports. A settings file can switch protections off, so load only your own.'))+'<p class="note" role="status"></p>')
+  +card(T('Import and export'),fileRow(T('Import bookmarks'),'importbookmarks','.html,.htm')+act('importfirefox',T('Import from Firefox'))+act('exportsettings',T('Save my settings to a file'))+fileRow(T('Load settings from a file'),'importsettings','.json'),foot(T('Bookmarks come from the HTML file another browser exports. A settings file can switch protections off, so load only your own.')+' '+T('From Firefox come cookies, history and bookmarks. For passwords, save them to a file in Firefox and import that file on the Passwords page.'))+'<p class="note" role="status"></p>')
   +card(T('Clear data'),act('clear',T('Clear browsing data now'),T('History, cookies, cache and the downloads list. Bookmarks and saved passwords stay.')))};
 function updateRows(){const st=S.updateState,why={failed:T('That did not work. Check your internet and try again.'),wait:T('Wait for your downloads to finish, then try again.')}[st];
  return`<p>${T('Featherfall {version} is out.',{version:String(S.update||'').replace(/[^0-9.]/g,'')})}</p>`+(st==='page'?row(T('Open the download page'),MORE,'releasepage')
@@ -1494,6 +1494,7 @@ function vaultClick(d,el,arg){
 const LANGUAGES={en:'English',de:'Deutsch',es:'Español',fr:'Français',it:'Italiano','pt-BR':'Português (Brasil)',nl:'Nederlands',pl:'Polski',ro:'Română',cs:'Čeština',sk:'Slovenčina',hu:'Magyar',tr:'Türkçe',ru:'Русский',uk:'Українська',id:'Bahasa Indonesia','zh-CN':'简体中文',ja:'日本語',ko:'한국어'};
 // What src/app says that has numbers in it.
 const NOTES=[[/^Added (\d+) bookmarks\.$/,'Added {n} bookmarks.',['n']],[/^Added (\d+) passwords\.$/,'Added {n} passwords.',['n']],
+ [/^From Firefox: (\d+) cookies, (\d+) history pages, (\d+) bookmarks\.$/,'From Firefox: {cookies} cookies, {pages} history pages, {marks} bookmarks.',['cookies','pages','marks']],
  [/^Added (\d+), changed (\d+), skipped (\d+)\.$/,'Added {added}, changed {changed}, skipped {skipped}.',['added','changed','skipped']]];
 function said(text){for(const[re,key,names]of NOTES){const hit=text.match(re);if(hit)return T(key,Object.fromEntries(names.map((name,i)=>[name,+hit[i+1]])));}
  return Object.hasOwn(W,text)?T(text):text;}
