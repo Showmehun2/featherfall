@@ -4,9 +4,6 @@
 
 use std::time::SystemTime;
 
-use tao::platform::windows::WindowExtWindows;
-use windows::Win32::Foundation::HWND;
-
 use super::*;
 use crate::vault::Error;
 use crate::vault::session::{Act, Asked, Opened};
@@ -102,8 +99,8 @@ impl App {
         Ok(())
     }
 
-    fn handle(&self) -> HWND {
-        HWND(self.window.hwnd() as *mut std::ffi::c_void)
+    fn handle(&self) -> win_extras::Owner {
+        win_extras::owner(&self.window)
     }
 
     /// Once a second: locks what was left alone, and clears the clipboard when it is time.

@@ -11,18 +11,21 @@ use serde_json::json;
 use tao::dpi::{LogicalPosition, LogicalSize};
 use tao::event::{Event, WindowEvent};
 use tao::event_loop::{ControlFlow, EventLoop, EventLoopBuilder, EventLoopProxy};
+#[cfg(windows)]
 use tao::platform::windows::{IconExtWindows, WindowBuilderExtWindows};
 use tao::window::ResizeDirection;
 use tao::window::{Fullscreen, Window, WindowBuilder};
-use webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2Environment;
-use wry::{
-    MemoryUsageLevel, NewWindowResponse, Rect, WebContext, WebView, WebViewBuilder,
-    WebViewBuilderExtWindows, WebViewExtWindows,
-};
+#[cfg(windows)]
+use webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2Environment as Environment;
+#[cfg(windows)]
+use wry::{MemoryUsageLevel, WebViewBuilderExtWindows, WebViewExtWindows};
+use wry::{NewWindowResponse, Rect, WebContext, WebView, WebViewBuilder};
 use zeroize::Zeroizing;
 
 use crate::addons;
 use crate::blocker;
+#[cfg(not(windows))]
+use crate::compat::{BuilderExt, Environment, MemoryUsageLevel, ViewExt, WindowExt};
 use crate::downloads::{self, webview};
 use crate::extras::{self, Closed, Sites};
 use crate::files;
@@ -34,6 +37,7 @@ use crate::look;
 use crate::model::{
     NewWindow, Saved, TABS, clean_link, is_web, new_window, proxy_argument, search_url, to_url,
 };
+use crate::platform;
 use crate::privacy;
 use crate::recover::{self, Failed, Restart, Restarts};
 use crate::rest;
@@ -100,6 +104,9 @@ pub enum Told {
     Got(Option<PathBuf>),
     /// Whether closing this tab would lose something.
     Keep(usize, bool),
+    /// A page finished loading and wants the colourblind filter. Not said on Windows.
+    #[cfg(not(windows))]
+    Tint(usize),
     /// A view's process ended; 0 is the browser's own page.
     Failed(usize, Failed),
     /// The thread making the vault's key is done.
@@ -450,7 +457,7 @@ fn ui_view(
     let messages = proxy.clone();
     let area = size(window);
     let first = std::sync::OnceLock::new();
-    let ui = WebViewBuilder::new_with_web_context(context)
+    let builder = WebViewBuilder::new_with_web_context(context)
         .with_bounds(rect(0.0, 0.0, area.width, area.height))
         .with_additional_browser_args(switches.to_string())
         .with_browser_extensions_enabled(extensions)
@@ -464,8 +471,8 @@ fn ui_view(
         .with_new_window_req_handler(|_, _| NewWindowResponse::Deny)
         .with_ipc_handler(move |request| {
             let _ = messages.send_event(Told::Ui(request.into_body()));
-        })
-        .build_as_child(window)?;
+        });
+    let ui = platform::build(builder, window)?;
     win::no_zoom(&ui);
     win::drag_regions(&ui);
     win_extras::no_engine_keys(&ui);
@@ -485,8 +492,9 @@ fn start_addresses() -> Vec<String> {
 }
 
 fn start(events: &EventLoop<Told>) -> Result<App, Box<dyn std::error::Error>> {
-    let local = std::env::var_os("LOCALAPPDATA").ok_or("LOCALAPPDATA is not set")?;
-    let folder = PathBuf::from(local).join("Featherfall");
+    let folder = platform::data_home()
+        .ok_or("there is nowhere to keep the data")?
+        .join("Featherfall");
     std::fs::create_dir_all(&folder)?;
     // Started by the setup after an update, the old version may still be on its way out.
     let patience = if std::env::args().any(|a| a == "--updated") {
@@ -528,7 +536,10 @@ fn start(events: &EventLoop<Told>) -> Result<App, Box<dyn std::error::Error>> {
     }
 
     // Resource 1 is the icon build.rs puts into the program.
+    #[cfg(windows)]
     let icon = tao::window::Icon::from_resource(1, None).ok();
+    #[cfg(not(windows))]
+    let icon: Option<tao::window::Icon> = None;
     // A screen too small for the window gets it maximized, or its bottom bar is cut off.
     let small = events.primary_monitor().is_some_and(|m| {
         let screen = m.size().to_logical::<f64>(m.scale_factor());
@@ -539,13 +550,14 @@ fn start(events: &EventLoop<Told>) -> Result<App, Box<dyn std::error::Error>> {
         .with_title("Featherfall")
         // No title bar of Windows: the tabs' row moves the window and has the three buttons.
         // The shadow keeps the sides and the bottom as borders to resize by.
-        .with_decorations(false)
+        .with_decorations(platform::NATIVE_FRAME)
         .with_undecorated_shadow(true)
         .with_inner_size(LogicalSize::new(1280.0, 860.0))
         .with_min_inner_size(LogicalSize::new(760.0, 520.0))
         .with_window_icon(icon.clone())
         .with_taskbar_icon(icon)
         .build(events)?;
+    platform::prepare(&window);
     // At once, so that no white strip shows while the engine starts.
     let s = &saved.settings;
     let sky = look::sky(&s.theme, s.chosen_sky(), false, s.og_themes);
@@ -680,10 +692,8 @@ fn start(events: &EventLoop<Told>) -> Result<App, Box<dyn std::error::Error>> {
 
 /// The language to say something in before the browser has started.
 fn saved_language() -> String {
-    std::env::var_os("LOCALAPPDATA")
-        .and_then(|local| {
-            recover::load::<Saved>(&PathBuf::from(local).join("Featherfall/saved.json"))
-        })
+    platform::data_home()
+        .and_then(|local| recover::load::<Saved>(&local.join("Featherfall/saved.json")))
         .map_or_else(|| "en".into(), |saved| saved.settings.language)
 }
 
@@ -698,6 +708,9 @@ pub fn run() {
         std::process::exit(1);
     }
     let events: EventLoop<Told> = EventLoopBuilder::with_user_event().build();
+    // Without a menu of its own a macOS program has no copy and paste keys.
+    #[cfg(target_os = "macos")]
+    let _menu = mac_menu();
     let mut app = match start(&events) {
         Ok(app) => app,
         Err(e) => {
@@ -788,6 +801,26 @@ pub fn run() {
             ControlFlow::WaitUntil(closing.unwrap_or(wait))
         };
     });
+}
+
+#[cfg(target_os = "macos")]
+fn mac_menu() -> muda::Menu {
+    use muda::{Menu, PredefinedMenuItem as Item, Submenu};
+    let menu = Menu::new();
+    let app = Submenu::new("Featherfall", true);
+    let _ = app.append_items(&[&Item::hide(None), &Item::quit(None)]);
+    let edit = Submenu::new("Edit", true);
+    let _ = edit.append_items(&[
+        &Item::undo(None),
+        &Item::redo(None),
+        &Item::cut(None),
+        &Item::copy(None),
+        &Item::paste(None),
+        &Item::select_all(None),
+    ]);
+    let _ = menu.append_items(&[&app, &edit]);
+    menu.init_for_nsapp();
+    menu
 }
 
 #[cfg(test)]

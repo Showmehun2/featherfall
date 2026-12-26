@@ -603,6 +603,10 @@ body.vertical #dragrow{height:0} body.browser #dragrow{height:var(--sh)}
 body.vertical #top{right:150px} body.browsing #luna{right:152px} body.vertical.browsing #luna{right:auto}
 /* In a small window the three buttons are slimmer, so that there is still room to type. */
 @media (max-width:900px){#win button{width:34px} body.vertical #top{right:106px}}
+/* Where the system draws the title bar, the page has no buttons of its own and no room to keep. */
+body.native :is(#win,#edge){display:none}
+body.native #tabs{max-width:calc(100% - 60px)} body.native.onpage #tabs,body.native.tabsleft #tabs{max-width:calc(100% - 130px)}
+body.native.vertical #top{right:24px} body.native.browsing #luna{right:14px}
 /* Many tabs: all stay in the row, each as narrow as it has to be, down to its icon. */
 body:not(.vertical) #tabs.crowded{gap:2px}
 body:not(.vertical) #tabs.crowded .tab:not(.pin){padding:0 2px;gap:2px;justify-content:center}
@@ -1524,7 +1528,7 @@ window.ff={
   arrange();
   // The settings page takes a web page's place: the bar stays and the tabs stand aside.
   const paged=!!(S.page||S.settingsPage);body.classList.toggle('settings',!!S.settingsPage);body.classList.toggle('dark',!!s.dark_sites);
-  body.classList.toggle('home',!paged);body.classList.toggle('max',!!S.maximized);body.classList.toggle('full',!!S.full);body.classList.toggle('browsing',paged);if(!breaking)body.classList.toggle('onpage',paged);
+  body.classList.toggle('home',!paged);body.classList.toggle('max',!!S.maximized);body.classList.toggle('native',!!S.native);body.classList.toggle('full',!!S.full);body.classList.toggle('browsing',paged);if(!breaking)body.classList.toggle('onpage',paged);
   // With more than one tab, or on a settings page, the strip stays at the left, also over the home page.
   body.classList.toggle('tabsleft',S.tabs.length>1||!!S.settingsPage);
   if(paged){breaking=0;$('#home').hidden=true;$('#home').className='';$('#effects').textContent='';if($('#top').hidden){$('#top').hidden=false;$('#top').className=layout==='featherfall'?'bar rise':'bar';}}

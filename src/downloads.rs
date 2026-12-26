@@ -199,6 +199,70 @@ impl<H> List<H> {
     }
 }
 
+/// A downloaded program opened from here would start without the system's own warning, so
+/// only the folder is shown.
+#[cfg(not(windows))]
+pub fn open(path: &str) {
+    show_in_folder(path);
+}
+
+#[cfg(not(windows))]
+pub fn show_in_folder(path: &str) {
+    let folder = std::path::Path::new(path)
+        .parent()
+        .map(std::path::Path::to_path_buf)
+        .unwrap_or_default();
+    let opener = if cfg!(target_os = "macos") {
+        "open"
+    } else {
+        "xdg-open"
+    };
+    if let Err(e) = std::process::Command::new(opener).arg(folder).spawn() {
+        eprintln!("featherfall: {e}");
+    }
+}
+
+#[cfg(target_os = "linux")]
+pub use crate::win::linux::downloads as webview;
+
+/// The engine on macOS says only that a download began and how it ended.
+#[cfg(not(any(windows, target_os = "linux")))]
+pub mod webview {
+    use std::cell::RefCell;
+    use std::path::Path;
+    use std::rc::Rc;
+
+    use super::{Progress, State};
+
+    pub type Handle = Rc<RefCell<(String, Option<bool>)>>;
+
+    pub fn begun(path: &Path) -> Handle {
+        Rc::new(RefCell::new((path.to_string_lossy().into_owned(), None)))
+    }
+
+    pub fn ended(download: &Handle, done: bool) {
+        download.borrow_mut().1 = Some(done);
+    }
+
+    pub fn progress(download: &Handle) -> Progress {
+        let (path, ended) = download.borrow().clone();
+        let size = std::fs::metadata(&path).map_or(0, |m| m.len());
+        Progress {
+            path,
+            received: size,
+            total: if ended == Some(true) { size } else { 0 },
+            state: match ended {
+                None => State::Running,
+                Some(true) => State::Done,
+                Some(false) => State::Failed { resume: false },
+            },
+        }
+    }
+
+    /// Nothing can be paused or stopped here.
+    pub fn act(_: &Handle, _: &str) {}
+}
+
 /// Opens a finished file as Explorer would, so Windows' own warnings still appear.
 #[cfg(windows)]
 pub fn open(path: &str) {

@@ -24,10 +24,18 @@ chacha20poly1305 = { version = "0.11", default-features = false, features = ["al
 getrandom = "0.4"
 zeroize = "1"
 
-# The window and the web view are Windows-only for now. The rest builds and tests anywhere.
-[target.'cfg(windows)'.dependencies]
 tao = "0.38"
 wry = "0.58"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+gtk = "0.19"
+webkit2gtk = { version = "3", features = ["v2_38"] }
+webkit2gtk-sys = { version = "3", features = ["v2_38"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+muda = { version = "0.17", default-features = false }
+
+[target.'cfg(windows)'.dependencies]
 webview2-com = "0.39"
 windows = { version = "0.62", features = [
     "Win32_Foundation",

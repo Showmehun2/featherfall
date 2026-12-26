@@ -15,7 +15,8 @@ fn source() -> Option<(String, String)> {
             format!("{server}/download"),
         ));
     }
-    Some((update::LATEST.into(), update::FILES.into()))
+    // The releases hold a Windows setup only.
+    cfg!(windows).then(|| (update::LATEST.into(), update::FILES.into()))
 }
 
 impl App {

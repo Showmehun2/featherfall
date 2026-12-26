@@ -1,7 +1,8 @@
-//! Featherfall: a light, private browser. Web pages are shown by WebView2; the tabs, the
-//! bars and the home sky are one HTML page that lies underneath them.
+//! Featherfall: a light, private browser. Web pages are shown by the system's engine
+//! (WebView2 on Windows, WebKit elsewhere); the tabs, the bars and the home sky are one HTML
+//! page that lies underneath them.
 #![windows_subsystem = "windows"]
-// What only the window uses is unused where there is no window.
+// Some of what Windows uses has no use elsewhere yet.
 #![cfg_attr(not(windows), allow(dead_code))]
 
 mod addons;
@@ -21,21 +22,24 @@ mod rest;
 mod suggest;
 mod translate;
 
-#[cfg(windows)]
 mod app;
+#[cfg(not(windows))]
+#[path = "unix/compat.rs"]
+mod compat;
+mod platform;
 mod update;
 mod vault;
 #[cfg(windows)]
 mod win;
+#[cfg(not(windows))]
+#[path = "unix/engine.rs"]
+mod win;
 #[cfg(windows)]
 mod win_extras;
+#[cfg(not(windows))]
+#[path = "unix/extras.rs"]
+mod win_extras;
 
-#[cfg(windows)]
 fn main() {
     app::run();
-}
-
-#[cfg(not(windows))]
-fn main() {
-    eprintln!("Featherfall needs Windows (WebView2).");
 }

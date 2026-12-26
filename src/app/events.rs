@@ -117,6 +117,12 @@ impl App {
                     self.tabs[i].sound = sound;
                 }
             }
+            #[cfg(not(windows))]
+            Told::Tint(id) => {
+                if let Some(view) = self.index(id).and_then(|i| self.tabs[i].view.as_ref()) {
+                    win::tint(view, true);
+                }
+            }
             Told::Download => {
                 let started = std::mem::take(&mut *self.rules.borrow().started.borrow_mut());
                 for (tab, handle) in started {
