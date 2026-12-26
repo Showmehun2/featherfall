@@ -513,6 +513,57 @@ $h=[ff.front]::GetForegroundWindow(); (Get-Process | Where-Object MainWindowHand
     await say('close');
   });
 
+  // With the real mouse: clicks made over the debugging port never meet the parts of the
+  // window that Windows itself handles.
+  await check('a tab opens its menu on a real right click', async () => {
+    await oneTab();
+    await say('new');
+    await open(`${base}/plain?rc`, '?rc');
+    for (const [layout, vertical] of [['featherfall', false], ['chrome', false], ['featherfall', true]]) {
+      await say('set:layout', layout);
+      await say('set:vertical_tabs', String(vertical));
+      await sleep(2500);
+      const at = await ui.evaluate(() => { const r = document.querySelector('#tabs .tab').getBoundingClientRect();
+        return [screenX, screenY, r.x + r.width / 2, r.y + r.height / 2, devicePixelRatio, getComputedStyle(document.querySelector('#tabs .tab')).appRegion]; });
+      const [sx, sy, x, y, ratio] = at;
+      note(`  ${layout}${vertical ? ' down the side' : ''}: window ${sx},${sy}, tab ${x},${y}, ratio ${ratio}, region ${at[5]}`);
+      powershell(`Add-Type -AssemblyName System.Windows.Forms,System.Drawing
+Add-Type -Namespace ff -Name mouse -MemberDefinition '[DllImport("user32.dll")] public static extern void mouse_event(int f,int x,int y,int d,int e);'
+[System.Windows.Forms.Cursor]::Position=New-Object System.Drawing.Point (${Math.round((sx + x) * ratio)}),(${Math.round((sy + y) * ratio)})
+Start-Sleep -Milliseconds 300
+[ff.mouse]::mouse_event(8,0,0,0,0); [ff.mouse]::mouse_event(16,0,0,0,0)`);
+      await sleep(1500);
+      screen(`rightclick-${layout}${vertical ? '-side' : ''}`);
+      assert(await ui.locator('#tabmenu').isVisible(), `no menu in ${layout}${vertical ? ' down the side' : ''}`);
+      await ui.keyboard.press('Escape');
+      await sleep(500);
+    }
+    await say('set:layout', 'featherfall');
+    await say('set:vertical_tabs', 'false');
+  });
+
+  await check('the window is dragged by the row of tabs with the real mouse', async () => {
+    await oneTab();
+    if ((await state()).maximized) await say('window', 'max');
+    await sleep(1500);
+    const at = () => ui.evaluate(() => [screenX, screenY, devicePixelRatio]);
+    const [sx, sy, ratio] = await at();
+    // A bare piece of the row, left of the window's buttons.
+    const x = Math.round((sx + 200) * ratio), y = Math.round((sy + 30) * ratio);
+    powershell(`Add-Type -AssemblyName System.Windows.Forms,System.Drawing
+Add-Type -Namespace ff -Name mouse -MemberDefinition '[DllImport("user32.dll")] public static extern void mouse_event(int f,int x,int y,int d,int e);'
+$b=[System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+function go($x,$y){[ff.mouse]::mouse_event(32769,[int](($x*65535)/($b.Width-1)),[int](($y*65535)/($b.Height-1)),0,0); Start-Sleep -Milliseconds 100}
+go ${x} ${y}; [ff.mouse]::mouse_event(2,0,0,0,0); Start-Sleep -Milliseconds 400
+1..10 | ForEach-Object { go (${x}+8*$_) (${y}+6*$_) }
+[ff.mouse]::mouse_event(4,0,0,0,0)`);
+    await sleep(1500);
+    screen('dragged');
+    const [nx, ny] = await at();
+    note(`  window from ${sx},${sy} to ${nx},${ny}`);
+    assert(nx - sx > 30 && ny - sy > 20, `moved ${nx - sx},${ny - sy}`);
+  });
+
   await check('tabs are grouped from their menu', async () => {
     await oneTab();
     const first = (await state()).tabs[0].id;
