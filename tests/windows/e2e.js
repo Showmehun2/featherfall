@@ -542,6 +542,27 @@ Start-Sleep -Milliseconds 300
     await say('set:vertical_tabs', 'false');
   });
 
+  await check('the window is dragged by the row of tabs with the real mouse', async () => {
+    await oneTab();
+    if ((await state()).maximized) await say('window', 'max');
+    await sleep(1500);
+    const at = () => ui.evaluate(() => [screenX, screenY, devicePixelRatio]);
+    const [sx, sy, ratio] = await at();
+    // A bare piece of the row, left of the window's buttons.
+    const x = Math.round((sx + 200) * ratio), y = Math.round((sy + 30) * ratio);
+    powershell(`Add-Type -AssemblyName System.Windows.Forms,System.Drawing
+Add-Type -Namespace ff -Name mouse -MemberDefinition '[DllImport("user32.dll")] public static extern void mouse_event(int f,int x,int y,int d,int e);'
+function go($x,$y){[System.Windows.Forms.Cursor]::Position=New-Object System.Drawing.Point $x,$y; [ff.mouse]::mouse_event(1,0,0,0,0); Start-Sleep -Milliseconds 100}
+go ${x} ${y}; [ff.mouse]::mouse_event(2,0,0,0,0); Start-Sleep -Milliseconds 400
+1..10 | ForEach-Object { go (${x}+8*$_) (${y}+6*$_) }
+[ff.mouse]::mouse_event(4,0,0,0,0)`);
+    await sleep(1500);
+    screen('dragged');
+    const [nx, ny] = await at();
+    note(`  window from ${sx},${sy} to ${nx},${ny}`);
+    assert(nx - sx > 30 && ny - sy > 20, `moved ${nx - sx},${ny - sy}`);
+  });
+
   await check('tabs are grouped from their menu', async () => {
     await oneTab();
     const first = (await state()).tabs[0].id;

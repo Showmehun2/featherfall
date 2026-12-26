@@ -818,15 +818,6 @@ pub fn tint_new_pages(view: &WebView, on: Rc<Cell<bool>>) -> windows_core::Resul
     }
 }
 
-/// Lets the page's styles say where the window can be taken hold of (`app-region`). An older
-/// engine does not know this; the page's own handling of the mouse does the moving there.
-pub fn drag_regions(view: &WebView) {
-    let settings = unsafe { view.webview().Settings() };
-    if let Ok(settings) = settings.and_then(|s| s.cast::<ICoreWebView2Settings9>()) {
-        let _ = unsafe { settings.SetIsNonClientRegionSupportEnabled(true) };
-    }
-}
-
 fn message(text: &str, style: MESSAGEBOX_STYLE) -> MESSAGEBOX_RESULT {
     unsafe { MessageBoxW(None, &HSTRING::from(text), w!("Featherfall"), style) }
 }

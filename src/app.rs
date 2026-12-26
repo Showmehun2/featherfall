@@ -467,7 +467,6 @@ fn ui_view(
         })
         .build_as_child(window)?;
     win::no_zoom(&ui);
-    win::drag_regions(&ui);
     win_extras::no_engine_keys(&ui);
     win::shortcuts(&ui, proxy.clone())?;
     win::watch(&ui, 0, proxy.clone())?;
