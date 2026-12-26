@@ -608,7 +608,7 @@ fn start(events: &EventLoop<Told>) -> Result<App, Box<dyn std::error::Error>> {
     if app.saved.settings.clear_on_close {
         // What tells where someone has been, if the last run did not get to wipe it.
         app.icons.clear();
-        app.sites.forget_zoom();
+        app.sites.forget();
     }
     app.apply_rules();
     for site in &app.saved.shortcuts {
@@ -712,7 +712,7 @@ pub fn run() {
             if app.saved.settings.clear_on_close {
                 app.library.clear_history();
                 app.icons.clear();
-                app.sites.forget_zoom();
+                app.sites.forget();
                 // Wait for the data to be gone before ending.
                 let done = proxy.clone();
                 let cleared = win::clear(&app.ui, move || {

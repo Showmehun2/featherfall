@@ -626,8 +626,10 @@ body.browser #top .shield{order:10;font-size:calc(14px + var(--dh)*.2)} body.bro
 body.browser #addr{height:calc(34px + var(--dh));text-align:left;padding:0 12px;border-radius:0}
 /* The address field and the buttons in it look like one field. */
 body.browser #top form,body.browser #top .shield,body.browser #top .ib:where(#translate,#key,#star){background:var(--sky);height:calc(34px + var(--dh));margin:0 -2px;border-radius:0}
-body.browser #top :is(#translate,#key,#star,.shield){width:36px!important}
+body.browser #top :is(#translate,#key,#star){width:36px!important}
 body.browser #top .shield{border-radius:min(var(--r),17px) 0 0 min(var(--r),17px)}
+/* The shield is tall: inside the address field it grows less than the field, which widens for it. */
+body.browser #top .shield{width:calc(36px + max(0px,var(--dh))*.5)!important} body.browser #top .shield>svg{scale:min(var(--ks,1),1.2)}
 body.browser #top #star{border-radius:0 min(var(--r),17px) min(var(--r),17px) 0}
 body.browser #top #translate[aria-pressed=true]{background:var(--accent,#eef1ff);color:var(--on-accent,#171c45)}
 body.browser .panel,body.browser.vertical .panel{top:calc(var(--T) + 4px);bottom:auto;right:calc(var(--sr) + 12px);max-height:calc(100% - var(--T) - 12px);border-radius:min(var(--r),12px)}

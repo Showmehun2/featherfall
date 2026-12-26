@@ -2475,7 +2475,12 @@ async function sizesAndColours(browser, errors) {
   // Nothing of the bar or the tabs leaves the window, lies under the page or lies over another.
   const wrong = (box) => p.evaluate((page) => {
     const found = [...document.querySelectorAll('#tabs .tab, #tabs > .ib, #top .ib, #top .shield, #addr, #side .ib, #corner .ib')]
-      .filter((e) => e.offsetWidth && getComputedStyle(e).visibility !== 'hidden').map((e) => [e.id || e.getAttribute('aria-label') || e.className, e, e.getBoundingClientRect()]);
+      .filter((e) => e.offsetWidth && getComputedStyle(e).visibility !== 'hidden').map((e) => {
+        // The shield drawn larger than its button counts too: it covers what is beside it.
+        const own = e.getBoundingClientRect(), art = e.matches('#top .shield') ? e.querySelector('svg').getBoundingClientRect() : own;
+        const x = Math.min(own.left, art.left), y = Math.min(own.top, art.top);
+        return [e.id || e.getAttribute('aria-label') || e.className, e, new DOMRect(x, y, Math.max(own.right, art.right) - x, Math.max(own.bottom, art.bottom) - y)];
+      });
     const out = [];
     for (const [i, [name, e, r]] of found.entries()) {
       // A full column of tabs scrolls.
