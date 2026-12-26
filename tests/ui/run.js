@@ -345,6 +345,20 @@ async function tabsAndPopups(browser, errors) {
   assert.notEqual((await chip()).disc, 'rgba(0, 0, 0, 0)', 'a broken picture leaves the letter on its disc');
   assert.notEqual((await chip()).letter, 'none');
 
+  // A new tab is ready to be typed into: the search field has the keyboard.
+  await open();
+  const typing = () => p.evaluate(() => document.activeElement?.id || '');
+  await app('new');
+  await wait(100);
+  assert.equal(await typing(), 'where', 'a new tab: the search field');
+  await p.keyboard.type('abc');
+  assert.equal(await p.inputValue('#where'), 'abc');
+  await app('go', 'example.org');
+  await wait(1800);
+  await app('private');
+  await wait(100);
+  assert.equal(await typing(), 'where', 'a new private tab, from a web page');
+
   // The bar at the bottom of the home page holds still; it still sinks with the shooting star.
   await open();
   assert.equal(await p.evaluate(() => document.querySelector('#bottom .bar').getAnimations().length), 0, 'the bar holds still');

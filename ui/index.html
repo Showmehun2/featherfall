@@ -1537,6 +1537,8 @@ window.ff={
   if(document.activeElement!==$('#addr')||!document.hasFocus())$('#addr').value=shortAddress(S.url||'');
   const star=$('#star');star.textContent=S.bookmarked?'★':'☆';star.classList.toggle('on',!!S.bookmarked);star.setAttribute('aria-pressed',!!S.bookmarked);
   if(before!==currentId)unask();
+  // A new tab is ready to be typed into.
+  if(before!==currentId&&!paged&&!S.panel)$('#where').focus({preventScroll:true});
   all('.count').forEach(e=>e.textContent=numbers.format(Math.min(999,S.blocked||0)));all('.ram').forEach(e=>e.textContent=S.memory?unit(S.memory,'megabyte'):'…');
   // The shield is also the switch for the site shown.
   all('.shield').forEach(b=>{const can=S.page&&(s.blocker||s.trackers),off=!!(can&&S.siteOff),tip=T(!can?(S.page?'Privacy':'Privacy settings'):off?'Blocker is off for this site. Click to turn it on':'Click to turn the blocker off for this site');
