@@ -155,7 +155,6 @@
 "Kept encrypted, and only on this computer.": "暗号化して、このコンピューターにのみ保存します。",
 "Master password": "マスターパスワード",
 "Master password again": "マスターパスワード（確認）",
-"At least 8 characters. It cannot be recovered: if you forget it, your saved passwords are lost.": "8 文字以上。再発行はできません。忘れると保存したパスワードは失われます。",
 "Set up passwords": "パスワード管理を設定",
 "Your passwords are locked.": "パスワードはロックされています。",
 "Unlock": "ロック解除",
@@ -373,5 +372,18 @@
 "Daylight": "昼の光",
 "Forest": "森",
 "Rose": "バラ",
-"High contrast": "ハイコントラスト"
+"High contrast": "ハイコントラスト",
+"At least 8 characters. Afterwards, make a recovery key in case you forget it.": "8文字以上。忘れたときのために、後で回復キーを作成してください。",
+"Recovery key": "回復キー",
+"If you forget your master password, this key lets you set a new one. Write it down and keep it away from this computer. Anyone who has it and your password file can read your passwords.": "マスターパスワードを忘れた場合、このキーで新しいものを設定できます。書き留めて、このパソコンとは別の場所に保管してください。このキーとパスワードファイルを持つ人は、パスワードを読めます。",
+"Make a recovery key": "回復キーを作成",
+"Make a new recovery key": "新しい回復キーを作成",
+"Write this down now. It is not shown again.": "今すぐ書き留めてください。二度と表示されません。",
+"Forgot it? Use your recovery key": "忘れた場合は回復キーを使用",
+"New master password": "新しいマスターパスワード",
+"Set new password": "新しいパスワードを設定",
+"That is not the recovery key.": "回復キーが違います。",
+"Minimize": "最小化",
+"Maximize": "最大化",
+"Close window": "ウィンドウを閉じる"
 }

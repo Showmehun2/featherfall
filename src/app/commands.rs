@@ -54,6 +54,16 @@ impl App {
                 self.save();
             }
             "new" => self.new_tab("", self.tabs[i].private)?,
+            // The window's own buttons and its moving, which the tabs' row has.
+            "window" => match arg {
+                "min" => self.window.set_minimized(true),
+                "max" => self.window.set_maximized(!self.window.is_maximized()),
+                "close" => return Ok(true),
+                // Refused by the system only where there is nothing to move.
+                "drag" => drop(self.window.drag_window()),
+                "top" => drop(self.window.drag_resize_window(ResizeDirection::North)),
+                _ => {}
+            },
             "private" => {
                 self.panel.clear();
                 self.new_tab("", true)?;

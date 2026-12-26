@@ -155,7 +155,6 @@
 "Kept encrypted, and only on this computer.": "암호화하여 이 컴퓨터에만 저장합니다.",
 "Master password": "마스터 비밀번호",
 "Master password again": "마스터 비밀번호 확인",
-"At least 8 characters. It cannot be recovered: if you forget it, your saved passwords are lost.": "8자 이상. 복구할 수 없습니다. 잊어버리면 저장한 비밀번호를 잃게 됩니다.",
 "Set up passwords": "비밀번호 설정",
 "Your passwords are locked.": "비밀번호가 잠겨 있습니다.",
 "Unlock": "잠금 해제",
@@ -373,5 +372,18 @@
 "Daylight": "한낮",
 "Forest": "숲",
 "Rose": "장미",
-"High contrast": "고대비"
+"High contrast": "고대비",
+"At least 8 characters. Afterwards, make a recovery key in case you forget it.": "8자 이상. 잊어버릴 때를 대비해 이후에 복구 키를 만드세요.",
+"Recovery key": "복구 키",
+"If you forget your master password, this key lets you set a new one. Write it down and keep it away from this computer. Anyone who has it and your password file can read your passwords.": "마스터 비밀번호를 잊으면 이 키로 새로 설정할 수 있습니다. 적어 두고 이 컴퓨터와 따로 보관하세요. 이 키와 비밀번호 파일을 가진 사람은 비밀번호를 읽을 수 있습니다.",
+"Make a recovery key": "복구 키 만들기",
+"Make a new recovery key": "새 복구 키 만들기",
+"Write this down now. It is not shown again.": "지금 적어 두세요. 다시 표시되지 않습니다.",
+"Forgot it? Use your recovery key": "잊으셨나요? 복구 키 사용",
+"New master password": "새 마스터 비밀번호",
+"Set new password": "새 비밀번호 설정",
+"That is not the recovery key.": "복구 키가 아닙니다.",
+"Minimize": "최소화",
+"Maximize": "최대화",
+"Close window": "창 닫기"
 }

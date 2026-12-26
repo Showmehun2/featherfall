@@ -1,8 +1,6 @@
 //! The languages of the browser's own screens. The words of each are in `ui/lang/<code>.json`,
 //! compiled into the program; the browser's page is given only the chosen one.
 
-use std::sync::OnceLock;
-
 use serde_json::Value;
 
 macro_rules! languages {
@@ -16,8 +14,6 @@ languages!(
     "en", "de", "es", "fr", "it", "pt-BR", "nl", "pl", "ro", "cs", "sk", "hu", "tr", "ru", "uk",
     "id", "zh-CN", "ja", "ko"
 );
-
-static SYSTEM: OnceLock<&str> = OnceLock::new();
 
 pub fn is(code: &str) -> bool {
     LANGUAGES.iter().any(|l| l.0 == code)
@@ -35,40 +31,6 @@ pub fn tr(code: &str, key: &str) -> String {
         .ok()
         .and_then(|words| words[key].as_str().map(String::from))
         .unwrap_or_else(|| key.into())
-}
-
-/// The language for a name Windows gives its display language, such as "de-AT".
-pub fn of_windows(name: &str) -> Option<&'static str> {
-    let mut parts = name.split(['-', '_']);
-    let first = parts.next()?.to_ascii_lowercase();
-    let code = match first.as_str() {
-        // Only Portuguese of Brazil is here, which readers of the other also understand.
-        "pt" => "pt-BR",
-        // Only the simplified writing is here.
-        "zh" => {
-            let traditional = parts.any(|p| {
-                ["hant", "tw", "hk", "mo"]
-                    .iter()
-                    .any(|t| p.eq_ignore_ascii_case(t))
-            });
-            if traditional {
-                return None;
-            }
-            "zh-CN"
-        }
-        other => other,
-    };
-    LANGUAGES.iter().map(|l| l.0).find(|&known| known == code)
-}
-
-/// Notes the display language of Windows, the one a first start takes. Said once, at start.
-pub fn detect(name: Option<&str>) {
-    let _ = SYSTEM.set(name.and_then(of_windows).unwrap_or("en"));
-}
-
-/// The language of Windows if it is one of these, else English.
-pub fn system() -> &'static str {
-    SYSTEM.get().copied().unwrap_or("en")
 }
 
 #[cfg(test)]
@@ -171,25 +133,6 @@ mod tests {
             .map(|(code, _)| code.trim_matches('\''))
             .collect();
         assert_eq!(offered, LANGUAGES.iter().map(|l| l.0).collect());
-    }
-
-    #[test]
-    fn a_first_start_follows_windows() {
-        for (name, code) in [
-            ("en-GB", Some("en")),
-            ("de-AT", Some("de")),
-            ("es-419", Some("es")),
-            ("pt-PT", Some("pt-BR")),
-            ("hu-HU", Some("hu")),
-            ("zh-CN", Some("zh-CN")),
-            ("zh-Hans-SG", Some("zh-CN")),
-            ("zh-TW", None),
-            ("zh-Hant-HK", None),
-            ("sv-SE", None),
-            ("", None),
-        ] {
-            assert_eq!(of_windows(name), code, "{name}");
-        }
     }
 
     #[test]

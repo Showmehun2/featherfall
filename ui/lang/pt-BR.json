@@ -155,7 +155,6 @@
 "Kept encrypted, and only on this computer.": "Guardadas criptografadas e somente neste computador.",
 "Master password": "Senha mestra",
 "Master password again": "Repita a senha mestra",
-"At least 8 characters. It cannot be recovered: if you forget it, your saved passwords are lost.": "Pelo menos 8 caracteres. Ela não pode ser recuperada: se você esquecer, as senhas salvas serão perdidas.",
 "Set up passwords": "Configurar senhas",
 "Your passwords are locked.": "Suas senhas estão bloqueadas.",
 "Unlock": "Desbloquear",
@@ -378,5 +377,18 @@
 "Daylight": "Luz do dia",
 "Forest": "Floresta",
 "Rose": "Rosa",
-"High contrast": "Alto contraste"
+"High contrast": "Alto contraste",
+"At least 8 characters. Afterwards, make a recovery key in case you forget it.": "Pelo menos 8 caracteres. Depois, crie uma chave de recuperação caso esqueça.",
+"Recovery key": "Chave de recuperação",
+"If you forget your master password, this key lets you set a new one. Write it down and keep it away from this computer. Anyone who has it and your password file can read your passwords.": "Se você esquecer a senha mestra, esta chave permite definir uma nova. Anote-a e guarde longe deste computador. Quem tiver a chave e o seu arquivo de senhas pode lê-las.",
+"Make a recovery key": "Criar chave de recuperação",
+"Make a new recovery key": "Criar nova chave de recuperação",
+"Write this down now. It is not shown again.": "Anote agora. Ela não será mostrada de novo.",
+"Forgot it? Use your recovery key": "Esqueceu? Use sua chave de recuperação",
+"New master password": "Nova senha mestra",
+"Set new password": "Definir nova senha",
+"That is not the recovery key.": "Essa não é a chave de recuperação.",
+"Minimize": "Minimizar",
+"Maximize": "Maximizar",
+"Close window": "Fechar janela"
 }

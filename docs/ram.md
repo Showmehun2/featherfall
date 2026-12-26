@@ -272,3 +272,12 @@ It was higher here without a blocker, because of the many ad frames.
 CEF itself, Windows, real GPU, video pages (YouTube), games (Roblox), long
 sessions, speed cost of `--optimize-for-size`, the real adblock engine's own
 memory.
+
+## Added after 0.6.0
+
+Both were taken from reading Madify's public source (MIT), where the same is done:
+
+- Five seconds after a page loads, its script memory is swept (`HeapProfiler.collectGarbage`).
+- At most 60 MB of fetched video and 6 MB of sound are kept in memory, instead of 150 MB and more.
+
+Neither has been measured here.

@@ -92,10 +92,22 @@ Settings has a tab of its own (Ctrl+,), and is black while **Dark mode** is on.
 No browser setting makes you invisible. Sites still see your internet address unless you use a
 proxy.
 
+### YouTube ads
+
+YouTube sends its ads from the same servers as its videos, so the block lists alone cannot stop
+them. While **ads** are blocked, Featherfall also takes them out of what the video player is told
+to play, and skips one that still appears. The shield switches this off for youtube.com like the
+rest. YouTube changes often, so an ad may get through until an update.
+
 ### Passwords
 
 Choose a master password of at least 8 characters. Your logins are then kept encrypted in one
-file on your PC. **If you forget the master password, they cannot be recovered.**
+file on your PC.
+
+After setting it up, press **Make a recovery key** and write the key down. With it you can set a
+new master password if you forget the old one. Anyone who has both the key and your password file
+can read your passwords, so keep the key away from the computer. **Without a recovery key, a
+forgotten master password cannot be recovered.**
 
 - On a secure (https) page, Ctrl+Shift+L or the key button fills the sign-in form. A login is
   only ever filled on its own site.

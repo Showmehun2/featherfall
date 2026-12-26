@@ -155,7 +155,6 @@
 "Kept encrypted, and only on this computer.": "加密保存，且仅存于本机。",
 "Master password": "主密码",
 "Master password again": "再次输入主密码",
-"At least 8 characters. It cannot be recovered: if you forget it, your saved passwords are lost.": "至少 8 个字符。主密码无法找回：一旦忘记，已保存的密码将丢失。",
 "Set up passwords": "设置密码管理",
 "Your passwords are locked.": "您的密码已锁定。",
 "Unlock": "解锁",
@@ -373,5 +372,18 @@
 "Daylight": "日光",
 "Forest": "森林",
 "Rose": "玫瑰",
-"High contrast": "高对比度"
+"High contrast": "高对比度",
+"At least 8 characters. Afterwards, make a recovery key in case you forget it.": "至少 8 个字符。之后请创建恢复密钥，以防忘记。",
+"Recovery key": "恢复密钥",
+"If you forget your master password, this key lets you set a new one. Write it down and keep it away from this computer. Anyone who has it and your password file can read your passwords.": "如果忘记主密码，可以用此密钥设置新密码。请把它抄下来，并与本电脑分开存放。任何拿到它和密码文件的人都能读取你的密码。",
+"Make a recovery key": "创建恢复密钥",
+"Make a new recovery key": "创建新的恢复密钥",
+"Write this down now. It is not shown again.": "请现在抄下来。它不会再次显示。",
+"Forgot it? Use your recovery key": "忘记了？使用恢复密钥",
+"New master password": "新主密码",
+"Set new password": "设置新密码",
+"That is not the recovery key.": "这不是恢复密钥。",
+"Minimize": "最小化",
+"Maximize": "最大化",
+"Close window": "关闭窗口"
 }

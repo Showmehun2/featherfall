@@ -12,6 +12,7 @@ use tao::dpi::{LogicalPosition, LogicalSize};
 use tao::event::{Event, WindowEvent};
 use tao::event_loop::{ControlFlow, EventLoop, EventLoopBuilder, EventLoopProxy};
 use tao::platform::windows::{IconExtWindows, WindowBuilderExtWindows};
+use tao::window::ResizeDirection;
 use tao::window::{Fullscreen, Window, WindowBuilder};
 use webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2Environment;
 use wry::{
@@ -58,6 +59,8 @@ const TOP: f64 = 138.0;
 const STAR: Duration = Duration::from_millis(1500);
 /// How long a page is given to say whether closing its tab would lose something.
 const ANSWER: Duration = Duration::from_secs(5);
+/// How many seconds a page is left after loading before its leftovers are thrown away.
+const TIDY: u8 = 5;
 /// Tells sites' own scripts not to sell or share what they learn.
 const PRIVACY_SCRIPT: &str = "try{Object.defineProperty(Navigator.prototype,'globalPrivacyControl',{get:()=>true,configurable:true});Object.defineProperty(Navigator.prototype,'doNotTrack',{get:()=>'1',configurable:true})}catch(e){}";
 
@@ -133,9 +136,16 @@ struct Tab {
     asked: Option<Instant>,
     /// How often it was asked for memory back since it went out of sight.
     trimmed: u8,
+    /// Whether the page shown was given the colourblind filter.
+    tinted: std::cell::Cell<bool>,
+    ads: Rc<RefCell<win::AdScript>>,
+    /// Seconds until what loading the page left behind is thrown away; 0 for never.
+    tidy: u8,
 }
 
 struct App {
+    /// The colourblind setting, where every view's handler reads it.
+    tint: Rc<std::cell::Cell<bool>>,
     // Views go before the window they are in.
     tabs: Vec<Tab>,
     /// Views of closed tabs whose downloads still run, hidden and on an empty page.
@@ -243,6 +253,15 @@ fn proxy_of(saved: &Saved) -> Option<String> {
         .flatten()
 }
 
+/// The languages a website is told are wanted, best first: the chosen one, then English.
+fn accept_languages(code: &str) -> String {
+    match code.split_once('-') {
+        _ if code == "en" => "en-US,en".into(),
+        Some((short, _)) => format!("{code},{short},en-US,en"),
+        None => format!("{code},en-US,en"),
+    }
+}
+
 fn switches(saved: &Saved) -> String {
     let proxy = proxy_of(saved);
     let options = privacy::Options {
@@ -263,7 +282,14 @@ fn switches(saved: &Saved) -> String {
         out.push(' ');
     }
     // SmartScreen stays on: it warns of dangerous sites.
+    // Websites are asked for Featherfall's language. Left alone, the engine would name the
+    // language of Windows, which says where the person likely is.
+    out.push_str("--accept-lang=");
+    out.push_str(&accept_languages(&saved.settings.language));
+    out.push(' ');
     out.push_str("--js-flags=--optimize-for-size ");
+    // Of video and sound already fetched, this much is kept in memory (MB), not Chromium's 150.
+    out.push_str("--mse-video-buffer-size-limit-mb=60 --mse-audio-buffer-size-limit-mb=6 ");
     // A sleeping tab that shares its process with the page in front cannot give its memory
     // back, so tabs do not share unless asked to.
     if saved.settings.share_processes {
@@ -396,6 +422,12 @@ impl App {
         rules.clean_links = s.clean_links;
         rules.strict_tracking = s.strict_tracking;
         // Views already open follow too.
+        for tab in &self.tabs {
+            if let Some(view) = &tab.view {
+                let on = s.blocker && !self.sites.is_off("youtube.com", tab.private);
+                win::youtube_ads(view, on, &tab.ads);
+            }
+        }
         let theme = self.site_theme();
         for view in self.tabs.iter().filter_map(|t| t.view.as_ref()) {
             // An engine too old for the choice goes by Windows.
@@ -435,6 +467,7 @@ fn ui_view(
         })
         .build_as_child(window)?;
     win::no_zoom(&ui);
+    win::drag_regions(&ui);
     win_extras::no_engine_keys(&ui);
     win::shortcuts(&ui, proxy.clone())?;
     win::watch(&ui, 0, proxy.clone())?;
@@ -481,8 +514,6 @@ fn start(events: &EventLoop<Told>) -> Result<App, Box<dyn std::error::Error>> {
     let used = recover::saved(&file) || folder.join("web").exists();
     let mut saved = Saved::at_start(recover::load(&file), used);
     if !used {
-        // A first start speaks the language of Windows; a choice once saved stays.
-        saved.settings.language = lang::system().into();
         // Written down at once, so that a first run that ends badly stays a fresh one.
         if let Ok(text) = serde_json::to_string_pretty(&saved)
             && let Err(e) = recover::save(&file, &text)
@@ -506,6 +537,10 @@ fn start(events: &EventLoop<Told>) -> Result<App, Box<dyn std::error::Error>> {
     let window = WindowBuilder::new()
         .with_maximized(small)
         .with_title("Featherfall")
+        // No title bar of Windows: the tabs' row moves the window and has the three buttons.
+        // The shadow keeps the sides and the bottom as borders to resize by.
+        .with_decorations(false)
+        .with_undecorated_shadow(true)
         .with_inner_size(LogicalSize::new(1280.0, 860.0))
         .with_min_inner_size(LogicalSize::new(760.0, 520.0))
         .with_window_icon(icon.clone())
@@ -570,6 +605,7 @@ fn start(events: &EventLoop<Told>) -> Result<App, Box<dyn std::error::Error>> {
         switches,
         started_proxy,
         extensions,
+        tint: Rc::default(),
         current: 0,
         next: 1,
         panel: String::new(),
@@ -648,11 +684,10 @@ fn saved_language() -> String {
         .and_then(|local| {
             recover::load::<Saved>(&PathBuf::from(local).join("Featherfall/saved.json"))
         })
-        .map_or_else(|| lang::system().into(), |saved| saved.settings.language)
+        .map_or_else(|| "en".into(), |saved| saved.settings.language)
 }
 
 pub fn run() {
-    lang::detect(win::display_language().as_deref());
     // Without the runtime there is no page to say so on.
     if wry::webview_version().map_or(true, |v| v.is_empty()) {
         if win::ask(&recover::start_message(&saved_language(), true, "")) {
@@ -749,4 +784,16 @@ pub fn run() {
             ControlFlow::WaitUntil(closing.unwrap_or(wait))
         };
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::accept_languages;
+
+    #[test]
+    fn websites_are_told_the_browsers_language_and_english_after_it() {
+        assert_eq!(accept_languages("en"), "en-US,en");
+        assert_eq!(accept_languages("hu"), "hu,en-US,en");
+        assert_eq!(accept_languages("pt-BR"), "pt-BR,pt,en-US,en");
+    }
 }

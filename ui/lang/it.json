@@ -155,7 +155,6 @@
 "Kept encrypted, and only on this computer.": "Conservate cifrate, e solo su questo computer.",
 "Master password": "Password principale",
 "Master password again": "Ripeti la password principale",
-"At least 8 characters. It cannot be recovered: if you forget it, your saved passwords are lost.": "Almeno 8 caratteri. Non si può recuperare: se la dimentichi, le password salvate vanno perse.",
 "Set up passwords": "Configura le password",
 "Your passwords are locked.": "Le tue password sono bloccate.",
 "Unlock": "Sblocca",
@@ -378,5 +377,18 @@
 "Daylight": "Luce del giorno",
 "Forest": "Foresta",
 "Rose": "Rosa",
-"High contrast": "Contrasto elevato"
+"High contrast": "Contrasto elevato",
+"At least 8 characters. Afterwards, make a recovery key in case you forget it.": "Almeno 8 caratteri. Poi crea una chiave di recupero nel caso la dimentichi.",
+"Recovery key": "Chiave di recupero",
+"If you forget your master password, this key lets you set a new one. Write it down and keep it away from this computer. Anyone who has it and your password file can read your passwords.": "Se dimentichi la password principale, questa chiave ti permette di impostarne una nuova. Scrivila e conservala lontano da questo computer. Chi ha la chiave e il file delle password può leggerle.",
+"Make a recovery key": "Crea una chiave di recupero",
+"Make a new recovery key": "Crea una nuova chiave di recupero",
+"Write this down now. It is not shown again.": "Scrivila adesso. Non verrà più mostrata.",
+"Forgot it? Use your recovery key": "Dimenticata? Usa la chiave di recupero",
+"New master password": "Nuova password principale",
+"Set new password": "Imposta nuova password",
+"That is not the recovery key.": "Questa non è la chiave di recupero.",
+"Minimize": "Riduci a icona",
+"Maximize": "Ingrandisci",
+"Close window": "Chiudi finestra"
 }

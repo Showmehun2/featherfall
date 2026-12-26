@@ -155,7 +155,6 @@
 "Kept encrypted, and only on this computer.": "Păstrate criptat și doar pe acest calculator.",
 "Master password": "Parola principală",
 "Master password again": "Repetă parola principală",
-"At least 8 characters. It cannot be recovered: if you forget it, your saved passwords are lost.": "Cel puțin 8 caractere. Nu poate fi recuperată: dacă o uiți, pierzi parolele salvate.",
 "Set up passwords": "Configurează parolele",
 "Your passwords are locked.": "Parolele tale sunt blocate.",
 "Unlock": "Deblochează",
@@ -383,5 +382,18 @@
 "Daylight": "Lumina zilei",
 "Forest": "Pădure",
 "Rose": "Trandafir",
-"High contrast": "Contrast ridicat"
+"High contrast": "Contrast ridicat",
+"At least 8 characters. Afterwards, make a recovery key in case you forget it.": "Cel puțin 8 caractere. Apoi creează o cheie de recuperare în caz că o uiți.",
+"Recovery key": "Cheie de recuperare",
+"If you forget your master password, this key lets you set a new one. Write it down and keep it away from this computer. Anyone who has it and your password file can read your passwords.": "Dacă uiți parola principală, cu această cheie poți seta una nouă. Noteaz-o și păstreaz-o departe de acest computer. Oricine are cheia și fișierul cu parole le poate citi.",
+"Make a recovery key": "Creează o cheie de recuperare",
+"Make a new recovery key": "Creează o cheie de recuperare nouă",
+"Write this down now. It is not shown again.": "Noteaz-o acum. Nu va mai fi afișată.",
+"Forgot it? Use your recovery key": "Ai uitat-o? Folosește cheia de recuperare",
+"New master password": "Parolă principală nouă",
+"Set new password": "Setează parola nouă",
+"That is not the recovery key.": "Aceasta nu este cheia de recuperare.",
+"Minimize": "Minimizează",
+"Maximize": "Maximizează",
+"Close window": "Închide fereastra"
 }

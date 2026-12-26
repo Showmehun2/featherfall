@@ -51,6 +51,16 @@ impl App {
         if let Err(e) = win::focus_told(&view, false, self.proxy.clone()) {
             eprintln!("featherfall: {e}");
         }
+        if let Some(i) = self.index(id) {
+            // A new view has nothing in it yet, whatever the one before had.
+            self.tabs[i].ads = Default::default();
+            let on = self.saved.settings.blocker && !self.sites.is_off("youtube.com", private);
+            win::youtube_ads(&view, on, &self.tabs[i].ads);
+        }
+        self.tint.set(self.saved.settings.colorblind);
+        if let Err(e) = win::tint_new_pages(&view, self.tint.clone()) {
+            eprintln!("featherfall: {e}");
+        }
         if let Err(e) = win::watch(&view, id, self.proxy.clone()) {
             eprintln!("featherfall: {e}");
         }
@@ -79,6 +89,9 @@ impl App {
             keep: None,
             asked: None,
             trimmed: 0,
+            tinted: Default::default(),
+            ads: Default::default(),
+            tidy: 0,
         });
         id
     }

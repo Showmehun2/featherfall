@@ -122,6 +122,11 @@ fn grown(percent: u32) -> f64 {
 
 impl Room {
     /// The room with the address bar and the tabs at the sizes of the settings.
+    pub fn menu_at_left(mut self, menu: bool) -> Self {
+        self.menu_left &= menu;
+        self
+    }
+
     pub fn sized(mut self, bar: u32, tab: u32) -> Self {
         self.top += grown(bar);
         if self.vertical {

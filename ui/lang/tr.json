@@ -155,7 +155,6 @@
 "Kept encrypted, and only on this computer.": "Şifreli olarak ve yalnızca bu bilgisayarda saklanır.",
 "Master password": "Ana parola",
 "Master password again": "Ana parola tekrar",
-"At least 8 characters. It cannot be recovered: if you forget it, your saved passwords are lost.": "En az 8 karakter. Kurtarılamaz: unutursanız kayıtlı parolalarınız kaybolur.",
 "Set up passwords": "Parolaları ayarla",
 "Your passwords are locked.": "Parolalarınız kilitli.",
 "Unlock": "Kilidi aç",
@@ -373,5 +372,18 @@
 "Daylight": "Gün ışığı",
 "Forest": "Orman",
 "Rose": "Gül",
-"High contrast": "Yüksek karşıtlık"
+"High contrast": "Yüksek karşıtlık",
+"At least 8 characters. Afterwards, make a recovery key in case you forget it.": "En az 8 karakter. Ardından unutma ihtimaline karşı bir kurtarma anahtarı oluştur.",
+"Recovery key": "Kurtarma anahtarı",
+"If you forget your master password, this key lets you set a new one. Write it down and keep it away from this computer. Anyone who has it and your password file can read your passwords.": "Ana parolanı unutursan bu anahtarla yenisini belirleyebilirsin. Bir yere yaz ve bu bilgisayardan ayrı tut. Anahtara ve parola dosyana sahip olan herkes parolalarını okuyabilir.",
+"Make a recovery key": "Kurtarma anahtarı oluştur",
+"Make a new recovery key": "Yeni kurtarma anahtarı oluştur",
+"Write this down now. It is not shown again.": "Şimdi bir yere yaz. Bir daha gösterilmeyecek.",
+"Forgot it? Use your recovery key": "Unuttun mu? Kurtarma anahtarını kullan",
+"New master password": "Yeni ana parola",
+"Set new password": "Yeni parolayı belirle",
+"That is not the recovery key.": "Bu kurtarma anahtarı değil.",
+"Minimize": "Simge durumuna küçült",
+"Maximize": "Ekranı kapla",
+"Close window": "Pencereyi kapat"
 }

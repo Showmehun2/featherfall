@@ -21,6 +21,12 @@ pub const SHORTEST: usize = 8;
 const MAGIC: &[u8] = b"FFPW\x01";
 /// Magic, three numbers of the cost, salt, nonce.
 const HEADER: usize = MAGIC.len() + 3 * 4 + 16 + 24;
+/// The file beside the vault that a recovery key opens: it holds the vault's own key, sealed.
+const RECOVERY: &str = "rec";
+const RECOVERY_MAGIC: &[u8] = b"FFPR\x01";
+const RECOVERY_HEADER: usize = RECOVERY_MAGIC.len() + 3 * 4 + 16 + 24;
+/// The letters of a recovery key: none that can be taken for another.
+const LETTERS: &[u8; 32] = b"0123456789ABCDEFGHJKMNPQRSTVWXYZ";
 /// Most logins kept, and the longest name or password.
 const MOST: usize = 5000;
 const LONGEST: usize = 2000;
@@ -41,6 +47,19 @@ pub const COST: Cost = Cost {
 };
 
 impl Cost {
+    /// The three numbers as a file's header has them.
+    fn read(numbers: &[u8]) -> Option<Cost> {
+        let number = |i: usize| {
+            u32::from_le_bytes([numbers[i], numbers[i + 1], numbers[i + 2], numbers[i + 3]])
+        };
+        let cost = Cost {
+            memory: number(0),
+            passes: number(4),
+            lanes: number(8),
+        };
+        cost.sane().then_some(cost)
+    }
+
     /// A tampered file must not make the browser take all of the computer's memory or time.
     fn sane(self) -> bool {
         self.lanes >= 1
@@ -57,6 +76,7 @@ pub enum Error {
     Exists,
     TooShort,
     Wrong,
+    WrongKey,
     Damaged,
     Disk,
     Full,
@@ -75,6 +95,7 @@ impl Error {
             Error::Exists => "There are saved passwords already.",
             Error::TooShort => "Use at least 8 characters.",
             Error::Wrong => "Wrong password.",
+            Error::WrongKey => "That is not the recovery key.",
             Error::Damaged => "The password file is damaged.",
             Error::Disk => "Could not write the password file.",
             Error::Full => "No room for more passwords.",
@@ -186,6 +207,21 @@ fn part(path: &Path) -> PathBuf {
     name.into()
 }
 
+/// A recovery key as it was made, however it was typed: without spaces or dashes, in capitals,
+/// and with the letters that are not used read as the ones they look like.
+fn plain_code(code: &str) -> Zeroizing<String> {
+    Zeroizing::new(
+        code.chars()
+            .filter(char::is_ascii_alphanumeric)
+            .map(|c| match c.to_ascii_uppercase() {
+                'O' => '0',
+                'I' | 'L' => '1',
+                c => c,
+            })
+            .collect(),
+    )
+}
+
 /// Writes beside the file and renames, so that there is never half a vault.
 fn replace(path: &Path, bytes: &[u8]) -> Result<(), Error> {
     let part = part(path);
@@ -208,7 +244,8 @@ impl Vault {
     pub fn wipe(file: &Path) -> Result<(), Error> {
         let copy = file.with_extension("bak");
         let mut done = Ok(());
-        for path in [file, &copy, &part(file), &part(&copy)] {
+        let rec = file.with_extension(RECOVERY);
+        for path in [file, &copy, &rec, &part(file), &part(&copy), &part(&rec)] {
             // All of them are tried, whichever cannot be deleted.
             if let Err(e) = std::fs::remove_file(path)
                 && e.kind() != std::io::ErrorKind::NotFound
@@ -256,25 +293,24 @@ impl Vault {
     }
 
     fn read(file: &Path, bytes: &[u8], master: &str) -> Result<Vault, Error> {
+        Vault::read_with(file, bytes, |salt, cost| derive(master, salt, cost))
+    }
+
+    /// Reads a vault with the key that `key` gives for its salt and cost.
+    fn read_with(
+        file: &Path,
+        bytes: &[u8],
+        key: impl FnOnce(&[u8; 16], Cost) -> Result<Zeroizing<[u8; 32]>, Error>,
+    ) -> Result<Vault, Error> {
         let (header, sealed) = bytes.split_at_checked(HEADER).ok_or(Error::Damaged)?;
         if !header.starts_with(MAGIC) {
             return Err(Error::Damaged);
         }
         let (numbers, rest) = header[MAGIC.len()..].split_at(3 * 4);
-        let number = |i: usize| {
-            u32::from_le_bytes([numbers[i], numbers[i + 1], numbers[i + 2], numbers[i + 3]])
-        };
-        let cost = Cost {
-            memory: number(0),
-            passes: number(4),
-            lanes: number(8),
-        };
-        if !cost.sane() {
-            return Err(Error::Damaged);
-        }
+        let cost = Cost::read(numbers).ok_or(Error::Damaged)?;
         let salt: [u8; 16] = rest[..16].try_into().map_err(|_| Error::Damaged)?;
         let nonce: [u8; 24] = rest[16..].try_into().map_err(|_| Error::Damaged)?;
-        let key = derive(master, &salt, cost)?;
+        let key = key(&salt, cost)?;
         let plain = XChaCha20Poly1305::new((&*key).into())
             .decrypt(
                 (&nonce).into(),
@@ -293,6 +329,101 @@ impl Vault {
             salt,
             data,
         })
+    }
+
+    pub fn has_recovery(file: &Path) -> bool {
+        file.with_extension(RECOVERY).exists()
+    }
+
+    /// Makes a new recovery key, which takes the place of any before it. It is returned to be
+    /// written down and kept nowhere here.
+    pub fn recovery_key(&self) -> Result<Zeroizing<String>, Error> {
+        let mut random = Zeroizing::new([0u8; 24]);
+        getrandom::fill(&mut *random).map_err(|_| Error::Disk)?;
+        let mut code = Zeroizing::new(String::new());
+        for (i, byte) in random.iter().enumerate() {
+            if i > 0 && i % 4 == 0 {
+                code.push('-');
+            }
+            // 32 divides 256, so every letter is as likely as another.
+            code.push(LETTERS[usize::from(byte % 32)] as char);
+        }
+        self.seal_key(&code)?;
+        Ok(code)
+    }
+
+    /// Writes the vault's key beside it, sealed with the recovery key.
+    fn seal_key(&self, code: &str) -> Result<(), Error> {
+        let mut salt = [0; 16];
+        let mut nonce = [0; 24];
+        getrandom::fill(&mut salt).map_err(|_| Error::Disk)?;
+        getrandom::fill(&mut nonce).map_err(|_| Error::Disk)?;
+        let sealer = derive(&plain_code(code), &salt, self.cost)?;
+        let mut out = RECOVERY_MAGIC.to_vec();
+        for number in [self.cost.memory, self.cost.passes, self.cost.lanes] {
+            out.extend(number.to_le_bytes());
+        }
+        out.extend(salt);
+        out.extend(nonce);
+        let sealed = XChaCha20Poly1305::new((&*sealer).into())
+            .encrypt(
+                (&nonce).into(),
+                Payload {
+                    msg: &*self.key,
+                    aad: &out,
+                },
+            )
+            .map_err(|_| Error::Disk)?;
+        out.extend(sealed);
+        replace(&self.file.with_extension(RECOVERY), &out)
+    }
+
+    /// Opens the vault with the recovery key and gives it a new master password. The
+    /// recovery key goes on working.
+    pub fn recover(file: &Path, code: &str, master: &str) -> Result<Vault, Error> {
+        if master.chars().count() < SHORTEST {
+            return Err(Error::TooShort);
+        }
+        let bytes = std::fs::read(file.with_extension(RECOVERY)).map_err(|_| Error::WrongKey)?;
+        let (header, sealed) = bytes
+            .split_at_checked(RECOVERY_HEADER)
+            .ok_or(Error::Damaged)?;
+        if !header.starts_with(RECOVERY_MAGIC) {
+            return Err(Error::Damaged);
+        }
+        let (numbers, rest) = header[RECOVERY_MAGIC.len()..].split_at(3 * 4);
+        let cost = Cost::read(numbers).ok_or(Error::Damaged)?;
+        let salt: [u8; 16] = rest[..16].try_into().map_err(|_| Error::Damaged)?;
+        let nonce: [u8; 24] = rest[16..].try_into().map_err(|_| Error::Damaged)?;
+        let sealer = derive(&plain_code(code), &salt, cost)?;
+        let old = XChaCha20Poly1305::new((&*sealer).into())
+            .decrypt(
+                (&nonce).into(),
+                Payload {
+                    msg: sealed,
+                    aad: header,
+                },
+            )
+            .map(Zeroizing::new)
+            .map_err(|_| Error::WrongKey)?;
+        let old: Zeroizing<[u8; 32]> =
+            Zeroizing::new(old.as_slice().try_into().map_err(|_| Error::Damaged)?);
+        let mut vault = [file.to_path_buf(), file.with_extension("bak")]
+            .into_iter()
+            .filter_map(|path| std::fs::read(path).ok())
+            .find_map(|bytes| Vault::read_with(file, &bytes, |_, _| Ok(old.clone())).ok())
+            .ok_or(Error::Damaged)?;
+        getrandom::fill(&mut vault.salt).map_err(|_| Error::Disk)?;
+        vault.key = derive(master, &vault.salt, vault.cost)?;
+        // The recovery file first: should the vault not be written, it is made again from
+        // the same key the next time, and nothing is lost.
+        let before = bytes.clone();
+        vault.seal_key(code)?;
+        if let Err(e) = vault.save() {
+            let _ = replace(&file.with_extension(RECOVERY), &before);
+            return Err(e);
+        }
+        Ok(vault)
     }
 
     fn save(&self) -> Result<(), Error> {

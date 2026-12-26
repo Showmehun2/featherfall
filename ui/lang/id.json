@@ -155,7 +155,6 @@
 "Kept encrypted, and only on this computer.": "Disimpan terenkripsi, dan hanya di komputer ini.",
 "Master password": "Sandi utama",
 "Master password again": "Ulangi sandi utama",
-"At least 8 characters. It cannot be recovered: if you forget it, your saved passwords are lost.": "Minimal 8 karakter. Tidak bisa dipulihkan: jika lupa, sandi tersimpan Anda hilang.",
 "Set up passwords": "Siapkan sandi",
 "Your passwords are locked.": "Sandi Anda terkunci.",
 "Unlock": "Buka kunci",
@@ -373,5 +372,18 @@
 "Daylight": "Siang hari",
 "Forest": "Hutan",
 "Rose": "Mawar",
-"High contrast": "Kontras tinggi"
+"High contrast": "Kontras tinggi",
+"At least 8 characters. Afterwards, make a recovery key in case you forget it.": "Minimal 8 karakter. Setelah itu, buat kunci pemulihan kalau-kalau Anda lupa.",
+"Recovery key": "Kunci pemulihan",
+"If you forget your master password, this key lets you set a new one. Write it down and keep it away from this computer. Anyone who has it and your password file can read your passwords.": "Jika Anda lupa kata sandi utama, kunci ini memungkinkan Anda membuat yang baru. Catat dan simpan jauh dari komputer ini. Siapa pun yang punya kunci ini dan file sandi Anda bisa membacanya.",
+"Make a recovery key": "Buat kunci pemulihan",
+"Make a new recovery key": "Buat kunci pemulihan baru",
+"Write this down now. It is not shown again.": "Catat sekarang. Tidak akan ditampilkan lagi.",
+"Forgot it? Use your recovery key": "Lupa? Gunakan kunci pemulihan",
+"New master password": "Kata sandi utama baru",
+"Set new password": "Setel kata sandi baru",
+"That is not the recovery key.": "Itu bukan kunci pemulihannya.",
+"Minimize": "Minimalkan",
+"Maximize": "Maksimalkan",
+"Close window": "Tutup jendela"
 }

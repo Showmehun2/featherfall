@@ -155,7 +155,6 @@
 "Kept encrypted, and only on this computer.": "Kept encrypted, and only on this computer.",
 "Master password": "Master password",
 "Master password again": "Master password again",
-"At least 8 characters. It cannot be recovered: if you forget it, your saved passwords are lost.": "At least 8 characters. It cannot be recovered: if you forget it, your saved passwords are lost.",
 "Set up passwords": "Set up passwords",
 "Your passwords are locked.": "Your passwords are locked.",
 "Unlock": "Unlock",
@@ -378,5 +377,18 @@
 "Daylight": "Daylight",
 "Forest": "Forest",
 "Rose": "Rose",
-"High contrast": "High contrast"
+"High contrast": "High contrast",
+"At least 8 characters. Afterwards, make a recovery key in case you forget it.": "At least 8 characters. Afterwards, make a recovery key in case you forget it.",
+"Recovery key": "Recovery key",
+"If you forget your master password, this key lets you set a new one. Write it down and keep it away from this computer. Anyone who has it and your password file can read your passwords.": "If you forget your master password, this key lets you set a new one. Write it down and keep it away from this computer. Anyone who has it and your password file can read your passwords.",
+"Make a recovery key": "Make a recovery key",
+"Make a new recovery key": "Make a new recovery key",
+"Write this down now. It is not shown again.": "Write this down now. It is not shown again.",
+"Forgot it? Use your recovery key": "Forgot it? Use your recovery key",
+"New master password": "New master password",
+"Set new password": "Set new password",
+"That is not the recovery key.": "That is not the recovery key.",
+"Minimize": "Minimize",
+"Maximize": "Maximize",
+"Close window": "Close window"
 }

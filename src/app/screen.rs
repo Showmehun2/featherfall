@@ -94,9 +94,17 @@ impl App {
                         .sized(settings.bar_size, settings.tab_size);
                     let window = (area.width, area.height);
                     let second = beside.map(|_| there);
+                    // Opera's menu alone opens at the left; its other panels at the right.
+                    let room = room.menu_at_left(self.panel == "menu");
                     look::page_box(window, &room, !self.panel.is_empty(), second)
                 };
                 view.set_bounds(rect(x, y, width, height))?;
+                // Changed since this page was last shown: a new page is given it as it loads.
+                let tint = self.saved.settings.colorblind;
+                self.tint.set(tint);
+                if tab.tinted.replace(tint) != tint {
+                    win::tint(view, tint);
+                }
                 // A popup of the browser's page shows through where it lies over this one.
                 let scale = self.window.scale_factor();
                 let real = |length: f64| (length * scale).round() as i32;
@@ -235,11 +243,20 @@ impl App {
             "siteOff": self.sites.is_off(icon_key(&tab.url), tab.private),
             "page": !tab.url.is_empty() && tab.reveal.is_none(),
             "settingsPage": tab.settings,
+            "maximized": self.window.is_maximized(),
+            "full": self.full || self.wide,
             // Whether the back arrow leads anywhere: on a page as the engine says; the
             // settings give back the page they took the place of.
             "back": tab.view.as_ref().is_some_and(|view| {
                 tab.settings
                     || (!tab.url.is_empty() && tab.reveal.is_none() && win::can_go_back(view))
+            }),
+            "forward": !tab.settings && tab.view.as_ref().is_some_and(|view| {
+                if tab.url.is_empty() {
+                    !tab.last.is_empty()
+                } else {
+                    win::can_go_forward(view)
+                }
             }),
             "section": self.section,
             "languages": tab.settings.then_some(translate::LANGUAGES),

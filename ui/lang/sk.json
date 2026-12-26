@@ -155,7 +155,6 @@
 "Kept encrypted, and only on this computer.": "Ukladajú sa zašifrované a len v tomto počítači.",
 "Master password": "Hlavné heslo",
 "Master password again": "Hlavné heslo znova",
-"At least 8 characters. It cannot be recovered: if you forget it, your saved passwords are lost.": "Aspoň 8 znakov. Nedá sa obnoviť: ak ho zabudnete, o uložené heslá prídete.",
 "Set up passwords": "Nastaviť heslá",
 "Your passwords are locked.": "Vaše heslá sú zamknuté.",
 "Unlock": "Odomknúť",
@@ -388,5 +387,18 @@
 "Daylight": "Denné svetlo",
 "Forest": "Les",
 "Rose": "Ruža",
-"High contrast": "Vysoký kontrast"
+"High contrast": "Vysoký kontrast",
+"At least 8 characters. Afterwards, make a recovery key in case you forget it.": "Aspoň 8 znakov. Potom si vytvorte obnovovací kľúč pre prípad, že ho zabudnete.",
+"Recovery key": "Obnovovací kľúč",
+"If you forget your master password, this key lets you set a new one. Write it down and keep it away from this computer. Anyone who has it and your password file can read your passwords.": "Ak zabudnete hlavné heslo, s týmto kľúčom nastavíte nové. Zapíšte si ho a majte ho mimo tohto počítača. Kto má kľúč aj súbor s heslami, môže ich čítať.",
+"Make a recovery key": "Vytvoriť obnovovací kľúč",
+"Make a new recovery key": "Vytvoriť nový obnovovací kľúč",
+"Write this down now. It is not shown again.": "Zapíšte si ho teraz. Znova sa nezobrazí.",
+"Forgot it? Use your recovery key": "Zabudli ste? Použite obnovovací kľúč",
+"New master password": "Nové hlavné heslo",
+"Set new password": "Nastaviť nové heslo",
+"That is not the recovery key.": "To nie je obnovovací kľúč.",
+"Minimize": "Minimalizovať",
+"Maximize": "Maximalizovať",
+"Close window": "Zavrieť okno"
 }

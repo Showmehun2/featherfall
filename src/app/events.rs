@@ -58,6 +58,7 @@ impl App {
                     let moved = icon_key(&self.tabs[i].url) != icon_key(&url);
                     self.tabs[i].url.clone_from(&url);
                     self.tabs[i].last = url;
+                    self.tabs[i].tidy = TIDY;
                     if moved {
                         self.zoom_to_site(i);
                     }
@@ -250,6 +251,15 @@ impl App {
         let now = Instant::now();
         let mut revealed = false;
         for tab in &mut self.tabs {
+            if tab.tidy > 0 {
+                tab.tidy -= 1;
+                if tab.tidy == 0
+                    && let Some(view) = &tab.view
+                    && !win::suspended(view)
+                {
+                    win::collect_garbage(view);
+                }
+            }
             if tab.reveal.is_some_and(|at| at <= now) {
                 tab.reveal = None;
                 revealed = true;

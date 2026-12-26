@@ -47,13 +47,17 @@ pub struct Job {
     master: Zeroizing<String>,
     /// A vault is to be made, not opened.
     new: bool,
+    /// The recovery key that opens it, in which case `master` is the new password.
+    code: Option<Zeroizing<String>>,
     cost: Cost,
     locked: u64,
 }
 
 impl Job {
     pub fn run(self) -> Opened {
-        let vault = if self.new {
+        let vault = if let Some(code) = &self.code {
+            Vault::recover(&self.file, code, &self.master)
+        } else if self.new {
             Vault::create(&self.file, &self.master, self.cost)
         } else {
             Vault::open(&self.file, &self.master)
@@ -94,6 +98,13 @@ struct Given<'a> {
 struct Typed {
     user: String,
     password: String,
+}
+
+/// What is typed to get back into a vault whose password is forgotten.
+#[derive(Deserialize)]
+struct Recovery {
+    code: String,
+    master: String,
 }
 
 /// A login typed into the passwords list.
@@ -174,6 +185,7 @@ impl Session {
             None => ("none", [].as_slice()),
         };
         state["vault"] = vault.into();
+        state["recovery"] = Vault::has_recovery(&self.file).into();
         state["logins"] = logins
             .iter()
             .map(|l| json!({ "id": l.id, "site": l.site, "user": l.user }))
@@ -201,9 +213,28 @@ impl Session {
                     file: self.file.clone(),
                     master: Zeroizing::new(arg.into()),
                     new: command == "pwcreate",
+                    code: None,
                     cost: self.cost,
                     locked: self.locked,
                 })
+            }
+            // For a master password that is forgotten, by one who kept the recovery key.
+            "pwrecover" if !self.busy && self.vault.is_none() => {
+                let typed: Recovery = serde_json::from_str(arg).map_err(|_| Error::WrongKey)?;
+                self.busy = true;
+                Act::Work(Job {
+                    file: self.file.clone(),
+                    master: Zeroizing::new(typed.master),
+                    new: false,
+                    code: Some(Zeroizing::new(typed.code)),
+                    cost: self.cost,
+                    locked: self.locked,
+                })
+            }
+            "pwreckey" => {
+                let code = self.vault()?.recovery_key()?;
+                let code = Zeroizing::new(serde_json::to_string(&*code).unwrap_or_default());
+                Act::Tell(Zeroizing::new(format!("ff.recoveryKey({})", *code)))
             }
             "pwlock" => {
                 self.lock();
@@ -466,6 +497,47 @@ mod tests {
     }
 
     #[test]
+    fn a_forgotten_password_is_replaced_with_the_recovery_key_and_only_with_it() {
+        let mut session = open("recovery", &[("example.com", "ann", "secret")]);
+        assert_eq!(told(&session, false, "")["recovery"], json!(false));
+        let Ok(Act::Tell(script)) = run(&mut session, "pwreckey", "", "") else {
+            panic!("no key is shown");
+        };
+        let code = script
+            .trim_start_matches("ff.recoveryKey(\"")
+            .trim_end_matches("\")");
+        assert_eq!(code.len(), 29);
+        assert_eq!(told(&session, false, "")["recovery"], json!(true));
+        session.lock();
+
+        let wrong = json!({"code": "0000-0000-0000-0000-0000-0000", "master": "another word"});
+        let asked = run(&mut session, "pwrecover", &wrong.to_string(), "");
+        assert_eq!(work(&mut session, asked), Err(Error::WrongKey));
+        assert_eq!(state(&session), "locked");
+
+        // Typed in small letters and without the dashes, it is the same key.
+        let typed = code.replace('-', " ").to_lowercase();
+        let right = json!({"code": typed, "master": "another word"});
+        let asked = run(&mut session, "pwrecover", &right.to_string(), "");
+        work(&mut session, asked).unwrap();
+        assert_eq!(told(&session, true, "")["logins"][0]["user"], json!("ann"));
+
+        session.lock();
+        let asked = run(&mut session, "pwunlock", MASTER, "");
+        assert_eq!(work(&mut session, asked), Err(Error::Wrong));
+        let asked = run(&mut session, "pwunlock", "another word", "");
+        work(&mut session, asked).unwrap();
+
+        // It goes on working, and goes when everything is deleted.
+        session.lock();
+        let again = json!({"code": code, "master": "a third password"});
+        let asked = run(&mut session, "pwrecover", &again.to_string(), "");
+        work(&mut session, asked).unwrap();
+        run(&mut session, "pwwipe", "yes", "").unwrap();
+        assert_eq!(told(&session, false, "")["recovery"], json!(false));
+    }
+
+    #[test]
     fn a_site_whose_certificate_was_wrong_is_neither_filled_nor_read() {
         let logins = [("example.com", "me", "pw1"), ("other.test", "me", "pw2")];
         let mut it = open("certificate", &logins);
@@ -574,12 +646,12 @@ mod tests {
         );
         assert_eq!(
             told(&it, false, PAGE),
-            json!({"vault": "open", "logins": [], "matches": [1]})
+            json!({"vault": "open", "recovery": false, "logins": [], "matches": [1]})
         );
         let listed = told(&it, true, "http://example.com/");
         assert_eq!(
             listed,
-            json!({"vault": "open", "matches": [], "logins": [
+            json!({"vault": "open", "recovery": false, "matches": [], "logins": [
                 {"id": 1, "site": "example.com", "user": "me"},
                 {"id": 2, "site": "other.test", "user": "you"},
             ]})
@@ -588,7 +660,7 @@ mod tests {
         run(&mut it, "pwlock", "", "").unwrap();
         assert_eq!(
             told(&it, true, PAGE),
-            json!({"vault": "locked", "logins": [], "matches": []})
+            json!({"vault": "locked", "recovery": false, "logins": [], "matches": []})
         );
     }
 

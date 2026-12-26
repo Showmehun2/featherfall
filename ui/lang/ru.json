@@ -155,7 +155,6 @@
 "Kept encrypted, and only on this computer.": "Хранятся в зашифрованном виде и только на этом компьютере.",
 "Master password": "Мастер-пароль",
 "Master password again": "Повторите мастер-пароль",
-"At least 8 characters. It cannot be recovered: if you forget it, your saved passwords are lost.": "Не менее 8 символов. Восстановить его нельзя: если забудете, сохранённые пароли будут потеряны.",
 "Set up passwords": "Настроить пароли",
 "Your passwords are locked.": "Ваши пароли заблокированы.",
 "Unlock": "Разблокировать",
@@ -388,5 +387,18 @@
 "Daylight": "Дневной свет",
 "Forest": "Лес",
 "Rose": "Роза",
-"High contrast": "Высокий контраст"
+"High contrast": "Высокий контраст",
+"At least 8 characters. Afterwards, make a recovery key in case you forget it.": "Не менее 8 символов. Затем создайте ключ восстановления на случай, если забудете пароль.",
+"Recovery key": "Ключ восстановления",
+"If you forget your master password, this key lets you set a new one. Write it down and keep it away from this computer. Anyone who has it and your password file can read your passwords.": "Если вы забудете мастер-пароль, этот ключ позволит задать новый. Запишите его и храните отдельно от этого компьютера. Тот, у кого есть ключ и файл паролей, сможет их прочитать.",
+"Make a recovery key": "Создать ключ восстановления",
+"Make a new recovery key": "Создать новый ключ восстановления",
+"Write this down now. It is not shown again.": "Запишите его сейчас. Больше он не будет показан.",
+"Forgot it? Use your recovery key": "Забыли? Используйте ключ восстановления",
+"New master password": "Новый мастер-пароль",
+"Set new password": "Задать новый пароль",
+"That is not the recovery key.": "Это не тот ключ восстановления.",
+"Minimize": "Свернуть",
+"Maximize": "Развернуть",
+"Close window": "Закрыть окно"
 }

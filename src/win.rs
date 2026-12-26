@@ -1,6 +1,7 @@
 //! What needs WebView2 itself: stopping requests, refusing permissions, hiding, sleeping,
 //! and counting memory.
 
+use std::cell::Cell;
 use std::cell::RefCell;
 use std::collections::HashSet;
 use std::collections::VecDeque;
@@ -23,16 +24,17 @@ use tao::platform::windows::WindowExtWindows;
 use tao::window::Window;
 use webview2_com::Microsoft::Web::WebView2::Win32::*;
 use webview2_com::{
-    AcceleratorKeyPressedEventHandler, ClearBrowsingDataCompletedHandler,
-    ContainsFullScreenElementChangedEventHandler, DOMContentLoadedEventHandler,
-    ExecuteScriptCompletedHandler, FaviconChangedEventHandler, FocusChangedEventHandler,
-    GetFaviconCompletedHandler, HistoryChangedEventHandler, NavigationStartingEventHandler,
-    NewWindowRequestedEventHandler, PermissionRequestedEventHandler, ProcessFailedEventHandler,
-    SourceChangedEventHandler, TrySuspendCompletedHandler, WebResourceRequestedEventHandler,
-    WindowCloseRequestedEventHandler, take_pwstr,
+    AcceleratorKeyPressedEventHandler, AddScriptToExecuteOnDocumentCreatedCompletedHandler,
+    CallDevToolsProtocolMethodCompletedHandler, ClearBrowsingDataCompletedHandler,
+    ContainsFullScreenElementChangedEventHandler, ContentLoadingEventHandler,
+    DOMContentLoadedEventHandler, ExecuteScriptCompletedHandler, FaviconChangedEventHandler,
+    FocusChangedEventHandler, GetFaviconCompletedHandler, HistoryChangedEventHandler,
+    NavigationStartingEventHandler, NewWindowRequestedEventHandler,
+    PermissionRequestedEventHandler, ProcessFailedEventHandler, SourceChangedEventHandler,
+    TrySuspendCompletedHandler, WebResourceRequestedEventHandler, WindowCloseRequestedEventHandler,
+    take_pwstr,
 };
 use windows::Win32::Foundation::{CloseHandle, HWND};
-use windows::Win32::Globalization::{GetUserPreferredUILanguages, MUI_LANGUAGE_NAME};
 use windows::Win32::Graphics::Dwm::{
     DWMWA_BORDER_COLOR, DWMWA_CAPTION_COLOR, DWMWA_TEXT_COLOR, DWMWA_USE_IMMERSIVE_DARK_MODE,
     DWMWINDOWATTRIBUTE, DwmSetWindowAttribute,
@@ -507,6 +509,11 @@ pub fn can_go_back(view: &WebView) -> bool {
     unsafe { view.webview().CanGoBack(&mut can) }.is_ok() && can.as_bool()
 }
 
+pub fn can_go_forward(view: &WebView) -> bool {
+    let mut can = Default::default();
+    unsafe { view.webview().CanGoForward(&mut can) }.is_ok() && can.as_bool()
+}
+
 pub fn go_back(view: &WebView) {
     // Nothing to do if there is no earlier page.
     let _ = unsafe { view.webview().GoBack() };
@@ -514,6 +521,19 @@ pub fn go_back(view: &WebView) {
 
 pub fn go_forward(view: &WebView) {
     let _ = unsafe { view.webview().GoForward() };
+}
+
+/// Has the page's script memory swept now; left alone, the engine puts that off for long.
+pub fn collect_garbage(view: &WebView) {
+    let done = CallDevToolsProtocolMethodCompletedHandler::create(Box::new(|_, _| Ok(())));
+    // It is only memory: nothing to do where it cannot be asked for.
+    let _ = unsafe {
+        view.webview().CallDevToolsProtocolMethod(
+            w!("HeapProfiler.collectGarbage"),
+            w!("{}"),
+            &done,
+        )
+    };
 }
 
 /// Whether the page is making sound.
@@ -735,16 +755,76 @@ pub fn watch(view: &WebView, id: usize, proxy: EventLoopProxy<Told>) -> windows_
     }
 }
 
-/// The name of the language Windows shows itself in, such as "de-DE".
-pub fn display_language() -> Option<String> {
-    // Room for a list of them, of which the first is the one shown.
-    let mut names = [0u16; 512];
-    let (mut count, mut length) = (0, names.len() as u32);
-    let list = Some(PWSTR(names.as_mut_ptr()));
-    unsafe { GetUserPreferredUILanguages(MUI_LANGUAGE_NAME, &mut count, list, &mut length) }
-        .ok()?;
-    let first = names.split(|&unit| unit == 0).next()?;
-    (!first.is_empty()).then(|| String::from_utf16_lossy(first))
+const YOUTUBE_ADS: &str = include_str!("ytads.js");
+
+/// Whether a view is to have the YouTube ad remover, and the engine's name for it once it has.
+#[derive(Default)]
+pub struct AdScript {
+    wanted: bool,
+    id: Option<String>,
+}
+
+/// Puts the YouTube ad remover into every page the view loads from now on, or takes it out.
+pub fn youtube_ads(view: &WebView, on: bool, state: &Rc<RefCell<AdScript>>) {
+    if std::mem::replace(&mut state.borrow_mut().wanted, on) == on {
+        return;
+    }
+    let web = view.webview();
+    let done = if on {
+        let (state, again) = (state.clone(), web.clone());
+        let added =
+            AddScriptToExecuteOnDocumentCreatedCompletedHandler::create(Box::new(move |_, id| {
+                let mut state = state.borrow_mut();
+                if state.wanted {
+                    state.id = Some(id);
+                    Ok(())
+                } else {
+                    // Switched off before the engine had answered.
+                    unsafe { again.RemoveScriptToExecuteOnDocumentCreated(&HSTRING::from(id)) }
+                }
+            }));
+        unsafe { web.AddScriptToExecuteOnDocumentCreated(&HSTRING::from(YOUTUBE_ADS), &added) }
+    } else {
+        match state.borrow_mut().id.take() {
+            Some(id) => unsafe { web.RemoveScriptToExecuteOnDocumentCreated(&HSTRING::from(id)) },
+            None => Ok(()),
+        }
+    };
+    if let Err(e) = done {
+        eprintln!("featherfall: {e}");
+    }
+}
+
+const TINT: &str = include_str!("tint.js");
+
+/// Puts the colourblind filter on the page shown, or takes it off.
+pub fn tint(view: &WebView, on: bool) {
+    let _ = view.evaluate_script(&format!("{TINT}({on})"));
+}
+
+/// Gives every page the view loads the colourblind filter for as long as `on` says so.
+pub fn tint_new_pages(view: &WebView, on: Rc<Cell<bool>>) -> windows_core::Result<()> {
+    let mut token = 0;
+    unsafe {
+        view.webview().add_ContentLoading(
+            &ContentLoadingEventHandler::create(Box::new(move |web, _| {
+                if let Some(web) = web.filter(|_| on.get()) {
+                    web.ExecuteScript(&HSTRING::from(format!("{TINT}(true)")), None)?;
+                }
+                Ok(())
+            })),
+            &mut token,
+        )
+    }
+}
+
+/// Lets the page's styles say where the window can be taken hold of (`app-region`). An older
+/// engine does not know this; the page's own handling of the mouse does the moving there.
+pub fn drag_regions(view: &WebView) {
+    let settings = unsafe { view.webview().Settings() };
+    if let Ok(settings) = settings.and_then(|s| s.cast::<ICoreWebView2Settings9>()) {
+        let _ = unsafe { settings.SetIsNonClientRegionSupportEnabled(true) };
+    }
 }
 
 fn message(text: &str, style: MESSAGEBOX_STYLE) -> MESSAGEBOX_RESULT {

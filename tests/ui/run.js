@@ -34,7 +34,7 @@ function fakeApp(WORDS) {
   S.defaults = { ...S.settings, custom: {} };
   const tab = () => S.tabs.find((t) => t.id === S.current);
   const newTab = (priv) => {
-    if (S.tabs.length >= 12) return;
+    if (S.tabs.length >= 100) return;
     S.tabs.push({ id: S.next, url: '', last: '', title: '', private: priv, asleep: false, reveal: 0 });
     S.current = S.next++;
   };
@@ -59,7 +59,7 @@ function fakeApp(WORDS) {
         asleep: x.asleep, muted: x.muted, sound: x.sound, private: x.private, pinned: !!x.pinned, group: x.group || '', split: S.split === x.id, current: x.id === S.current })),
       groups: S.groups || {}, update: S.update || null, updateState: S.updateState || null, qr: S.panel === 'qr' && t.url ? { size: 3, path: 'M0 0h1v1h-1z' } : null,
       bookmarked: S.marks.some((m) => m.url === t.url),
-      names: S.names, planets: S.planets, back: !!t.url && !t.reveal && t.visits > 1, downloading: S.downloading || { busy: 0, part: null, done: false }, siteOff: !!S.siteOff, url: t.url, blocked: t.url ? 7 : 0, memory: S.memory, shortcuts: S.shortcuts, settings: S.settings, defaults: S.defaults,
+      names: S.names, planets: S.planets, back: !!t.url && !t.reveal && t.visits > 1, forward: !t.url && !!t.last, downloading: S.downloading || { busy: 0, part: null, done: false }, siteOff: !!S.siteOff, url: t.url, blocked: t.url ? 7 : 0, memory: S.memory, shortcuts: S.shortcuts, settings: S.settings, defaults: S.defaults,
       panel: S.panel || null, downloads: S.panel === 'downloads' ? S.downloads || [] : [],
       ...contract(t),
     })));
@@ -70,7 +70,7 @@ function fakeApp(WORDS) {
   const siteOf = (url) => url.replace(/^https?:\/\//, '').split(/[/?#]/)[0].replace(/^www\./, '');
   const contract = (t) => {
     const open = S.vault === 'open', asked = open && (S.panel === 'passwords' || !!t.settings);
-    return { settingsPage: !!t.settings, section: S.section, vault: S.vault,
+    return { settingsPage: !!t.settings, section: S.section, vault: S.vault, recovery: !!S.recovery,
       languages: t.settings ? [['en', 'English'], ['hu', 'Magyar'], ['de', 'Deutsch']] : [],
       logins: asked ? S.logins.map(({ id, site, user }) => ({ id, site, user })) : [],
       matches: open && t.url.startsWith('https://') ? S.logins.filter((l) => l.site === siteOf(t.url)).map((l) => l.id) : [],
@@ -89,6 +89,8 @@ function fakeApp(WORDS) {
     else if (cmd === 'pwcreate') { if (arg.length >= 8) { S.master = arg; S.vault = 'open'; } else note = 'Use at least 8 characters.'; }
     else if (cmd === 'pwunlock') { if (arg === S.master) S.vault = 'open'; else note = 'Wrong password.'; }
     else if (cmd === 'pwlock') S.vault = 'locked';
+    else if (cmd === 'pwreckey') { S.recovery = 'ABCD-EFGH-JKMN-PQRS-TVWX-YZ01'; setTimeout(() => window.ff.recoveryKey(S.recovery), 0); }
+    else if (cmd === 'pwrecover') { const typed = JSON.parse(arg); if (typed.code === S.recovery) { S.master = typed.master; S.vault = 'open'; } else note = 'That is not the recovery key.'; }
     else if (cmd === 'pwadd') { const l = JSON.parse(arg); add(l.site, l.user, l.password); }
     else if (cmd === 'pwdel') S.logins = S.logins.filter((l) => l.id !== +arg);
     else if (cmd === 'pwwipe') { if (arg === 'yes') { S.vault = 'none'; S.logins = []; S.master = ''; } }
@@ -714,6 +716,25 @@ async function tabsAndPopups(browser, errors) {
 }
 
 // ---- The home sky: the cloud, the back arrow, the downloads button and the planets' menu. ----
+// src/ytads.js: ads are gone from what YouTube's player is told, and one that shows anyway is
+// muted and run to its end.
+async function youtubeAds(browser) {
+  const y = await browser.newPage();
+  await y.addInitScript(fs.readFileSync(path.join(__dirname, '../../src/ytads.js'), 'utf8'));
+  await y.route('**/*', (route) => route.fulfill({ contentType: 'text/html', body: route.request().url().endsWith('.json')
+    ? '{"adSlots":[1],"videoDetails":{"id":"v"},"playerResponse":{"playerAds":[1]}}'
+    : '<script>var ytInitialPlayerResponse={adPlacements:[1],streamingData:1}</script><div class="html5-video-player ad-showing"><video></video><button class="ytp-skip-ad-button" onclick="window.skipped=true">Skip</button></div>' }));
+  await y.goto('https://www.youtube.com/watch');
+  assert.deepStrictEqual(await y.evaluate(() => window.ytInitialPlayerResponse), { streamingData: 1 });
+  assert.deepStrictEqual(await y.evaluate(async () => (await fetch('/next.json')).json()), { videoDetails: { id: 'v' }, playerResponse: {} });
+  await y.waitForFunction(() => window.skipped && document.querySelector('video').muted);
+  await y.evaluate(() => document.querySelector('.html5-video-player').classList.remove('ad-showing'));
+  await y.waitForFunction(() => !document.querySelector('video').muted);
+  await y.goto('https://example.com/');
+  assert.deepStrictEqual(await y.evaluate(() => JSON.parse('{"adSlots":[1]}')), { adSlots: [1] }, 'only on YouTube');
+  await y.close();
+}
+
 async function home(browser, errors) {
   const p = await browser.newPage({ viewport: { width: 1280, height: 860 } });
   p.on('pageerror', (e) => errors.push(e.message));
@@ -728,7 +749,7 @@ async function home(browser, errors) {
   const told = (cmd) => p.evaluate((c) => window.app.S.sent.filter((m) => m[0] === c).map((m) => m[1]), cmd);
   const places = (bar) => p.evaluate((b) => [b, ...[...document.querySelectorAll(b + ' button, ' + b + ' form')].map((e) => e)].map((e) => {
     const r = (typeof e === 'string' ? document.querySelector(e) : e).getBoundingClientRect(); return [r.x, r.y, r.width, r.height].map(Math.round).join(); }), bar);
-  const arrow = (bar) => p.$eval(bar + ' [data-do="back"]', (e) => getComputedStyle(e).visibility);
+  const arrow = (bar) => p.$eval(bar + ' [data-do="back"]', (e) => (e.checkVisibility() ? 'visible' : 'hidden'));
 
   // The cloud: its layers drift, and hold still with animations off.
   const drifting = () => p.evaluate(() => ['.cloudback', '.cloudwisps'].map((s) => getComputedStyle(document.querySelector(s)).animationName));
@@ -755,24 +776,71 @@ async function home(browser, errors) {
   assert.deepStrictEqual(await drifting(), ['none', 'none']);
   await p.emulateMedia({ reducedMotion: 'no-preference' });
 
-  // No arrow back without a way back; the bar and its other buttons stay where they are.
-  assert.equal(await arrow('#bottom'), 'hidden');
+  // No arrow where there is nowhere to go, and the bar at the bottom is the smaller for it.
+  const forth = (bar) => p.$eval(bar + ' [data-do="forward"]', (e) => (e.checkVisibility() ? 'visible' : 'hidden'));
+  const size = () => p.$eval('#bottom .bar', (e) => { const r = e.getBoundingClientRect(); return [Math.round(r.width), Math.round(r.left + r.width / 2)]; });
+  assert.deepStrictEqual([await arrow('#bottom'), await forth('#bottom')], ['hidden', 'hidden']);
   await p.keyboard.press('Alt+ArrowLeft');
   assert.deepStrictEqual(await told('back'), []);
-  const bottom = await places('#bottom .bar');
+  const [narrow, middle] = await size();
   await p.evaluate(() => { window.app.S.settings.shooting_star = false; });
   await app('go', 'https://a.example/');
-  assert.equal(await arrow('#top'), 'hidden', 'the first page has nothing before it');
+  assert.deepStrictEqual([await arrow('#top'), await forth('#top')], ['hidden', 'hidden'], 'the first page has nothing before it');
   await wait(900);
-  const top = await places('#top');
   await shot('bar-no-back');
   await app('go', 'https://b.example/');
   assert.equal(await arrow('#top'), 'visible');
-  assert.deepStrictEqual(await places('#top'), top);
   await shot('bar-back');
   await app('home');
-  assert.equal(await arrow('#bottom'), 'hidden');
-  assert.deepStrictEqual(await places('#bottom .bar'), bottom);
+  assert.deepStrictEqual([await arrow('#bottom'), await forth('#bottom')], ['hidden', 'visible']);
+  const [wider, still] = await size();
+  assert.ok(wider > narrow + 30, `the bar grows with an arrow: ${narrow} ${wider}`);
+  assert.ok(Math.abs(still - middle) <= 1, 'and stays in the middle');
+
+  // The window has no title bar of its own: three buttons, and the tabs' row moves it.
+  for (const [name, asked] of [['Minimize', 'min'], ['Maximize', 'max'], ['Close window', 'close']]) {
+    await p.click(`#win [aria-label="${name}"]`);
+    await wait(100);
+    assert.equal((await told('window')).at(-1), asked);
+  }
+  await p.mouse.click(300, 20);
+  await wait(100);
+  assert.equal((await told('window')).at(-1), 'drag');
+  await p.mouse.dblclick(300, 20);
+  await wait(100);
+  assert.equal((await told('window')).at(-1), 'max');
+  const moved = (await told('window')).length;
+  await p.mouse.click(300, 400);
+  await p.click('#tabs .tab');
+  await wait(100);
+  assert.equal((await told('window')).length, moved, 'nothing else moves the window');
+
+  // The moon opens a private tab, and so does the sun or the moon of the sea and the sunset.
+  const privately = async () => (await told('private')).length;
+  for (const [theme, moon] of [['night', '#luna .moonhit'], ['blossom', '#luna .moonhit'], ['sea', '.scene.sea .moonhit'], ['sunset', '.scene.sunset .moonhit']]) {
+    await app('set:theme', theme);
+    await wait(1200);
+    const had = await privately();
+    await p.locator(moon).last().click();
+    await wait(100);
+    assert.equal(await privately(), had + 1, theme);
+    await wait(900);
+    await app('close');
+    await wait(300);
+  }
+  await app('set:theme', 'night');
+  await wait(900);
+
+  // Colourblind mode shifts the colours of the home screen itself.
+  const filtered = () => p.evaluate(() => getComputedStyle(document.documentElement).filter);
+  assert.equal(await filtered(), 'none');
+  const usually = await p.screenshot({ clip: { x: 0, y: 200, width: 400, height: 400 } });
+  await app('set:colorblind', 'true');
+  assert.match(await filtered(), /cbf/);
+  await wait(300);
+  assert.ok(!usually.equals(await p.screenshot({ clip: { x: 0, y: 200, width: 400, height: 400 } })), 'the sky looks different');
+  await shot('home-colourblind');
+  await app('set:colorblind', 'false');
 
   // Downloads: a button beside the shield, showing how far they are.
   const button = () => p.$eval('#bottom .dlbtn', (e) => [e.previousElementSibling.className.includes('shield'), e.classList.contains('busy'), e.classList.contains('done'), e.getAttribute('aria-label'), e.style.getPropertyValue('--part')]);
@@ -1076,6 +1144,24 @@ async function layouts(browser, errors) {
       await p.keyboard.press('Control+l');
       assert.equal(await p.evaluate(() => document.activeElement.id), 'addr', layout + ': Ctrl+L');
       await p.evaluate(() => document.activeElement.blur());
+      // Thirty tabs and more share the row: every one of them, and the button for another.
+      await p.evaluate(() => { for (let i = 0; i < 30; i++) window.app.command('new', ''); });
+      await wait(900);
+      const crowd = await p.evaluate(() => { const all = [...document.querySelectorAll('#tabs > .tab, #tabs > .ib')].map((e) => e.getBoundingClientRect());
+        return [all.length, Math.min(...all.map((r) => r.width)) > 12, Math.max(...all.map((r) => r.right)) <= innerWidth, new Set(all.slice(0, -1).map((r) => Math.round(r.top))).size]; });
+      assert.ok(crowd[0] >= 32 && crowd[1] && crowd[2] && crowd[3] === 1, layout + ': thirty tabs in one row ' + crowd);
+      await shot(`${layout}-thirty-tabs`);
+      await p.evaluate(() => { for (let i = 0; i < 30; i++) window.app.command('close', ''); });
+      await wait(900);
+      const x = (sel) => p.$eval(sel, (e) => e.getBoundingClientRect().left);
+      assert.ok(await x('#top .shield') > await x('#addr') + 100, layout + ': the shield is at the right');
+      assert.ok(await x('#top .dlbtn') > await x('#top .shield'), layout + ': and the downloads after it');
+      assert.equal(await p.locator('#side [data-do="panel:downloads"]').count(), 0, layout);
+      const round = () => p.evaluate(() => ['#addr', '#tabs .tab'].map((sel) => getComputedStyle(document.querySelector(sel)).borderRadius).join(' | '));
+      const full = await round();
+      await app('set:corners', '0');
+      assert.notEqual(await round(), full, layout + ': the corners can be made square');
+      await app('set:corners', '32');
     }
     await app('go', 'https://a.example/');
     await app('new');
@@ -1163,6 +1249,7 @@ async function layouts(browser, errors) {
 
 (async () => {
   const browser = await chromium.launch();
+  await youtubeAds(browser);
   const page = await browser.newPage({ viewport: { width: 1280, height: 860 } });
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
@@ -1702,11 +1789,11 @@ async function layouts(browser, errors) {
   assert.equal(await count('#tabs .tab'), 1);
   await page.keyboard.press('Control+l');
   assert.equal(await page.evaluate(() => document.activeElement.id), 'where');
-  await page.evaluate(() => { for (let i = 0; i < 15; i++) window.app.command('new', ''); const t = window.app.S.tabs;
+  await page.evaluate(() => { for (let i = 0; i < 34; i++) window.app.command('new', ''); const t = window.app.S.tabs;
     t[0].asleep = true; t[0].url = 'https://a-very-long-name-for-a-site.example/x'; t[0].title = 'A very long title that cannot possibly fit in a tab'; window.app.show(); });
   await wait(900);
-  assert.equal(await count('#tabs .tab'), 12);
-  await shot('twelve-tabs');
+  assert.equal(await count('#tabs .tab'), 35);
+  await shot('many-tabs');
 
   // Sizes.
   for (const [w, h] of [[760, 520], [1024, 700], [1280, 860], [1920, 1080], [2560, 1440]]) {
@@ -1714,7 +1801,7 @@ async function layouts(browser, errors) {
     await wait(1400);
     await inWindow('#tabs, #tabs .tab, #tabs .ib, #bottom .bar, #planets .planet svg, #cloud');
     const width = await page.evaluate(() => [document.getElementById('tabs').offsetWidth, document.querySelector('#tabs .tab').offsetWidth]);
-    assert.ok(width[0] > Math.min(w - 60, 900), `${w}: the rail uses the window, ${width}`);
+    assert.ok(width[0] > Math.min(w - 200, 900), `${w}: the rail uses the window, ${width}`);
     await shot(`size-${w}`);
     const clash = await page.evaluate(() => [...document.querySelectorAll('#tabs .tab')].filter((t) => {
       const r = t.getBoundingClientRect(), kids = [...t.children].filter((e) => e.offsetWidth).map((e) => e.getBoundingClientRect());
@@ -2064,7 +2151,7 @@ async function layouts(browser, errors) {
   assert.deepStrictEqual(await told(), ['pwkey', '']);
   assert.equal(await vp.isVisible('#panel .vault'), true);
   // Setting up: the master password twice, and a plain warning that it cannot be got back.
-  assert.match(await vp.textContent('#panel'), /cannot be recovered/);
+  assert.match(await vp.textContent('#panel'), /make a recovery key/);
   assert.equal(await active(), 'master');
   await type('#panel', { master: 'short', again: 'short' });
   assert.match(await note(), /at least 8 characters/);
@@ -2175,14 +2262,14 @@ async function layouts(browser, errors) {
   await act('#panel [data-do="pw-wipe-ask"]');
   await act('#panel [data-do="pwwipe:yes"]');
   assert.deepStrictEqual(await told(), ['pwwipe', 'yes']);
-  assert.match(await vp.textContent('#panel'), /cannot be recovered/);
+  assert.match(await vp.textContent('#panel'), /make a recovery key/);
   assert.equal(await vp.isVisible('#key'), false);
   // The same way out from the locked screen, for a forgotten master password.
   await type('#panel', { master: 'correct horse battery', again: 'correct horse battery' });
   await act('#panel [data-do="pwlock"]');
   await act('#panel [data-do="pw-wipe-ask"]');
   await act('#panel [data-do="pwwipe:yes"]');
-  assert.match(await vp.textContent('#panel'), /cannot be recovered/);
+  assert.match(await vp.textContent('#panel'), /make a recovery key/);
 
   // The same on the settings page, where the form to add one stands open.
   await tell('settings', 'passwords');

@@ -155,7 +155,6 @@
 "Kept encrypted, and only on this computer.": "Titkosítva, csak ezen a számítógépen tárolva.",
 "Master password": "Mesterjelszó",
 "Master password again": "Mesterjelszó még egyszer",
-"At least 8 characters. It cannot be recovered: if you forget it, your saved passwords are lost.": "Legalább 8 karakter. Nem lehet visszaállítani: ha elfelejted, a mentett jelszavaid elvesznek.",
 "Set up passwords": "Jelszavak beállítása",
 "Your passwords are locked.": "A jelszavaid zárolva vannak.",
 "Unlock": "Feloldás",
@@ -373,5 +372,18 @@
 "Daylight": "Nappali fény",
 "Forest": "Erdő",
 "Rose": "Rózsa",
-"High contrast": "Nagy kontraszt"
+"High contrast": "Nagy kontraszt",
+"At least 8 characters. Afterwards, make a recovery key in case you forget it.": "Legalább 8 karakter. Utána készíts helyreállító kulcsot, ha elfelejtenéd.",
+"Recovery key": "Helyreállító kulcs",
+"If you forget your master password, this key lets you set a new one. Write it down and keep it away from this computer. Anyone who has it and your password file can read your passwords.": "Ha elfelejted a főjelszót, ezzel a kulccsal újat adhatsz meg. Írd le, és tartsd ettől a géptől külön. Aki megszerzi a kulcsot és a jelszófájlt, el tudja olvasni a jelszavaidat.",
+"Make a recovery key": "Helyreállító kulcs készítése",
+"Make a new recovery key": "Új helyreállító kulcs készítése",
+"Write this down now. It is not shown again.": "Írd le most. Többet nem jelenik meg.",
+"Forgot it? Use your recovery key": "Elfelejtetted? Használd a helyreállító kulcsot",
+"New master password": "Új főjelszó",
+"Set new password": "Új jelszó beállítása",
+"That is not the recovery key.": "Ez nem a helyreállító kulcs.",
+"Minimize": "Kis méret",
+"Maximize": "Teljes méret",
+"Close window": "Ablak bezárása"
 }

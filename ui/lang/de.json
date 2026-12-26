@@ -155,7 +155,6 @@
 "Kept encrypted, and only on this computer.": "Verschlüsselt gespeichert, nur auf diesem Computer.",
 "Master password": "Masterpasswort",
 "Master password again": "Masterpasswort wiederholen",
-"At least 8 characters. It cannot be recovered: if you forget it, your saved passwords are lost.": "Mindestens 8 Zeichen. Es kann nicht wiederhergestellt werden: Vergisst du es, sind deine gespeicherten Passwörter verloren.",
 "Set up passwords": "Passwörter einrichten",
 "Your passwords are locked.": "Deine Passwörter sind gesperrt.",
 "Unlock": "Entsperren",
@@ -378,5 +377,18 @@
 "Daylight": "Tageslicht",
 "Forest": "Wald",
 "Rose": "Rose",
-"High contrast": "Hoher Kontrast"
+"High contrast": "Hoher Kontrast",
+"At least 8 characters. Afterwards, make a recovery key in case you forget it.": "Mindestens 8 Zeichen. Erstelle danach einen Wiederherstellungsschlüssel, falls du es vergisst.",
+"Recovery key": "Wiederherstellungsschlüssel",
+"If you forget your master password, this key lets you set a new one. Write it down and keep it away from this computer. Anyone who has it and your password file can read your passwords.": "Wenn du dein Hauptpasswort vergisst, kannst du mit diesem Schlüssel ein neues festlegen. Schreibe ihn auf und bewahre ihn getrennt von diesem Computer auf. Wer ihn und deine Passwortdatei hat, kann deine Passwörter lesen.",
+"Make a recovery key": "Wiederherstellungsschlüssel erstellen",
+"Make a new recovery key": "Neuen Wiederherstellungsschlüssel erstellen",
+"Write this down now. It is not shown again.": "Schreibe ihn jetzt auf. Er wird nicht noch einmal angezeigt.",
+"Forgot it? Use your recovery key": "Vergessen? Wiederherstellungsschlüssel verwenden",
+"New master password": "Neues Hauptpasswort",
+"Set new password": "Neues Passwort festlegen",
+"That is not the recovery key.": "Das ist nicht der Wiederherstellungsschlüssel.",
+"Minimize": "Minimieren",
+"Maximize": "Maximieren",
+"Close window": "Fenster schließen"
 }

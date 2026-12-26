@@ -14,7 +14,7 @@ pub const PLANETS: [&str; 9] = [
     "mercury", "venus", "earth", "mars", "jupiter", "saturn", "uranus", "neptune", "pluto",
 ];
 /// Most tabs at once.
-pub const TABS: usize = 12;
+pub const TABS: usize = 100;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -257,10 +257,7 @@ impl Settings {
 
     /// The settings as a first start has them.
     pub fn defaults() -> Self {
-        let mut settings = Self {
-            language: lang::system().into(),
-            ..Self::default()
-        };
+        let mut settings = Self::default();
         settings.upgrade();
         settings
     }

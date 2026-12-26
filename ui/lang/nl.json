@@ -155,7 +155,6 @@
 "Kept encrypted, and only on this computer.": "Versleuteld bewaard, en alleen op deze computer.",
 "Master password": "Hoofdwachtwoord",
 "Master password again": "Hoofdwachtwoord nogmaals",
-"At least 8 characters. It cannot be recovered: if you forget it, your saved passwords are lost.": "Minstens 8 tekens. Het kan niet worden hersteld: als je het vergeet, ben je je opgeslagen wachtwoorden kwijt.",
 "Set up passwords": "Wachtwoorden instellen",
 "Your passwords are locked.": "Je wachtwoorden zijn vergrendeld.",
 "Unlock": "Ontgrendelen",
@@ -378,5 +377,18 @@
 "Daylight": "Daglicht",
 "Forest": "Bos",
 "Rose": "Roze",
-"High contrast": "Hoog contrast"
+"High contrast": "Hoog contrast",
+"At least 8 characters. Afterwards, make a recovery key in case you forget it.": "Minstens 8 tekens. Maak daarna een herstelsleutel voor als je het vergeet.",
+"Recovery key": "Herstelsleutel",
+"If you forget your master password, this key lets you set a new one. Write it down and keep it away from this computer. Anyone who has it and your password file can read your passwords.": "Als je je hoofdwachtwoord vergeet, stel je met deze sleutel een nieuw in. Schrijf hem op en bewaar hem niet bij deze computer. Wie hem en je wachtwoordbestand heeft, kan je wachtwoorden lezen.",
+"Make a recovery key": "Herstelsleutel maken",
+"Make a new recovery key": "Nieuwe herstelsleutel maken",
+"Write this down now. It is not shown again.": "Schrijf hem nu op. Hij wordt niet opnieuw getoond.",
+"Forgot it? Use your recovery key": "Vergeten? Gebruik je herstelsleutel",
+"New master password": "Nieuw hoofdwachtwoord",
+"Set new password": "Nieuw wachtwoord instellen",
+"That is not the recovery key.": "Dat is niet de herstelsleutel.",
+"Minimize": "Minimaliseren",
+"Maximize": "Maximaliseren",
+"Close window": "Venster sluiten"
 }

@@ -155,7 +155,6 @@
 "Kept encrypted, and only on this computer.": "Conservés chiffrés, et uniquement sur cet ordinateur.",
 "Master password": "Mot de passe principal",
 "Master password again": "Confirmez le mot de passe principal",
-"At least 8 characters. It cannot be recovered: if you forget it, your saved passwords are lost.": "Au moins 8 caractères. Il est irrécupérable : si vous l'oubliez, vos mots de passe enregistrés sont perdus.",
 "Set up passwords": "Configurer les mots de passe",
 "Your passwords are locked.": "Vos mots de passe sont verrouillés.",
 "Unlock": "Déverrouiller",
@@ -378,5 +377,18 @@
 "Daylight": "Plein jour",
 "Forest": "Forêt",
 "Rose": "Rose",
-"High contrast": "Contraste élevé"
+"High contrast": "Contraste élevé",
+"At least 8 characters. Afterwards, make a recovery key in case you forget it.": "Au moins 8 caractères. Créez ensuite une clé de récupération au cas où vous l’oublieriez.",
+"Recovery key": "Clé de récupération",
+"If you forget your master password, this key lets you set a new one. Write it down and keep it away from this computer. Anyone who has it and your password file can read your passwords.": "Si vous oubliez votre mot de passe principal, cette clé permet d’en définir un nouveau. Notez-la et gardez-la loin de cet ordinateur. Quiconque l’a avec votre fichier de mots de passe peut les lire.",
+"Make a recovery key": "Créer une clé de récupération",
+"Make a new recovery key": "Créer une nouvelle clé de récupération",
+"Write this down now. It is not shown again.": "Notez-la maintenant. Elle ne sera plus affichée.",
+"Forgot it? Use your recovery key": "Oublié ? Utilisez votre clé de récupération",
+"New master password": "Nouveau mot de passe principal",
+"Set new password": "Définir le mot de passe",
+"That is not the recovery key.": "Ce n’est pas la clé de récupération.",
+"Minimize": "Réduire",
+"Maximize": "Agrandir",
+"Close window": "Fermer la fenêtre"
 }

@@ -155,7 +155,6 @@
 "Kept encrypted, and only on this computer.": "Зберігаються зашифрованими й лише на цьому комп’ютері.",
 "Master password": "Головний пароль",
 "Master password again": "Повторіть головний пароль",
-"At least 8 characters. It cannot be recovered: if you forget it, your saved passwords are lost.": "Щонайменше 8 символів. Відновити його неможливо: якщо забудете, збережені паролі буде втрачено.",
 "Set up passwords": "Налаштувати паролі",
 "Your passwords are locked.": "Ваші паролі заблоковано.",
 "Unlock": "Розблокувати",
@@ -388,5 +387,18 @@
 "Daylight": "Денне світло",
 "Forest": "Ліс",
 "Rose": "Троянда",
-"High contrast": "Високий контраст"
+"High contrast": "Високий контраст",
+"At least 8 characters. Afterwards, make a recovery key in case you forget it.": "Щонайменше 8 символів. Потім створіть ключ відновлення на випадок, якщо забудете пароль.",
+"Recovery key": "Ключ відновлення",
+"If you forget your master password, this key lets you set a new one. Write it down and keep it away from this computer. Anyone who has it and your password file can read your passwords.": "Якщо ви забудете головний пароль, цей ключ дасть змогу задати новий. Запишіть його й зберігайте окремо від цього комп’ютера. Той, хто має ключ і файл паролів, зможе їх прочитати.",
+"Make a recovery key": "Створити ключ відновлення",
+"Make a new recovery key": "Створити новий ключ відновлення",
+"Write this down now. It is not shown again.": "Запишіть його зараз. Більше його не покажуть.",
+"Forgot it? Use your recovery key": "Забули? Скористайтеся ключем відновлення",
+"New master password": "Новий головний пароль",
+"Set new password": "Задати новий пароль",
+"That is not the recovery key.": "Це не той ключ відновлення.",
+"Minimize": "Згорнути",
+"Maximize": "Розгорнути",
+"Close window": "Закрити вікно"
 }

@@ -194,6 +194,30 @@ async function check(name, fn) {
     assert.strictEqual(await page.evaluate(() => navigator.globalPrivacyControl), true);
   });
 
+  await check('websites are told the language of the browser, not of Windows', async () => {
+    const doc = seen.find(r => r.path === '/' && r.search === '?id=1');
+    assert(doc.headers['accept-language'].startsWith('en-US'), doc.headers['accept-language']);
+    assert.strictEqual(await page.evaluate(() => navigator.language), 'en-US');
+  });
+
+  await check('colourblind mode filters a page, and can be taken off', async () => {
+    const filter = () => page.evaluate(() => getComputedStyle(document.documentElement).filter);
+    await say('set:colorblind', 'true');
+    await until('the filter', async () => (await filter()).includes('featherfall-colours'));
+    screen('colourblind');
+    await say('set:colorblind', 'false');
+    await until('no filter', async () => (await filter()) === 'none');
+  });
+
+  await check('the window is moved and sized without a title bar', async () => {
+    await say('window', 'max');
+    await stateWhere('maximized', s => s.maximized === true);
+    await sleep(1000);
+    screen('maximized');
+    await say('window', 'max');
+    await stateWhere('restored', s => s.maximized === false);
+  });
+
   const trackers = () => seen.filter(r => r.path === '/ff-tracker.js').length;
 
   await check('the blocker stops a listed file and counts it', async () => {

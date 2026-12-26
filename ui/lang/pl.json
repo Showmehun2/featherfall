@@ -155,7 +155,6 @@
 "Kept encrypted, and only on this computer.": "Przechowywane w postaci zaszyfrowanej i tylko na tym komputerze.",
 "Master password": "Hasło główne",
 "Master password again": "Powtórz hasło główne",
-"At least 8 characters. It cannot be recovered: if you forget it, your saved passwords are lost.": "Co najmniej 8 znaków. Nie można go odzyskać: jeśli je zapomnisz, stracisz zapisane hasła.",
 "Set up passwords": "Skonfiguruj hasła",
 "Your passwords are locked.": "Twoje hasła są zablokowane.",
 "Unlock": "Odblokuj",
@@ -388,5 +387,18 @@
 "Daylight": "Światło dzienne",
 "Forest": "Las",
 "Rose": "Róża",
-"High contrast": "Wysoki kontrast"
+"High contrast": "Wysoki kontrast",
+"At least 8 characters. Afterwards, make a recovery key in case you forget it.": "Co najmniej 8 znaków. Potem utwórz klucz odzyskiwania na wypadek zapomnienia.",
+"Recovery key": "Klucz odzyskiwania",
+"If you forget your master password, this key lets you set a new one. Write it down and keep it away from this computer. Anyone who has it and your password file can read your passwords.": "Jeśli zapomnisz hasła głównego, ten klucz pozwoli ustawić nowe. Zapisz go i trzymaj z dala od tego komputera. Kto ma klucz i plik z hasłami, może je odczytać.",
+"Make a recovery key": "Utwórz klucz odzyskiwania",
+"Make a new recovery key": "Utwórz nowy klucz odzyskiwania",
+"Write this down now. It is not shown again.": "Zapisz go teraz. Nie zostanie pokazany ponownie.",
+"Forgot it? Use your recovery key": "Nie pamiętasz? Użyj klucza odzyskiwania",
+"New master password": "Nowe hasło główne",
+"Set new password": "Ustaw nowe hasło",
+"That is not the recovery key.": "To nie jest klucz odzyskiwania.",
+"Minimize": "Minimalizuj",
+"Maximize": "Maksymalizuj",
+"Close window": "Zamknij okno"
 }
