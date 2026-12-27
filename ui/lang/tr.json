@@ -386,8 +386,9 @@
 "Minimize": "Simge durumuna küçült",
 "Maximize": "Ekranı kapla",
 "Close window": "Pencereyi kapat",
-"Import from Firefox": "Firefox’tan içe aktar",
-"From Firefox: {cookies} cookies, {pages} history pages, {marks} bookmarks.": "Firefox’tan: {cookies} çerez, {pages} geçmiş sayfası, {marks} yer imi.",
-"Firefox was not found on this computer.": "Bu bilgisayarda Firefox bulunamadı.",
-"From Firefox come cookies, history and bookmarks. For passwords, save them to a file in Firefox and import that file on the Passwords page.": "Firefox’tan çerezler, geçmiş ve yer imleri gelir. Parolalar için Firefox’ta bir dosyaya kaydedin ve o dosyayı Parolalar sayfasında içe aktarın."
+"Import from {name}": "{name} içinden içe aktar",
+"From {name}: {cookies} cookies, {pages} history pages, {marks} bookmarks.": "{name}: {cookies} çerez, {pages} geçmiş sayfası, {marks} yer imi.",
+"From {name}: {pages} history pages, {marks} bookmarks.": "{name}: {pages} geçmiş sayfası, {marks} yer imi.",
+"That browser was not found on this computer.": "O tarayıcı bu bilgisayarda bulunamadı.",
+"Other browsers found on this computer are listed here. From Firefox and browsers built like it come cookies, history and bookmarks. From Chrome and browsers built like it come history and bookmarks, as they keep their cookies locked. For passwords, save them to a file in that browser and import it on the Passwords page.": "Bu bilgisayarda bulunan diğer tarayıcılar burada listelenir. Firefox ve benzerlerinden çerezler, geçmiş ve yer imleri gelir. Chrome ve benzerlerinden geçmiş ve yer imleri gelir, çünkü çerezlerini kilitli tutarlar. Parolalar için o tarayıcıda bir dosyaya kaydedin ve dosyayı Parolalar sayfasında içe aktarın."
 }

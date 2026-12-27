@@ -71,6 +71,17 @@ db.execute("INSERT INTO moz_places VALUES (2, 'https://fox-mark.invalid/', 'Mark
 db.execute("INSERT INTO moz_bookmarks VALUES (1, 1, 2, 'Fox mark', 1)")
 db.commit()
 `, profile]);
+  // And a Chrome, whose history and bookmarks come over.
+  const chrome = path.join(data, 'Google', 'Chrome', 'User Data', 'Default');
+  fs.mkdirSync(chrome, { recursive: true });
+  fs.writeFileSync(path.join(chrome, 'Bookmarks'), JSON.stringify({ roots: { bookmark_bar: { type: 'folder', children: [{ type: 'url', name: 'Chrome mark', url: 'https://chrome-mark.invalid/' }] } } }));
+  execFileSync('python', ['-c', `
+import sqlite3, sys
+db = sqlite3.connect(sys.argv[1] + '/History')
+db.execute('CREATE TABLE urls (url, title, hidden, last_visit_time)')
+db.execute("INSERT INTO urls VALUES ('https://chrome-history.invalid/', 'Seen in Chrome', 0, 1)")
+db.commit()
+`, chrome]);
 }
 
 const pages = () => browser.contexts().flatMap(c => c.pages());
@@ -697,7 +708,7 @@ go ${x} ${y}; [ff.mouse]::mouse_event(2,0,0,0,0); Start-Sleep -Milliseconds 400
     proxy.close();
   });
 
-  await check('import from Firefox brings cookies that the site is sent, history and bookmarks', async () => {
+  await check('import from Chrome and Firefox: history, bookmarks, and cookies that the site is sent', async () => {
     fakeFirefox();
     const sent = {};
     const proxy = http.createServer((req, res) => {
@@ -711,9 +722,17 @@ go ${x} ${y}; [ff.mouse]::mouse_event(2,0,0,0,0); Start-Sleep -Milliseconds 400
       const told = window.ff.note;
       window.ff.note = text => { window.__note = text; told(text); };
     });
-    await say('importfirefox');
-    await until('what was imported', () => ui.evaluate(() => window.__note));
+    // The settings offer what was found.
+    await say('settings', 'about');
+    await ui.locator('button[data-do="importbrowser:firefox"]').waitFor();
+    await ui.locator('button[data-do="importbrowser:chrome"]').click();
+    await until('what came from Chrome', () => ui.evaluate(() => window.__note));
+    assert.strictEqual(await ui.evaluate(() => window.__note), 'From Chrome: 1 history pages, 1 bookmarks.');
+    await ui.evaluate(() => { window.__note = ''; });
+    await ui.locator('button[data-do="importbrowser:firefox"]').click();
+    await until('what came from Firefox', () => ui.evaluate(() => window.__note));
     assert.strictEqual(await ui.evaluate(() => window.__note), 'From Firefox: 2 cookies, 1 history pages, 1 bookmarks.');
+    await oneTab();
     await say('set:proxy', `127.0.0.1:${proxy.address().port}`);
     await say('set:proxy_on', 'true');
     await stateWhere('the setting', s => s.settings.proxy_on);

@@ -7,6 +7,7 @@
 
 mod addons;
 mod blocker;
+mod browsers;
 mod downloads;
 mod extras;
 mod files;

@@ -222,6 +222,15 @@ impl App {
             } else {
                 Vec::new()
             };
+        // Looked for only while the page that offers them is open.
+        let others: Vec<_> = if tab.settings && self.section == "about" {
+            browsers::here()
+                .iter()
+                .map(|b| json!([b.id, b.name]))
+                .collect()
+        } else {
+            Vec::new()
+        };
         let downloads = if self.panel == "downloads" {
             self.downloads.json()
         } else {
@@ -262,6 +271,7 @@ impl App {
                 }
             }),
             "section": self.section,
+            "browsers": others,
             "languages": tab.settings.then_some(translate::LANGUAGES),
             "translated": translate::original(&tab.url).is_some(),
             "tabs": tabs,

@@ -1354,7 +1354,7 @@ const BODIES={
  extensions:()=>card(T('Extensions'),sw('extensions',T('Run extensions'))+act('extfolder',T('Open extensions folder'))+'<div class="extlist"></div>',foot(T('Put each unpacked extension in its own folder there, then restart. Extensions that need a toolbar button may not work.')))
   +card(T('Downloads'),act('downloads',T('Open downloads folder'))+act('panel:downloads',T('Show downloads'))),
  about:()=>card(T('Updates'),sw('update_check',T('Check for new versions'),T('Asks GitHub when Featherfall starts, and every few hours while it is open.'))+'<div class="upd"></div>')
-  +card(T('Import and export'),fileRow(T('Import bookmarks'),'importbookmarks','.html,.htm')+act('importfirefox',T('Import from Firefox'))+act('exportsettings',T('Save my settings to a file'))+fileRow(T('Load settings from a file'),'importsettings','.json'),foot(T('Bookmarks come from the HTML file another browser exports. A settings file can switch protections off, so load only your own.')+' '+T('From Firefox come cookies, history and bookmarks. For passwords, save them to a file in Firefox and import that file on the Passwords page.'))+'<p class="note" role="status"></p>')
+  +card(T('Import and export'),fileRow(T('Import bookmarks'),'importbookmarks','.html,.htm')+'<div class="others"></div>'+act('exportsettings',T('Save my settings to a file'))+fileRow(T('Load settings from a file'),'importsettings','.json'),foot(T('Bookmarks come from the HTML file another browser exports. A settings file can switch protections off, so load only your own.')+' '+T('Other browsers found on this computer are listed here. From Firefox and browsers built like it come cookies, history and bookmarks. From Chrome and browsers built like it come history and bookmarks, as they keep their cookies locked. For passwords, save them to a file in that browser and import it on the Passwords page.'))+'<p class="note" role="status"></p>')
   +card(T('Clear data'),act('clear',T('Clear browsing data now'),T('History, cookies, cache and the downloads list. Bookmarks and saved passwords stay.')))};
 function updateRows(){const st=S.updateState,why={failed:T('That did not work. Check your internet and try again.'),wait:T('Wait for your downloads to finish, then try again.')}[st];
  return`<p>${T('Featherfall {version} is out.',{version:String(S.update||'').replace(/[^0-9.]/g,'')})}</p>`+(st==='page'?row(T('Open the download page'),MORE,'releasepage')
@@ -1397,6 +1397,7 @@ function sync(box){const s=S.settings,q=sel=>box.querySelector(sel),free=el=>el&
  if(free(q('#proxy input')))q('#proxy input').value=s.proxy||'';
  if(q('.sorts'))redraw(q('.sorts'),[S.shortcuts,S.names],sortRows);
  if(q('.extlist'))redraw(q('.extlist'),S.extensions,el=>{el.innerHTML=S.extensions?.length?'<ul class="exts theirs"></ul>':`<p class="none">${T('No extensions yet.')}</p>`;for(const name of S.extensions||[]){const li=document.createElement('li');li.textContent=name;el.firstElementChild.append(li);}});
+ if(q('.others'))redraw(q('.others'),S.browsers,el=>el.innerHTML=(S.browsers||[]).map(([id,name])=>act('importbrowser:'+id,T('Import from {name}',{name}))).join(''));
  if(q('.upd'))redraw(q('.upd'),[S.update,S.updateState],el=>el.innerHTML=S.update?updateRows():'');
  if(q('.vault'))drawVault(q('.vault'),false);
  markDefaults();}
@@ -1494,9 +1495,10 @@ function vaultClick(d,el,arg){
 const LANGUAGES={en:'English',de:'Deutsch',es:'Español',fr:'Français',it:'Italiano','pt-BR':'Português (Brasil)',nl:'Nederlands',pl:'Polski',ro:'Română',cs:'Čeština',sk:'Slovenčina',hu:'Magyar',tr:'Türkçe',ru:'Русский',uk:'Українська',id:'Bahasa Indonesia','zh-CN':'简体中文',ja:'日本語',ko:'한국어'};
 // What src/app says that has numbers in it.
 const NOTES=[[/^Added (\d+) bookmarks\.$/,'Added {n} bookmarks.',['n']],[/^Added (\d+) passwords\.$/,'Added {n} passwords.',['n']],
- [/^From Firefox: (\d+) cookies, (\d+) history pages, (\d+) bookmarks\.$/,'From Firefox: {cookies} cookies, {pages} history pages, {marks} bookmarks.',['cookies','pages','marks']],
+ [/^From (.+): (\d+) cookies, (\d+) history pages, (\d+) bookmarks\.$/,'From {name}: {cookies} cookies, {pages} history pages, {marks} bookmarks.',['name','cookies','pages','marks']],
+ [/^From (.+): (\d+) history pages, (\d+) bookmarks\.$/,'From {name}: {pages} history pages, {marks} bookmarks.',['name','pages','marks']],
  [/^Added (\d+), changed (\d+), skipped (\d+)\.$/,'Added {added}, changed {changed}, skipped {skipped}.',['added','changed','skipped']]];
-function said(text){for(const[re,key,names]of NOTES){const hit=text.match(re);if(hit)return T(key,Object.fromEntries(names.map((name,i)=>[name,+hit[i+1]])));}
+function said(text){for(const[re,key,names]of NOTES){const hit=text.match(re);if(hit)return T(key,Object.fromEntries(names.map((name,i)=>[name,name==='name'?hit[i+1]:+hit[i+1]])));}
  return Object.hasOwn(W,text)?T(text):text;}
 // Everything on screen is made again in the new words.
 function reword(){const held=document.activeElement?.dataset?.set,page=$('#settings'),top=page.scrollTop;

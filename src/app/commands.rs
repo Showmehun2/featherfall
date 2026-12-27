@@ -21,20 +21,20 @@ impl App {
         }
     }
 
-    /// Takes over what this computer's Firefox has, and says what came.
-    pub(super) fn import_firefox(&mut self) -> String {
-        let Some(profile) = firefox::profile() else {
-            return "Firefox was not found on this computer.".into();
+    /// Takes over what another browser of this computer has, and says what came.
+    pub(super) fn import_browser(&mut self, id: &str) -> String {
+        let Some(browser) = browsers::here().into_iter().find(|b| b.id == id) else {
+            return "That browser was not found on this computer.".into();
         };
         // The copies hold the logins' cookies: they lie in the browser's own folder and go
         // at once.
-        let scratch = self.folder.join("firefox-copy");
+        let scratch = self.folder.join("import-copy");
         let _ = std::fs::remove_dir_all(&scratch);
         let now = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .map_or(0, |since| since.as_secs() as i64);
         let found = match std::fs::create_dir_all(&scratch) {
-            Ok(()) => firefox::read(&profile, &scratch, now),
+            Ok(()) => browsers::read(&browser, &scratch, now),
             Err(_) => firefox::Found::default(),
         };
         if let Err(e) = std::fs::remove_dir_all(&scratch) {
@@ -54,7 +54,15 @@ impl App {
         }
         let pages = self.library.take_history(found.history);
         self.library.flush();
-        format!("From Firefox: {cookies} cookies, {pages} history pages, {marks} bookmarks.")
+        let name = browser.name;
+        match browser.family {
+            Family::Firefox => {
+                format!("From {name}: {cookies} cookies, {pages} history pages, {marks} bookmarks.")
+            }
+            Family::Chrome => {
+                format!("From {name}: {pages} history pages, {marks} bookmarks.")
+            }
+        }
     }
 
     /// Where the tab of this number stands.
@@ -411,8 +419,8 @@ impl App {
                 let said = self.import_bookmarks(arg);
                 self.note(&said)?;
             }
-            "importfirefox" => {
-                let said = self.import_firefox();
+            "importbrowser" => {
+                let said = self.import_browser(arg);
                 self.note(&said)?;
             }
             "importsettings" => {

@@ -401,8 +401,9 @@
 "Minimize": "Згорнути",
 "Maximize": "Розгорнути",
 "Close window": "Закрити вікно",
-"Import from Firefox": "Імпорт із Firefox",
-"From Firefox: {cookies} cookies, {pages} history pages, {marks} bookmarks.": "Із Firefox: куки — {cookies}, сторінки історії — {pages}, закладки — {marks}.",
-"Firefox was not found on this computer.": "Firefox на цьому комп’ютері не знайдено.",
-"From Firefox come cookies, history and bookmarks. For passwords, save them to a file in Firefox and import that file on the Passwords page.": "Із Firefox переносяться куки, історія та закладки. Паролі збережіть у Firefox у файл та імпортуйте його на сторінці паролів."
+"Import from {name}": "Імпорт із {name}",
+"From {name}: {cookies} cookies, {pages} history pages, {marks} bookmarks.": "Із {name}: куки — {cookies}, сторінки історії — {pages}, закладки — {marks}.",
+"From {name}: {pages} history pages, {marks} bookmarks.": "Із {name}: сторінки історії — {pages}, закладки — {marks}.",
+"That browser was not found on this computer.": "Цей браузер на комп’ютері не знайдено.",
+"Other browsers found on this computer are listed here. From Firefox and browsers built like it come cookies, history and bookmarks. From Chrome and browsers built like it come history and bookmarks, as they keep their cookies locked. For passwords, save them to a file in that browser and import it on the Passwords page.": "Тут перелічено інші браузери, знайдені на цьому комп’ютері. Із Firefox і подібних переносяться куки, історія та закладки. Із Chrome і подібних — історія та закладки, бо свої куки вони тримають під замком. Паролі збережіть у тому браузері у файл та імпортуйте його на сторінці паролів."
 }

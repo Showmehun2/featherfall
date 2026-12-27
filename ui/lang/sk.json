@@ -401,8 +401,9 @@
 "Minimize": "Minimalizovať",
 "Maximize": "Maximalizovať",
 "Close window": "Zavrieť okno",
-"Import from Firefox": "Importovať z Firefoxu",
-"From Firefox: {cookies} cookies, {pages} history pages, {marks} bookmarks.": "Z Firefoxu: cookies {cookies}, stránky histórie {pages}, záložky {marks}.",
-"Firefox was not found on this computer.": "Firefox sa na tomto počítači nenašiel.",
-"From Firefox come cookies, history and bookmarks. For passwords, save them to a file in Firefox and import that file on the Passwords page.": "Z Firefoxu sa prenesú cookies, história a záložky. Heslá vo Firefoxe uložte do súboru a ten importujte na stránke hesiel."
+"Import from {name}": "Importovať z prehliadača {name}",
+"From {name}: {cookies} cookies, {pages} history pages, {marks} bookmarks.": "Z prehliadača {name}: cookies {cookies}, stránky histórie {pages}, záložky {marks}.",
+"From {name}: {pages} history pages, {marks} bookmarks.": "Z prehliadača {name}: stránky histórie {pages}, záložky {marks}.",
+"That browser was not found on this computer.": "Tento prehliadač sa na tomto počítači nenašiel.",
+"Other browsers found on this computer are listed here. From Firefox and browsers built like it come cookies, history and bookmarks. From Chrome and browsers built like it come history and bookmarks, as they keep their cookies locked. For passwords, save them to a file in that browser and import it on the Passwords page.": "Tu sú ďalšie prehliadače nájdené na tomto počítači. Z Firefoxu a podobných sa prenesú cookies, história a záložky. Z Chromu a podobných história a záložky, lebo svoje cookies držia pod zámkom. Heslá v danom prehliadači uložte do súboru a ten importujte na stránke hesiel."
 }

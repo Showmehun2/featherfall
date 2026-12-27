@@ -11,8 +11,8 @@ use wry::cookie::time::OffsetDateTime;
 use crate::model::is_web;
 
 const MOST_COOKIES: usize = 5_000;
-const MOST_HISTORY: usize = 2_000;
-const MOST_BOOKMARKS: usize = 1_000;
+pub const MOST_HISTORY: usize = 2_000;
+pub const MOST_BOOKMARKS: usize = 1_000;
 
 #[derive(Debug, PartialEq)]
 pub struct Cookie {
@@ -69,29 +69,6 @@ impl Cookie {
     }
 }
 
-/// The profile of this computer's Firefox, if there is one.
-pub fn profile() -> Option<PathBuf> {
-    let home = crate::platform::home();
-    let places = if cfg!(windows) {
-        vec![std::env::var_os("APPDATA").map(|d| PathBuf::from(d).join("Mozilla/Firefox"))]
-    } else if cfg!(target_os = "macos") {
-        vec![home.map(|h| h.join("Library/Application Support/Firefox"))]
-    } else {
-        // Its own place, then those of the Snap and the Flatpak packages.
-        [
-            ".mozilla/firefox",
-            "snap/firefox/common/.mozilla/firefox",
-            ".var/app/org.mozilla.firefox/.mozilla/firefox",
-        ]
-        .map(|place| home.as_ref().map(|h| h.join(place)))
-        .to_vec()
-    };
-    places
-        .into_iter()
-        .flatten()
-        .find_map(|root| profile_in(&root))
-}
-
 /// The profile Firefox starts with, of the Firefox whose folder `root` is.
 pub fn profile_in(root: &Path) -> Option<PathBuf> {
     let ini = std::fs::read_to_string(root.join("profiles.ini")).ok()?;
@@ -129,8 +106,8 @@ pub fn profile_in(root: &Path) -> Option<PathBuf> {
         .find(|profile| profile.join("places.sqlite").is_file())
 }
 
-/// Opens a copy of one of Firefox's databases: a running Firefox holds the real one locked.
-fn copy(profile: &Path, scratch: &Path, name: &str) -> Option<Connection> {
+/// Opens a copy of one of a browser's databases: a running browser holds the real one locked.
+pub fn copy(profile: &Path, scratch: &Path, name: &str) -> Option<Connection> {
     let to = scratch.join(name);
     std::fs::copy(profile.join(name), &to).ok()?;
     // What was written last may still lie beside the database.
@@ -154,7 +131,7 @@ fn rows<T>(
         .unwrap_or_default()
 }
 
-fn pairs(db: &Connection, question: &str) -> Vec<(String, String)> {
+pub fn pairs(db: &Connection, question: &str) -> Vec<(String, String)> {
     let found = rows(db, question, |row| {
         let title: Option<String> = row.get(1)?;
         Ok((row.get::<_, String>(0)?, title.unwrap_or_default()))

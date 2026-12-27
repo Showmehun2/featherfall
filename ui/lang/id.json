@@ -386,8 +386,9 @@
 "Minimize": "Minimalkan",
 "Maximize": "Maksimalkan",
 "Close window": "Tutup jendela",
-"Import from Firefox": "Impor dari Firefox",
-"From Firefox: {cookies} cookies, {pages} history pages, {marks} bookmarks.": "Dari Firefox: {cookies} kuki, {pages} halaman riwayat, {marks} markah.",
-"Firefox was not found on this computer.": "Firefox tidak ditemukan di komputer ini.",
-"From Firefox come cookies, history and bookmarks. For passwords, save them to a file in Firefox and import that file on the Passwords page.": "Dari Firefox datang kuki, riwayat, dan markah. Untuk kata sandi, simpan ke berkas di Firefox lalu impor berkas itu di halaman Kata Sandi."
+"Import from {name}": "Impor dari {name}",
+"From {name}: {cookies} cookies, {pages} history pages, {marks} bookmarks.": "Dari {name}: {cookies} kuki, {pages} halaman riwayat, {marks} markah.",
+"From {name}: {pages} history pages, {marks} bookmarks.": "Dari {name}: {pages} halaman riwayat, {marks} markah.",
+"That browser was not found on this computer.": "Peramban itu tidak ditemukan di komputer ini.",
+"Other browsers found on this computer are listed here. From Firefox and browsers built like it come cookies, history and bookmarks. From Chrome and browsers built like it come history and bookmarks, as they keep their cookies locked. For passwords, save them to a file in that browser and import it on the Passwords page.": "Peramban lain yang ditemukan di komputer ini tercantum di sini. Dari Firefox dan yang sejenis datang kuki, riwayat, dan markah. Dari Chrome dan yang sejenis datang riwayat dan markah, karena kukinya dikunci. Untuk kata sandi, simpan ke berkas di peramban itu lalu impor di halaman Kata Sandi."
 }
