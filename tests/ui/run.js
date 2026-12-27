@@ -600,7 +600,7 @@ async function tabsAndPopups(browser, errors) {
   for (let t = 0; t <= 700; t += 70) {
     await freeze(t);
     const [left, , bottom] = await reach();
-    assert.ok(left >= -8 && bottom <= 138, `above the page at ${t} ms: ${left} ${bottom}`);
+    assert.ok(left >= -8 && bottom <= 130, `above the page at ${t} ms: ${left} ${bottom}`);
     if (t === 280 || t === 420) await shot('tabs-blackhole-' + t);
   }
   await thaw();
@@ -1185,7 +1185,7 @@ async function layouts(browser, errors) {
     await app('go', 'https://private.example/');
     await app('pick', await p.evaluate(() => window.app.S.tabs[0].id));
     await wait(1600);
-    const box = own ? [24, 138, 1232, 706] : await where(false);
+    const box = own ? [0, 130, 1280, 730] : await where(false);
     if (!own) assert.deepStrictEqual(await chrome(box), [], layout + ' page');
     seen.add(await p.evaluate(() => JSON.stringify([...document.querySelectorAll('#tabs, #tabs .tab, #addr, #top .ib, #side, #corner')].map((e) => { const r = e.getBoundingClientRect(); return [r.left | 0, r.top | 0, r.width | 0, r.height | 0, getComputedStyle(e).borderRadius]; }))));
     await pageShot(`${layout}-page`, box);
@@ -1231,7 +1231,7 @@ async function layouts(browser, errors) {
     await app('set:vertical_tabs', 'true');
     await wait(1600);
     if (!own) assert.deepStrictEqual(await chrome(await where(true)), [], layout + ' tabs down the side');
-    await pageShot(`${layout}-side-tabs`, own ? [220, 78, 1036, 766] : await where(true));
+    await pageShot(`${layout}-side-tabs`, own ? [220, 70, 1060, 790] : await where(true));
     await app('set:vertical_tabs', 'false');
     await app('split', '');
     // The settings tab stands where a page would.
@@ -1243,7 +1243,7 @@ async function layouts(browser, errors) {
     await p.setViewportSize({ width: 760, height: 520 });
     await p.evaluate(() => { for (let i = 0; i < 12; i++) window.app.command('new', ''); window.app.command('go', 'https://small.example/'); });
     await wait(1600);
-    const small = own ? [24, 138, 712, 366] : await where(false);
+    const small = own ? [0, 130, 760, 390] : await where(false);
     if (!own) assert.deepStrictEqual(await chrome(small), [], layout + ' small window');
     await pageShot(`${layout}-small-page`, small);
     await p.click(menuButton);
@@ -2564,11 +2564,11 @@ async function sizesAndColours(browser, errors) {
   const shot = async (name) => shots && p.screenshot({ path: path.join(shots, name + '.png') });
   const last = () => p.evaluate(() => window.app.S.sent.filter((m) => !['suggest', 'hole', 'lookup'].includes(m[0])).at(-1));
   // src/look.rs `room` and `sized`, whose numbers its own tests check against the page's styles.
-  const ROOMS = { chrome: [42, 46, 0, 0, 0], edge: [40, 44, 0, 46, 6], firefox: [48, 46, 0, 0, 0], brave: [44, 46, 0, 0, 0], opera: [44, 44, 48, 0, 0], operagx: [42, 46, 56, 0, 4] };
+  const ROOMS = { chrome: [42, 46, 0, 0, 0], edge: [40, 44, 0, 46, 0], firefox: [48, 46, 0, 0, 0], brave: [44, 46, 0, 0, 0], opera: [44, 44, 48, 0, 0], operagx: [42, 46, 56, 0, 0] };
   const pageBox = (layout, vertical, bar, tab, [w, h]) => {
     const dh = (bar - 100) * 2 / 5, dt = (tab - 100) * 2 / 5;
     let left, top, right, bottom;
-    if (layout === 'featherfall') [left, top, right, bottom] = [vertical ? 220 : 24, vertical ? 78 : 138, 24, 16];
+    if (layout === 'featherfall') [left, top, right, bottom] = [vertical ? 220 : 0, vertical ? 70 : 130, 0, 0];
     else { const [strip, th, sl, sr, gap] = ROOMS[layout]; [left, top, right, bottom] = [sl + gap + (vertical ? 220 : 0), (vertical ? 0 : strip) + th, sr + gap, gap]; }
     top += dh + (vertical ? 0 : dt); if (vertical) left += 2 * dt;
     return [left, top, w - left - right, h - top - bottom];
