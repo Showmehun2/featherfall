@@ -46,8 +46,13 @@ jobs:
           cargo test --locked --release
       - name: Build
         run: |
-          cargo build --locked --release
-          sh packaging/mac-app.sh out
+          rustup target add aarch64-apple-darwin x86_64-apple-darwin
+          cargo build --locked --release --target x86_64-apple-darwin
+          cargo build --locked --release --target aarch64-apple-darwin
+          lipo -create -output featherfall-universal target/x86_64-apple-darwin/release/featherfall \
+            target/aarch64-apple-darwin/release/featherfall
+          lipo -info featherfall-universal
+          sh packaging/mac-app.sh out featherfall-universal
           ditto -c -k --keepParent out/Featherfall.app featherfall-mac.zip
       # It has to start and stay up, not only build.
       - name: Start it

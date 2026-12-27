@@ -47,10 +47,11 @@ pub fn mute(view: &WebView, muted: bool) {
     }
 }
 
-/// A plain search of the page: there is no find bar of the engine's to open.
+/// A plain search of the page: there is no find bar of the engine's to open. The box holds
+/// the last word, so that asking again goes on to the next place.
 pub fn find(view: &WebView) {
     let _ = view.evaluate_script(
-        "(()=>{const q=prompt('Find on this page');if(q)window.find(q,false,false,true)})()",
+        "(()=>{const q=prompt('Find on this page',window.__ffq||'');if(q){window.__ffq=q;window.find(q,false,false,true)}})()",
     );
 }
 
@@ -60,8 +61,55 @@ pub fn picture_in_picture(view: &WebView) {
     );
 }
 
-pub fn screenshot(_: &WebView, _: &Path, _: impl FnOnce() + 'static) -> wry::Result<()> {
-    Err(std::io::Error::from(std::io::ErrorKind::Unsupported).into())
+/// A picture of what the page shows, written when the engine has it ready.
+pub fn screenshot(view: &WebView, path: &Path, done: impl FnOnce() + 'static) -> wry::Result<()> {
+    #[cfg(target_os = "linux")]
+    crate::win::linux::screenshot(view, path.to_path_buf(), done);
+    #[cfg(target_os = "macos")]
+    mac_screenshot(view, path.to_path_buf(), done);
+    Ok(())
+}
+
+#[cfg(target_os = "macos")]
+fn mac_screenshot(view: &WebView, path: std::path::PathBuf, done: impl FnOnce() + 'static) {
+    use block2::RcBlock;
+    use objc2::AnyThread;
+    use objc2_app_kit::{NSBitmapImageFileType, NSBitmapImageRep, NSImage};
+    use objc2_foundation::{NSDictionary, NSError};
+    use wry::WebViewExtMacOS;
+
+    let done = std::cell::Cell::new(Some(done));
+    let taken = RcBlock::new(move |image: *mut NSImage, _: *mut NSError| {
+        // SAFETY: WebKit hands over the picture, or none, alive for the length of this call.
+        let Some(image) = (unsafe { image.as_ref() }) else {
+            eprintln!("featherfall: no picture of the page");
+            return;
+        };
+        let png = image.TIFFRepresentation().and_then(|tiff| {
+            let picture = NSBitmapImageRep::initWithData(NSBitmapImageRep::alloc(), &tiff)?;
+            // SAFETY: an empty set of properties is allowed.
+            unsafe {
+                picture.representationUsingType_properties(
+                    NSBitmapImageFileType::PNG,
+                    &NSDictionary::new(),
+                )
+            }
+        });
+        match png.map(|png| std::fs::write(&path, png.to_vec())) {
+            Some(Ok(())) => {
+                if let Some(done) = done.take() {
+                    done();
+                }
+            }
+            Some(Err(e)) => eprintln!("featherfall: {e}"),
+            None => eprintln!("featherfall: the picture could not be made"),
+        }
+    });
+    // SAFETY: called on the window's thread; WebKit copies the block.
+    unsafe {
+        view.webview()
+            .takeSnapshotWithConfiguration_completionHandler(None, &taken);
+    }
 }
 
 pub fn no_engine_keys(_: &WebView) {}

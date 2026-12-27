@@ -9,8 +9,8 @@ use gtk::glib::translate::ToGlibPtr;
 use gtk::prelude::*;
 use tao::event_loop::EventLoopProxy;
 use webkit2gtk::{
-    CookieAcceptPolicy, CookieManagerExt, PermissionRequestExt, WebContextExt, WebViewExt,
-    WebsiteDataManagerExt,
+    CookieAcceptPolicy, CookieManagerExt, PermissionRequestExt, SnapshotOptions, SnapshotRegion,
+    WebContextExt, WebViewExt, WebsiteDataManagerExt,
 };
 use webkit2gtk_sys as sys;
 use wry::{WebView, WebViewExtUnix};
@@ -206,6 +206,30 @@ pub fn set_tracking(view: &WebView, strict: bool) {
     }
 }
 
+pub fn screenshot(view: &WebView, path: std::path::PathBuf, done: impl FnOnce() + 'static) {
+    view.webview().snapshot(
+        SnapshotRegion::Visible,
+        SnapshotOptions::NONE,
+        gtk::gio::Cancellable::NONE,
+        move |taken| {
+            let written = taken
+                .map_err(|e| e.to_string())
+                .and_then(|surface| {
+                    gtk::cairo::ImageSurface::try_from(surface)
+                        .map_err(|_| "not a picture".to_string())
+                })
+                .and_then(|picture| {
+                    let mut file = std::fs::File::create(&path).map_err(|e| e.to_string())?;
+                    picture.write_to_png(&mut file).map_err(|e| e.to_string())
+                });
+            match written {
+                Ok(()) => done(),
+                Err(e) => eprintln!("featherfall: {e}"),
+            }
+        },
+    );
+}
+
 pub fn playing(view: &WebView) -> bool {
     view.webview().is_playing_audio()
 }
@@ -240,7 +264,10 @@ pub fn shortcuts(view: &WebView, proxy: EventLoopProxy<Told>) {
         let ctrl = held.contains(gtk::gdk::ModifierType::CONTROL_MASK);
         let shift = held.contains(gtk::gdk::ModifierType::SHIFT_MASK);
         let alt = held.contains(gtk::gdk::ModifierType::MOD1_MASK);
-        match code(event.keyval()).and_then(|c| extras::key(c, ctrl, shift, alt)) {
+        let code = code(event.keyval());
+        // Windows' engine opens its find bar by itself; this one has to be asked.
+        let find = (ctrl && !shift && !alt && code == Some(u32::from(b'F'))).then_some("find");
+        match find.or_else(|| code.and_then(|c| extras::key(c, ctrl, shift, alt))) {
             Some(command) => {
                 let _ = proxy.send_event(Told::Key(command));
                 glib::Propagation::Stop

@@ -11,10 +11,10 @@ rule have no such form and are left out, so a little more gets through than on W
 shield does not count what was stopped, and a page opened in the first seconds after starting
 may be loaded before the lists are ready.
 
-**Missing on both:** extensions, tabs that sleep, updating itself, screenshots, a find bar (a
-small box asks instead) and do-not-track headers.
-
-**Missing on macOS too:** browser shortcut keys while a website has the keyboard.
+**Missing on both:** extensions, updating itself and do-not-track headers. A tab cannot be put
+to sleep, but one left long enough is still closed to free memory. Find on page is a small box:
+ask again with the same word for the next place. A newer version is only told of, and only once
+a release has a file for this system; getting it is by hand.
 
 **Downloads** are never opened from the browser, only shown in their folder.
 
@@ -34,8 +34,7 @@ macOS:
 The Mac program is not signed, so macOS refuses it on a double click the first time: open it
 with a right click, then **Open**.
 
-The Mac build GitHub makes is for Intel Macs; a Mac with an Apple chip runs it through Rosetta,
-or can build its own. The memory number on macOS counts too little, as WebKit's page processes
+The Mac build GitHub makes runs on Intel Macs and on Apple chips. The memory number on macOS counts too little, as WebKit's page processes
 are not the program's own.
 
 ## How well each was tried

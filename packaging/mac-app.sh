@@ -4,7 +4,7 @@ set -eu
 out="$1/Featherfall.app/Contents"
 version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
 mkdir -p "$out/MacOS"
-cp target/release/featherfall "$out/MacOS/featherfall"
+cp "${2:-target/release/featherfall}" "$out/MacOS/featherfall"
 cat > "$out/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">

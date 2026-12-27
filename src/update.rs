@@ -14,6 +14,15 @@ pub const LATEST: &str = "https://api.github.com/repos/Showmehun2/featherfall/re
 /// Where the releases' files are.
 pub const FILES: &str = "https://github.com/Showmehun2/featherfall/releases/download";
 const SETUP: &str = "FeatherfallSetup.exe";
+/// The file of a release that is for this system, where there is no setup to run: a newer
+/// version is only told of there, and only if the release has something to get.
+pub const OWN_FILE: Option<&str> = if cfg!(windows) {
+    None
+} else if cfg!(target_os = "macos") {
+    Some("featherfall-mac.zip")
+} else {
+    Some("featherfall-linux-x86_64.tar.gz")
+};
 /// More than a setup file will ever need.
 const LARGEST: u64 = 100_000_000;
 
@@ -32,6 +41,22 @@ pub struct Release {
     pub version: String,
     /// Its setup file, if the release has one that can be checked.
     pub setup: Option<Setup>,
+}
+
+/// What of a newer release is for a system that gets `own` and installs it by hand.
+pub fn for_system(answer: &str, mut release: Release, own: Option<&str>) -> Option<Release> {
+    let Some(own) = own else {
+        return Some(release);
+    };
+    let found: serde_json::Value = serde_json::from_str(answer).ok()?;
+    found["assets"]
+        .as_array()?
+        .iter()
+        .any(|file| file["name"] == own)
+        .then(|| {
+            release.setup = None;
+            release
+        })
 }
 
 fn numbers(version: &str) -> Option<[u32; 3]> {
@@ -123,7 +148,8 @@ pub fn check(proxy: Option<&str>, latest: &str, files: &str) -> Option<Release> 
         .limit(1_000_000)
         .read_to_string()
         .ok()?;
-    newer(&text, env!("CARGO_PKG_VERSION"), files)
+    let release = newer(&text, env!("CARGO_PKG_VERSION"), files)?;
+    for_system(&text, release, OWN_FILE)
 }
 
 /// Fetches the setup file into `folder` and checks it against what the release said.
@@ -217,6 +243,21 @@ mod tests {
             let found = newer(&answer(tag, name, size, digest), "0.4.0", FILES).unwrap();
             assert_eq!(found.setup, None, "{tag} {name} {size} {digest}");
         }
+    }
+
+    #[test]
+    fn another_system_is_told_only_of_a_release_with_a_file_for_it() {
+        let digest = format!("sha256:{}", "ab".repeat(32));
+        let text = answer("v0.5.0", "featherfall-mac.zip", 5, &digest);
+        let release = || newer(&text, "0.4.0", FILES).unwrap();
+        let told = for_system(&text, release(), Some("featherfall-mac.zip")).unwrap();
+        assert_eq!((told.version.as_str(), told.setup), ("0.5.0", None));
+        assert_eq!(
+            for_system(&text, release(), Some("featherfall-linux-x86_64.tar.gz")),
+            None
+        );
+        // Windows takes it as it is.
+        assert_eq!(for_system(&text, release(), None), Some(release()));
     }
 
     #[test]

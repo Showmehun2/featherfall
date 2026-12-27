@@ -741,7 +741,7 @@ pub fn run() {
     let events: EventLoop<Told> = EventLoopBuilder::with_user_event().build();
     // Without a menu of its own a macOS program has no copy and paste keys.
     #[cfg(target_os = "macos")]
-    let _menu = mac_menu();
+    let _menu = mac_menu(events.create_proxy());
     let mut app = match start(&events) {
         Ok(app) => app,
         Err(e) => {
@@ -834,9 +834,29 @@ pub fn run() {
     });
 }
 
+/// The menu at the top of the screen. Its keys work wherever the keyboard is, also while a
+/// website has it, which the page's own keys do not.
 #[cfg(target_os = "macos")]
-fn mac_menu() -> muda::Menu {
-    use muda::{Menu, PredefinedMenuItem as Item, Submenu};
+fn mac_menu(proxy: EventLoopProxy<Told>) -> muda::Menu {
+    use muda::accelerator::{Accelerator, Code, Modifiers};
+    use muda::{Menu, MenuEvent, MenuItem, PredefinedMenuItem as Item, Submenu};
+    const COMMANDS: [(&str, &str, bool, Code); 15] = [
+        ("new", "New Tab", false, Code::KeyT),
+        ("private", "New Private Tab", true, Code::KeyP),
+        ("reopen", "Reopen Closed Tab", true, Code::KeyT),
+        ("close", "Close Tab", false, Code::KeyW),
+        ("address", "Address", false, Code::KeyL),
+        ("reload", "Reload", false, Code::KeyR),
+        ("find", "Find on Page", false, Code::KeyF),
+        ("zoom_in", "Zoom In", false, Code::Equal),
+        ("zoom_out", "Zoom Out", false, Code::Minus),
+        ("zoom_reset", "Actual Size", false, Code::Digit0),
+        ("bookmark", "Bookmark Page", false, Code::KeyD),
+        ("history", "History", false, Code::KeyY),
+        ("screenshot", "Screenshot", true, Code::KeyS),
+        ("mute", "Mute Tab", false, Code::KeyM),
+        ("settings", "Settings", false, Code::Comma),
+    ];
     let menu = Menu::new();
     let app = Submenu::new("Featherfall", true);
     let _ = app.append_items(&[&Item::hide(None), &Item::quit(None)]);
@@ -849,7 +869,21 @@ fn mac_menu() -> muda::Menu {
         &Item::paste(None),
         &Item::select_all(None),
     ]);
-    let _ = menu.append_items(&[&app, &edit]);
+    let tabs = Submenu::new("Browse", true);
+    for (command, name, shift, code) in COMMANDS {
+        let mut held = Modifiers::SUPER;
+        if shift {
+            held |= Modifiers::SHIFT;
+        }
+        let keys = Accelerator::new(Some(held), code);
+        let _ = tabs.append(&MenuItem::with_id(command, name, true, Some(keys)));
+    }
+    let _ = menu.append_items(&[&app, &edit, &tabs]);
+    MenuEvent::set_event_handler(Some(move |event: MenuEvent| {
+        if let Some((command, ..)) = COMMANDS.iter().find(|c| event.id == c.0) {
+            let _ = proxy.send_event(Told::Key(command));
+        }
+    }));
     menu.init_for_nsapp();
     menu
 }
