@@ -79,7 +79,8 @@ db.commit()
   fs.mkdirSync(chrome, { recursive: true });
   fs.writeFileSync(path.join(chrome, 'Bookmarks'), JSON.stringify({ roots: { bookmark_bar: { type: 'folder', children: [{ type: 'url', name: 'Chrome mark', url: 'https://chrome-mark.invalid/' }] } } }));
   const key = require('crypto').randomBytes(32);
-  const sealed = Buffer.from(powershell(`$k=[Convert]::FromBase64String('${key.toString('base64')}')
+  const sealed = Buffer.from(powershell(`Add-Type -AssemblyName System.Security
+$k=[Convert]::FromBase64String('${key.toString('base64')}')
 $p=[System.Security.Cryptography.ProtectedData]::Protect($k,$null,[System.Security.Cryptography.DataProtectionScope]::CurrentUser)
 [Convert]::ToBase64String($p)`), 'base64');
   fs.writeFileSync(path.join(userData, 'Local State'), JSON.stringify({
