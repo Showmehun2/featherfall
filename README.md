@@ -43,6 +43,9 @@ The installer adds Start menu and desktop shortcuts (the desktop one can be left
 uninstaller, which asks before deleting your data. It lists Featherfall as a browser in Windows
 but never makes it the default: you choose that in Windows' settings.
 
+**Linux and macOS:** early test versions are in the same release, `featherfall-linux-x86_64.tar.gz`
+and `featherfall-mac.zip`: see [Linux and macOS](#linux-and-macos).
+
 **Or build it yourself** (Windows, a recent
 [Rust](https://rustup.rs) and the Visual Studio C++ build tools):
 
@@ -202,7 +205,7 @@ Downloads go where Windows keeps your downloads, and so does a saved settings fi
 
 ## Linux and macOS
 
-A first, smaller version builds for both. What it can and cannot do, and how to build it, is in
+An early, smaller version of both is in the releases. What it can and cannot do, and how to get it, is in
 [docs/linux-mac.md](docs/linux-mac.md).
 
 ## Licence
