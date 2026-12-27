@@ -398,7 +398,6 @@
 "Close window": "Închide fereastra",
 "Import from {name}": "Importă din {name}",
 "From {name}: {cookies} cookies, {pages} history pages, {marks} bookmarks.": "Din {name}: cookie-uri {cookies}, pagini din istoric {pages}, semne de carte {marks}.",
-"From {name}: {pages} history pages, {marks} bookmarks.": "Din {name}: pagini din istoric {pages}, semne de carte {marks}.",
 "That browser was not found on this computer.": "Acel browser nu a fost găsit pe acest computer.",
 "Other browsers found on this computer are listed here. From Firefox and browsers built like it come cookies, history and bookmarks. From Chrome and browsers built like it come history and bookmarks, as they keep their cookies locked. For passwords, save them to a file in that browser and import it on the Passwords page.": "Aici apar alte browsere găsite pe acest computer. Din Firefox și browserele de același fel vin cookie-uri, istoric și semne de carte. Din Chrome și browserele de același fel vin istoricul și semnele de carte, deoarece își țin cookie-urile sub cheie. Pentru parole, salvează-le într-un fișier din acel browser și importă-l pe pagina Parole."
 }

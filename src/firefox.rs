@@ -10,7 +10,7 @@ use wry::cookie::time::OffsetDateTime;
 
 use crate::model::is_web;
 
-const MOST_COOKIES: usize = 5_000;
+pub const MOST_COOKIES: usize = 5_000;
 pub const MOST_HISTORY: usize = 2_000;
 pub const MOST_BOOKMARKS: usize = 1_000;
 
@@ -109,6 +109,9 @@ pub fn profile_in(root: &Path) -> Option<PathBuf> {
 /// Opens a copy of one of a browser's databases: a running browser holds the real one locked.
 pub fn copy(profile: &Path, scratch: &Path, name: &str) -> Option<Connection> {
     let to = scratch.join(name);
+    if let Some(folder) = to.parent() {
+        std::fs::create_dir_all(folder).ok()?;
+    }
     std::fs::copy(profile.join(name), &to).ok()?;
     // What was written last may still lie beside the database.
     let log = format!("{name}-wal");
@@ -117,7 +120,7 @@ pub fn copy(profile: &Path, scratch: &Path, name: &str) -> Option<Connection> {
 }
 
 /// The rows of a question, without those that cannot be read.
-fn rows<T>(
+pub fn rows<T>(
     db: &Connection,
     question: &str,
     take: impl FnMut(&rusqlite::Row<'_>) -> rusqlite::Result<T>,

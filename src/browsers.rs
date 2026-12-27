@@ -1,13 +1,17 @@
 //! The other browsers on this computer, and what can be brought over from each. Those built
-//! like Firefox give cookies, history and bookmarks. Those built like Chrome give history and
-//! bookmarks: they lock their cookies so that no other program gets them, and the lock is left
-//! alone. Saved passwords come over as a file from any of them, on the Passwords page.
+//! like Firefox give cookies, history and bookmarks straight from their files. Those built
+//! like Chrome keep their cookies sealed with a key the system holds, not Chrome itself:
+//! `chromekeys` gets that key where it can, and what it cannot read (a cookie a newer
+//! Chrome sealed a way not read here, or no key at all) is left out, not guessed at. History
+//! and bookmarks need no key and always come over. Saved passwords come over as a file from
+//! any of them, on the Passwords page.
 
 use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 
-use crate::firefox::{self, Found};
+use crate::chromekeys::{self, Key};
+use crate::firefox::{self, Cookie, Found};
 use crate::model::is_web;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -24,64 +28,75 @@ pub struct Browser {
     pub name: &'static str,
     pub family: Family,
     pub profile: PathBuf,
+    /// Where a Chrome keeps its cookies' key: the macOS keychain item, and the Linux secret
+    /// service's "application" attribute. Unused for a Firefox.
+    vault: &'static str,
 }
 
 /// Where one browser keeps its data: the variable to start from and the folder under it.
 type Places = &'static [(&'static str, &'static str)];
 
-/// Id, name, kind, and the places on Windows, macOS and Linux.
-type Known = (&'static str, &'static str, Family, Places, Places, Places);
+/// Id, name, kind, vault name, and the places on Windows, macOS and Linux.
+type Known = (
+    &'static str,
+    &'static str,
+    Family,
+    &'static str,
+    Places,
+    Places,
+    Places,
+);
 
 const SUPPORT: &str = "Library/Application Support";
 
 #[rustfmt::skip]
 const KNOWN: [Known; 12] = [
-    ("chrome", "Chrome", Family::Chrome,
+    ("chrome", "Chrome", Family::Chrome, "Chrome Safe Storage",
         &[("LOCALAPPDATA", "Google/Chrome/User Data")],
         &[("HOME", "Google/Chrome")],
         &[("HOME", ".config/google-chrome"), ("HOME", ".var/app/com.google.Chrome/config/google-chrome")]),
-    ("edge", "Edge", Family::Chrome,
+    ("edge", "Edge", Family::Chrome, "Microsoft Edge Safe Storage",
         &[("LOCALAPPDATA", "Microsoft/Edge/User Data")],
         &[("HOME", "Microsoft Edge")],
         &[("HOME", ".config/microsoft-edge")]),
-    ("brave", "Brave", Family::Chrome,
+    ("brave", "Brave", Family::Chrome, "Brave Safe Storage",
         &[("LOCALAPPDATA", "BraveSoftware/Brave-Browser/User Data")],
         &[("HOME", "BraveSoftware/Brave-Browser")],
         &[("HOME", ".config/BraveSoftware/Brave-Browser"), ("HOME", "snap/brave/current/.config/BraveSoftware/Brave-Browser")]),
-    ("opera", "Opera", Family::Chrome,
+    ("opera", "Opera", Family::Chrome, "Opera Safe Storage",
         &[("APPDATA", "Opera Software/Opera Stable")],
         &[("HOME", "com.operasoftware.Opera")],
         &[("HOME", ".config/opera")]),
-    ("operagx", "Opera GX", Family::Chrome,
+    ("operagx", "Opera GX", Family::Chrome, "Opera Safe Storage",
         &[("APPDATA", "Opera Software/Opera GX Stable")],
         &[("HOME", "com.operasoftware.OperaGX")],
         &[]),
-    ("vivaldi", "Vivaldi", Family::Chrome,
+    ("vivaldi", "Vivaldi", Family::Chrome, "Vivaldi Safe Storage",
         &[("LOCALAPPDATA", "Vivaldi/User Data")],
         &[("HOME", "Vivaldi")],
         &[("HOME", ".config/vivaldi")]),
-    ("chromium", "Chromium", Family::Chrome,
+    ("chromium", "Chromium", Family::Chrome, "Chromium Safe Storage",
         &[("LOCALAPPDATA", "Chromium/User Data")],
         &[("HOME", "Chromium")],
         &[("HOME", ".config/chromium"), ("HOME", "snap/chromium/common/chromium")]),
-    ("firefox", "Firefox", Family::Firefox,
+    ("firefox", "Firefox", Family::Firefox, "",
         &[("APPDATA", "Mozilla/Firefox")],
         &[("HOME", "Firefox")],
         &[("HOME", ".mozilla/firefox"), ("HOME", "snap/firefox/common/.mozilla/firefox"),
           ("HOME", ".var/app/org.mozilla.firefox/.mozilla/firefox")]),
-    ("librewolf", "LibreWolf", Family::Firefox,
+    ("librewolf", "LibreWolf", Family::Firefox, "",
         &[("APPDATA", "librewolf")],
         &[("HOME", "librewolf")],
         &[("HOME", ".librewolf"), ("HOME", ".var/app/io.gitlab.librewolf-community/.librewolf")]),
-    ("waterfox", "Waterfox", Family::Firefox,
+    ("waterfox", "Waterfox", Family::Firefox, "",
         &[("APPDATA", "Waterfox")],
         &[("HOME", "Waterfox")],
         &[("HOME", ".waterfox")]),
-    ("floorp", "Floorp", Family::Firefox,
+    ("floorp", "Floorp", Family::Firefox, "",
         &[("APPDATA", "Floorp")],
         &[("HOME", "Floorp")],
         &[("HOME", ".floorp")]),
-    ("zen", "Zen", Family::Firefox,
+    ("zen", "Zen", Family::Firefox, "",
         &[("APPDATA", "zen")],
         &[("HOME", "zen")],
         &[("HOME", ".zen")]),
@@ -106,7 +121,7 @@ fn chrome_profile(root: &Path) -> Option<PathBuf> {
 pub fn found(system: &str, var: impl Fn(&str) -> Option<PathBuf>) -> Vec<Browser> {
     KNOWN
         .iter()
-        .filter_map(|&(id, name, family, windows, mac, linux)| {
+        .filter_map(|&(id, name, family, vault, windows, mac, linux)| {
             let places = match system {
                 "windows" => windows,
                 "macos" => mac,
@@ -128,6 +143,7 @@ pub fn found(system: &str, var: impl Fn(&str) -> Option<PathBuf>) -> Vec<Browser
                 name,
                 family,
                 profile,
+                vault,
             })
         })
         .collect()
@@ -158,12 +174,98 @@ fn chrome_bookmarks(node: &Value, into: &mut Vec<(String, String)>) {
     }
 }
 
+/// The folder that holds `Local State`, which names every profile: the profile's own folder
+/// where there is only the one (Opera), otherwise its parent.
+fn user_data(profile: &Path) -> &Path {
+    let named = profile
+        .file_name()
+        .and_then(|n| n.to_str())
+        .is_some_and(|n| n == "Default" || n.starts_with("Profile "));
+    if named {
+        profile.parent().unwrap_or(profile)
+    } else {
+        profile
+    }
+}
+
+/// One cookie as Chrome's own database has it, before its value is told apart.
+struct Raw {
+    host: String,
+    name: String,
+    path: String,
+    /// Microseconds since 1601-01-01, as Chrome counts them. 0 is no end.
+    expiry: i64,
+    secure: bool,
+    http_only: bool,
+    same_site: i64,
+    value: Vec<u8>,
+}
+
+/// The cookies of a Chrome, where its key can be had. Left out, not guessed at, where it
+/// cannot: a run-out-of-time one, one sealed a way this does not read, or none at all.
+fn chrome_cookies(browser: &Browser, scratch: &Path, now: i64) -> Vec<Cookie> {
+    let Some(key) = chromekeys::key(user_data(&browser.profile), browser.vault) else {
+        return Vec::new();
+    };
+    cookies_with_key(&browser.profile, scratch, now, &key)
+}
+
+fn cookies_with_key(profile: &Path, scratch: &Path, now: i64, key: &Key) -> Vec<Cookie> {
+    // Newer Chrome keeps cookies under a folder of their own; older keeps them loose.
+    let db = firefox::copy(profile, scratch, "Network/Cookies")
+        .or_else(|| firefox::copy(profile, scratch, "Cookies"));
+    let Some(db) = db else {
+        return Vec::new();
+    };
+    let question = "SELECT host_key, name, path, expires_utc, is_secure, is_httponly, samesite,
+         encrypted_value FROM cookies ORDER BY last_access_utc DESC";
+    let mut found = firefox::rows(&db, question, |row| {
+        Ok(Raw {
+            host: row.get(0)?,
+            name: row.get(1)?,
+            path: row.get(2)?,
+            expiry: row.get(3)?,
+            secure: row.get(4)?,
+            http_only: row.get(5)?,
+            same_site: row.get(6)?,
+            value: row.get(7)?,
+        })
+    });
+    found.truncate(firefox::MOST_COOKIES);
+    found
+        .into_iter()
+        .filter_map(|raw| {
+            let value = chromekeys::decrypt(key, &raw.value)?;
+            // Chrome's own epoch is 1601-01-01; ours is 1970-01-01, 11644473600 seconds on.
+            let expiry = if raw.expiry == 0 {
+                i64::MAX
+            } else {
+                raw.expiry / 1_000_000 - 11_644_473_600
+            };
+            (expiry > now).then_some(Cookie {
+                name: raw.name,
+                value: String::from_utf8(value).ok()?,
+                host: raw.host,
+                path: raw.path,
+                expiry,
+                secure: raw.secure,
+                http_only: raw.http_only,
+                // Chrome: -1 unset, 0 none, 1 lax, 2 strict; the same as Firefox from 0 on.
+                same_site: (raw.same_site >= 0).then_some(raw.same_site),
+            })
+        })
+        .collect()
+}
+
 /// What `browser` holds. `scratch` and `now` are as for [`firefox::read`].
 pub fn read(browser: &Browser, scratch: &Path, now: i64) -> Found {
     if browser.family == Family::Firefox {
         return firefox::read(&browser.profile, scratch, now);
     }
-    let mut found = Found::default();
+    let mut found = Found {
+        cookies: chrome_cookies(browser, scratch, now),
+        ..Found::default()
+    };
     if let Some(db) = firefox::copy(&browser.profile, scratch, "History") {
         found.history = firefox::pairs(
             &db,
@@ -263,6 +365,7 @@ mod tests {
             name: "Chrome",
             family: Family::Chrome,
             profile,
+            vault: "",
         };
         let found = read(&browser, &scratch, 0);
         let pair = |url: &str, title: &str| (url.to_string(), title.to_string());
@@ -281,5 +384,62 @@ mod tests {
                 pair("https://deep.test/", "Deep")
             ]
         );
+    }
+
+    #[test]
+    fn a_chrome_s_cookies_are_unsealed_and_a_run_out_one_is_left_out() {
+        let (profile, scratch) = (folder("profile-cookies"), folder("scratch-cookies"));
+        let key = {
+            let mut bytes = [0u8; 16];
+            pbkdf2::pbkdf2_hmac::<sha1::Sha1>(b"peanuts", b"saltysalt", 1, &mut bytes);
+            Key::Cbc(bytes.to_vec())
+        };
+        let seal = |text: &[u8]| -> Vec<u8> {
+            use aes::Aes128;
+            use aes::cipher::{BlockModeEncrypt, KeyIvInit, block_padding::Pkcs7};
+            let Key::Cbc(raw) = &key else { unreachable!() };
+            let mut buf = text.to_vec();
+            buf.resize(text.len() + 16, 0);
+            let sealed = cbc::Encryptor::<Aes128>::new_from_slices(raw, &[b' '; 16])
+                .unwrap()
+                .encrypt_padded::<Pkcs7>(&mut buf, text.len())
+                .unwrap()
+                .to_vec();
+            let mut blob = b"v10".to_vec();
+            blob.extend(sealed);
+            blob
+        };
+        let db = Connection::open(profile.join("Cookies")).unwrap();
+        db.execute(
+            "CREATE TABLE cookies (host_key, name, path, expires_utc, is_secure, is_httponly,
+               samesite, encrypted_value, last_access_utc)",
+            [],
+        )
+        .unwrap();
+        db.execute(
+            "INSERT INTO cookies VALUES (?1, 'sid', '/', ?2, 1, 1, 1, ?3, 2)",
+            rusqlite::params![
+                ".chrome.test",
+                (2_000_000_000i64 + 11_644_473_600) * 1_000_000,
+                seal(b"abc")
+            ],
+        )
+        .unwrap();
+        db.execute(
+            "INSERT INTO cookies VALUES ('old.test', 'gone', '/', ?1, 0, 0, 0, ?2, 1)",
+            rusqlite::params![11_644_473_600i64 * 1_000_000 / 2, seal(b"x")],
+        )
+        .unwrap();
+        drop(db);
+        let found = cookies_with_key(&profile, &scratch, 0, &key);
+        assert_eq!(found.len(), 1, "the run-out-of-time one is left out");
+        let cookie = &found[0];
+        assert_eq!(
+            (cookie.name.as_str(), cookie.value.as_str()),
+            ("sid", "abc")
+        );
+        assert_eq!(cookie.host, ".chrome.test");
+        assert_eq!((cookie.secure, cookie.http_only), (true, true));
+        assert_eq!(cookie.same_site, Some(1));
     }
 }

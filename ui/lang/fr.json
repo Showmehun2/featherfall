@@ -393,7 +393,6 @@
 "Close window": "Fermer la fenêtre",
 "Import from {name}": "Importer depuis {name}",
 "From {name}: {cookies} cookies, {pages} history pages, {marks} bookmarks.": "Depuis {name} : {cookies} cookies, {pages} pages d’historique, {marks} marque-pages.",
-"From {name}: {pages} history pages, {marks} bookmarks.": "Depuis {name} : {pages} pages d’historique, {marks} marque-pages.",
 "That browser was not found on this computer.": "Ce navigateur est introuvable sur cet ordinateur.",
 "Other browsers found on this computer are listed here. From Firefox and browsers built like it come cookies, history and bookmarks. From Chrome and browsers built like it come history and bookmarks, as they keep their cookies locked. For passwords, save them to a file in that browser and import it on the Passwords page.": "Les autres navigateurs trouvés sur cet ordinateur sont listés ici. De Firefox et des navigateurs du même type viennent cookies, historique et marque-pages. De Chrome et des navigateurs du même type viennent historique et marque-pages, car ils gardent leurs cookies sous clé. Pour les mots de passe, enregistrez-les dans un fichier depuis ce navigateur, puis importez-le sur la page des mots de passe."
 }

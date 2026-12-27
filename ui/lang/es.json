@@ -393,7 +393,6 @@
 "Close window": "Cerrar ventana",
 "Import from {name}": "Importar de {name}",
 "From {name}: {cookies} cookies, {pages} history pages, {marks} bookmarks.": "De {name}: {cookies} cookies, {pages} páginas del historial, {marks} marcadores.",
-"From {name}: {pages} history pages, {marks} bookmarks.": "De {name}: {pages} páginas del historial, {marks} marcadores.",
 "That browser was not found on this computer.": "Ese navegador no se encontró en este equipo.",
 "Other browsers found on this computer are listed here. From Firefox and browsers built like it come cookies, history and bookmarks. From Chrome and browsers built like it come history and bookmarks, as they keep their cookies locked. For passwords, save them to a file in that browser and import it on the Passwords page.": "Aquí aparecen otros navegadores encontrados en este equipo. De Firefox y los navegadores como él llegan cookies, historial y marcadores. De Chrome y los navegadores como él llegan historial y marcadores, porque guardan sus cookies bajo llave. Para las contraseñas, guárdalas en un archivo en ese navegador e impórtalo en la página de contraseñas."
 }

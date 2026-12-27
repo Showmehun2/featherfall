@@ -1496,7 +1496,6 @@ const LANGUAGES={en:'English',de:'Deutsch',es:'Español',fr:'Français',it:'Ital
 // What src/app says that has numbers in it.
 const NOTES=[[/^Added (\d+) bookmarks\.$/,'Added {n} bookmarks.',['n']],[/^Added (\d+) passwords\.$/,'Added {n} passwords.',['n']],
  [/^From (.+): (\d+) cookies, (\d+) history pages, (\d+) bookmarks\.$/,'From {name}: {cookies} cookies, {pages} history pages, {marks} bookmarks.',['name','cookies','pages','marks']],
- [/^From (.+): (\d+) history pages, (\d+) bookmarks\.$/,'From {name}: {pages} history pages, {marks} bookmarks.',['name','pages','marks']],
  [/^Added (\d+), changed (\d+), skipped (\d+)\.$/,'Added {added}, changed {changed}, skipped {skipped}.',['added','changed','skipped']]];
 function said(text){for(const[re,key,names]of NOTES){const hit=text.match(re);if(hit)return T(key,Object.fromEntries(names.map((name,i)=>[name,name==='name'?hit[i+1]:+hit[i+1]])));}
  return Object.hasOwn(W,text)?T(text):text;}

@@ -388,7 +388,6 @@
 "Close window": "关闭窗口",
 "Import from {name}": "从 {name} 导入",
 "From {name}: {cookies} cookies, {pages} history pages, {marks} bookmarks.": "来自 {name}：{cookies} 个 Cookie、{pages} 条历史记录、{marks} 个书签。",
-"From {name}: {pages} history pages, {marks} bookmarks.": "来自 {name}：{pages} 条历史记录、{marks} 个书签。",
 "That browser was not found on this computer.": "在此电脑上未找到该浏览器。",
 "Other browsers found on this computer are listed here. From Firefox and browsers built like it come cookies, history and bookmarks. From Chrome and browsers built like it come history and bookmarks, as they keep their cookies locked. For passwords, save them to a file in that browser and import it on the Passwords page.": "这里列出在此电脑上找到的其他浏览器。从 Firefox 及同类浏览器导入 Cookie、历史记录和书签。从 Chrome 及同类浏览器导入历史记录和书签，因为它们的 Cookie 是锁定的。密码请在该浏览器中导出为文件，再在密码页面导入。"
 }

@@ -388,7 +388,6 @@
 "Close window": "창 닫기",
 "Import from {name}": "{name}에서 가져오기",
 "From {name}: {cookies} cookies, {pages} history pages, {marks} bookmarks.": "{name}에서: 쿠키 {cookies}개, 방문 기록 {pages}개, 북마크 {marks}개.",
-"From {name}: {pages} history pages, {marks} bookmarks.": "{name}에서: 방문 기록 {pages}개, 북마크 {marks}개.",
 "That browser was not found on this computer.": "이 컴퓨터에서 해당 브라우저를 찾지 못했습니다.",
 "Other browsers found on this computer are listed here. From Firefox and browsers built like it come cookies, history and bookmarks. From Chrome and browsers built like it come history and bookmarks, as they keep their cookies locked. For passwords, save them to a file in that browser and import it on the Passwords page.": "이 컴퓨터에서 찾은 다른 브라우저가 여기에 표시됩니다. Firefox 계열에서는 쿠키, 방문 기록, 북마크를 가져옵니다. Chrome 계열은 쿠키를 잠가 두므로 방문 기록과 북마크를 가져옵니다. 비밀번호는 해당 브라우저에서 파일로 저장한 뒤 비밀번호 페이지에서 가져오세요."
 }

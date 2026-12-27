@@ -388,7 +388,6 @@
 "Close window": "ウィンドウを閉じる",
 "Import from {name}": "{name} からインポート",
 "From {name}: {cookies} cookies, {pages} history pages, {marks} bookmarks.": "{name} から: Cookie {cookies} 件、履歴 {pages} 件、ブックマーク {marks} 件。",
-"From {name}: {pages} history pages, {marks} bookmarks.": "{name} から: 履歴 {pages} 件、ブックマーク {marks} 件。",
 "That browser was not found on this computer.": "そのブラウザーはこのコンピューターに見つかりません。",
 "Other browsers found on this computer are listed here. From Firefox and browsers built like it come cookies, history and bookmarks. From Chrome and browsers built like it come history and bookmarks, as they keep their cookies locked. For passwords, save them to a file in that browser and import it on the Passwords page.": "このコンピューターで見つかった他のブラウザーが表示されます。Firefox とその仲間からは Cookie、履歴、ブックマークを取り込みます。Chrome とその仲間は Cookie に鍵をかけているため、履歴とブックマークを取り込みます。パスワードはそのブラウザーでファイルに保存し、パスワードのページで読み込んでください。"
 }

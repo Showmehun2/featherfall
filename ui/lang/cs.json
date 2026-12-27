@@ -403,7 +403,6 @@
 "Close window": "Zavřít okno",
 "Import from {name}": "Importovat z prohlížeče {name}",
 "From {name}: {cookies} cookies, {pages} history pages, {marks} bookmarks.": "Z prohlížeče {name}: cookies {cookies}, stránky historie {pages}, záložky {marks}.",
-"From {name}: {pages} history pages, {marks} bookmarks.": "Z prohlížeče {name}: stránky historie {pages}, záložky {marks}.",
 "That browser was not found on this computer.": "Tento prohlížeč na tomto počítači nebyl nalezen.",
 "Other browsers found on this computer are listed here. From Firefox and browsers built like it come cookies, history and bookmarks. From Chrome and browsers built like it come history and bookmarks, as they keep their cookies locked. For passwords, save them to a file in that browser and import it on the Passwords page.": "Zde jsou další prohlížeče nalezené na tomto počítači. Z Firefoxu a podobných se přenesou cookies, historie a záložky. Z Chromu a podobných historie a záložky, protože své cookies drží pod zámkem. Hesla v daném prohlížeči uložte do souboru a ten importujte na stránce hesel."
 }

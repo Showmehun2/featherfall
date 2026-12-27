@@ -24,7 +24,7 @@ use zeroize::Zeroizing;
 
 use crate::addons;
 use crate::blocker;
-use crate::browsers::{self, Family};
+use crate::browsers;
 #[cfg(not(windows))]
 use crate::compat::{BuilderExt, Environment, MemoryUsageLevel, ViewExt, WindowExt};
 use crate::downloads::{self, webview};

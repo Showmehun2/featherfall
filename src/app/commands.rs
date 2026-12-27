@@ -54,15 +54,10 @@ impl App {
         }
         let pages = self.library.take_history(found.history);
         self.library.flush();
-        let name = browser.name;
-        match browser.family {
-            Family::Firefox => {
-                format!("From {name}: {cookies} cookies, {pages} history pages, {marks} bookmarks.")
-            }
-            Family::Chrome => {
-                format!("From {name}: {pages} history pages, {marks} bookmarks.")
-            }
-        }
+        format!(
+            "From {}: {cookies} cookies, {pages} history pages, {marks} bookmarks.",
+            browser.name
+        )
     }
 
     /// Where the tab of this number stands.

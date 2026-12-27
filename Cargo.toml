@@ -27,6 +27,11 @@ zeroize = "1"
 tao = "0.38"
 wry = "0.58"
 rusqlite = { version = "0.44.0", features = ["bundled"] }
+# A Chrome-built browser's cookies, which macOS and Linux seal this way (Windows its own way).
+aes = "0.9.4"
+cbc = "0.2.1"
+pbkdf2 = "0.13.0"
+sha1 = "0.11.0"
 
 # The lists in the form that WebKit reads.
 [target.'cfg(not(windows))'.dependencies]
@@ -48,12 +53,14 @@ objc2-foundation = { version = "0.3", features = ["NSData", "NSDictionary", "NSE
 objc2-web-kit = { version = "0.3", features = ["WKContentRuleList", "WKContentRuleListStore", "WKUserContentController", "WKWebView", "block2", "objc2-app-kit"] }
 
 [target.'cfg(windows)'.dependencies]
+aes-gcm = "0.11.1"
 webview2-com = "0.39"
 windows = { version = "0.62", features = [
     "Win32_Foundation",
     "Win32_Globalization",
     "Win32_Graphics_Dwm",
     "Win32_Graphics_Gdi",
+    "Win32_Security_Cryptography",
     "Win32_Storage_FileSystem",
     "Win32_System_Com",
     "Win32_System_DataExchange",

@@ -71,17 +71,39 @@ db.execute("INSERT INTO moz_places VALUES (2, 'https://fox-mark.invalid/', 'Mark
 db.execute("INSERT INTO moz_bookmarks VALUES (1, 1, 2, 'Fox mark', 1)")
 db.commit()
 `, profile]);
-  // And a Chrome, whose history and bookmarks come over.
-  const chrome = path.join(data, 'Google', 'Chrome', 'User Data', 'Default');
+  // And a Chrome, whose history, bookmarks and (once its own key is unsealed) cookies come
+  // over. The key is sealed the way Windows itself would: with this account's own DPAPI
+  // secret, which is the only one Featherfall can ever read back.
+  const userData = path.join(data, 'Google', 'Chrome', 'User Data');
+  const chrome = path.join(userData, 'Default');
   fs.mkdirSync(chrome, { recursive: true });
   fs.writeFileSync(path.join(chrome, 'Bookmarks'), JSON.stringify({ roots: { bookmark_bar: { type: 'folder', children: [{ type: 'url', name: 'Chrome mark', url: 'https://chrome-mark.invalid/' }] } } }));
+  const key = require('crypto').randomBytes(32);
+  const sealed = Buffer.from(powershell(`$k=[Convert]::FromBase64String('${key.toString('base64')}')
+$p=[System.Security.Cryptography.ProtectedData]::Protect($k,$null,[System.Security.Cryptography.DataProtectionScope]::CurrentUser)
+[Convert]::ToBase64String($p)`), 'base64');
+  fs.writeFileSync(path.join(userData, 'Local State'), JSON.stringify({
+    os_crypt: { encrypted_key: Buffer.concat([Buffer.from('DPAPI'), sealed]).toString('base64') },
+  }));
+  const sealCookie = value => {
+    const nonce = require('crypto').randomBytes(12);
+    const cipher = require('crypto').createCipheriv('aes-256-gcm', key, nonce);
+    const sealed = Buffer.concat([cipher.update(value), cipher.final(), cipher.getAuthTag()]);
+    return Buffer.concat([Buffer.from('v10'), nonce, sealed]);
+  };
   execFileSync('python', ['-c', `
-import sqlite3, sys
-db = sqlite3.connect(sys.argv[1] + '/History')
+import sqlite3, sys, time
+folder, later = sys.argv[1], int(time.time() * 1_000_000) + 11_644_473_600_000_000 + 3_600_000_000
+db = sqlite3.connect(folder + '/History')
 db.execute('CREATE TABLE urls (url, title, hidden, last_visit_time)')
 db.execute("INSERT INTO urls VALUES ('https://chrome-history.invalid/', 'Seen in Chrome', 0, 1)")
 db.commit()
-`, chrome]);
+db = sqlite3.connect(folder + '/Cookies')
+db.execute('CREATE TABLE cookies (host_key, name, path, expires_utc, is_secure, is_httponly, samesite, encrypted_value, last_access_utc)')
+db.execute("INSERT INTO cookies VALUES ('.ff-chrome.invalid', 'csid', '/', ?, 0, 0, -1, ?, 1)",
+           (later, sys.stdin.buffer.read()))
+db.commit()
+`, chrome], { input: sealCookie('chromecookie') });
 }
 
 const pages = () => browser.contexts().flatMap(c => c.pages());
@@ -727,7 +749,7 @@ go ${x} ${y}; [ff.mouse]::mouse_event(2,0,0,0,0); Start-Sleep -Milliseconds 400
     await ui.locator('button[data-do="importbrowser:firefox"]').waitFor();
     await ui.locator('button[data-do="importbrowser:chrome"]').click();
     await until('what came from Chrome', () => ui.evaluate(() => window.__note));
-    assert.strictEqual(await ui.evaluate(() => window.__note), 'From Chrome: 1 history pages, 1 bookmarks.');
+    assert.strictEqual(await ui.evaluate(() => window.__note), 'From Chrome: 1 cookies, 1 history pages, 1 bookmarks.');
     await ui.evaluate(() => { window.__note = ''; });
     await ui.locator('button[data-do="importbrowser:firefox"]').click();
     await until('what came from Firefox', () => ui.evaluate(() => window.__note));
@@ -747,6 +769,10 @@ go ${x} ${y}; [ff.mouse]::mouse_event(2,0,0,0,0); Start-Sleep -Milliseconds 400
     assert.match(sent['http://www.ff-fox.invalid/under'], /under=domain/);
     assert.doesNotMatch(sent['http://www.ff-fox.invalid/under'], /only=host/);
     assert.match(sent['http://ff-fox.invalid/itself'], /only=host/);
+    // The Chrome cookie, unsealed with its own DPAPI-protected key, reaches its site too.
+    await open('http://ff-chrome.invalid/page', '/page');
+    await until('the Chrome cookie sent', () => 'http://ff-chrome.invalid/page' in sent);
+    assert.match(sent['http://ff-chrome.invalid/page'], /csid=chromecookie/);
     await say('set:proxy_on', 'false');
     await stateWhere('off again', s => !s.settings.proxy_on);
     assert.strictEqual(await stop(), 0);

@@ -8,6 +8,7 @@
 mod addons;
 mod blocker;
 mod browsers;
+mod chromekeys;
 mod downloads;
 mod extras;
 mod files;

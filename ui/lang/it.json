@@ -393,7 +393,6 @@
 "Close window": "Chiudi finestra",
 "Import from {name}": "Importa da {name}",
 "From {name}: {cookies} cookies, {pages} history pages, {marks} bookmarks.": "Da {name}: {cookies} cookie, {pages} pagine della cronologia, {marks} segnalibri.",
-"From {name}: {pages} history pages, {marks} bookmarks.": "Da {name}: {pages} pagine della cronologia, {marks} segnalibri.",
 "That browser was not found on this computer.": "Quel browser non è stato trovato su questo computer.",
 "Other browsers found on this computer are listed here. From Firefox and browsers built like it come cookies, history and bookmarks. From Chrome and browsers built like it come history and bookmarks, as they keep their cookies locked. For passwords, save them to a file in that browser and import it on the Passwords page.": "Qui sono elencati gli altri browser trovati su questo computer. Da Firefox e dai browser simili arrivano cookie, cronologia e segnalibri. Da Chrome e dai browser simili arrivano cronologia e segnalibri, perché tengono i cookie sotto chiave. Per le password, salvale in un file in quel browser e importalo nella pagina Password."
 }

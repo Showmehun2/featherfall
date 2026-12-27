@@ -393,7 +393,6 @@
 "Close window": "Close window",
 "Import from {name}": "Import from {name}",
 "From {name}: {cookies} cookies, {pages} history pages, {marks} bookmarks.": "From {name}: {cookies} cookies, {pages} history pages, {marks} bookmarks.",
-"From {name}: {pages} history pages, {marks} bookmarks.": "From {name}: {pages} history pages, {marks} bookmarks.",
 "That browser was not found on this computer.": "That browser was not found on this computer.",
 "Other browsers found on this computer are listed here. From Firefox and browsers built like it come cookies, history and bookmarks. From Chrome and browsers built like it come history and bookmarks, as they keep their cookies locked. For passwords, save them to a file in that browser and import it on the Passwords page.": "Other browsers found on this computer are listed here. From Firefox and browsers built like it come cookies, history and bookmarks. From Chrome and browsers built like it come history and bookmarks, as they keep their cookies locked. For passwords, save them to a file in that browser and import it on the Passwords page."
 }

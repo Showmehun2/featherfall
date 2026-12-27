@@ -89,10 +89,12 @@ If yours does not,
 - Customise: highlight colour, corner roundness, planet size, stars, shooting star, a clock.
 - Bookmarks and history, searchable and kept only on your PC, offered as you type an address.
 - Import bookmarks from another browser's exported HTML file; save and load your settings.
-- Import from other browsers on the same computer. From Firefox and browsers built like it
-  (LibreWolf, Waterfox, Floorp, Zen): cookies, history and bookmarks. From Chrome and browsers
-  built like it (Edge, Brave, Opera, Vivaldi, Chromium): history and bookmarks, as they keep
-  their cookies locked. Passwords come over as a file the other browser saves, which the password
+- Import from other browsers on the same computer: cookies, history and bookmarks, from Firefox
+  and browsers built like it (LibreWolf, Waterfox, Floorp, Zen) and now also from Chrome and
+  browsers built like it (Edge, Brave, Opera, Vivaldi, Chromium). A Chrome's cookies are locked
+  behind the system (Windows' own account secret; the macOS keychain or the Linux keyring, or
+  the fallback Chrome itself uses where there is none); a cookie this cannot unlock is left out,
+  not guessed at. Passwords come over as a file the other browser saves, which the password
   manager imports.
 - Find in page, zoom per site, mute a tab, reopen a closed tab, full screen.
 - Can open links and `.html` files as your default browser. A second start opens them in the

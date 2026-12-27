@@ -16,6 +16,12 @@ to sleep, but one left long enough is still closed to free memory. Find on page 
 ask again with the same word for the next place. A newer version is only told of, and only once
 a release has a file for this system; getting it is by hand.
 
+**Import from other browsers** works the same as on Windows, with one Linux caveat: a
+Chrome-built browser's cookies are sealed with a key from the desktop's secret service (GNOME
+Keyring or KWallet); where none is running, Chrome itself falls back to a fixed key, which is
+what is tried here too. Where a real keyring holds the key and this cannot ask it (not tried on
+a real desktop), those cookies are left out; history and bookmarks still come over.
+
 **Downloads** are never opened from the browser, only shown in their folder.
 
 ## Building

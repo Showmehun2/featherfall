@@ -393,7 +393,6 @@
 "Close window": "Venster sluiten",
 "Import from {name}": "Importeren uit {name}",
 "From {name}: {cookies} cookies, {pages} history pages, {marks} bookmarks.": "Uit {name}: {cookies} cookies, {pages} pagina’s uit de geschiedenis, {marks} bladwijzers.",
-"From {name}: {pages} history pages, {marks} bookmarks.": "Uit {name}: {pages} pagina’s uit de geschiedenis, {marks} bladwijzers.",
 "That browser was not found on this computer.": "Die browser is niet gevonden op deze computer.",
 "Other browsers found on this computer are listed here. From Firefox and browsers built like it come cookies, history and bookmarks. From Chrome and browsers built like it come history and bookmarks, as they keep their cookies locked. For passwords, save them to a file in that browser and import it on the Passwords page.": "Hier staan andere browsers die op deze computer zijn gevonden. Uit Firefox en vergelijkbare browsers komen cookies, geschiedenis en bladwijzers. Uit Chrome en vergelijkbare browsers komen geschiedenis en bladwijzers, want die houden hun cookies op slot. Sla wachtwoorden in die browser op in een bestand en importeer dat op de wachtwoordpagina."
 }

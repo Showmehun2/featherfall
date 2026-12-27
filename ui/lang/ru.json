@@ -403,7 +403,6 @@
 "Close window": "Закрыть окно",
 "Import from {name}": "Импорт из {name}",
 "From {name}: {cookies} cookies, {pages} history pages, {marks} bookmarks.": "Из {name}: куки — {cookies}, страницы истории — {pages}, закладки — {marks}.",
-"From {name}: {pages} history pages, {marks} bookmarks.": "Из {name}: страницы истории — {pages}, закладки — {marks}.",
 "That browser was not found on this computer.": "Этот браузер на компьютере не найден.",
 "Other browsers found on this computer are listed here. From Firefox and browsers built like it come cookies, history and bookmarks. From Chrome and browsers built like it come history and bookmarks, as they keep their cookies locked. For passwords, save them to a file in that browser and import it on the Passwords page.": "Здесь перечислены другие браузеры, найденные на этом компьютере. Из Firefox и похожих переносятся куки, история и закладки. Из Chrome и похожих — история и закладки, так как свои куки они держат под замком. Пароли сохраните в том браузере в файл и импортируйте его на странице паролей."
 }

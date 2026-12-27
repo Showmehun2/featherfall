@@ -403,7 +403,6 @@
 "Close window": "Zamknij okno",
 "Import from {name}": "Importuj z {name}",
 "From {name}: {cookies} cookies, {pages} history pages, {marks} bookmarks.": "Z {name}: ciasteczka {cookies}, strony historii {pages}, zakładki {marks}.",
-"From {name}: {pages} history pages, {marks} bookmarks.": "Z {name}: strony historii {pages}, zakładki {marks}.",
 "That browser was not found on this computer.": "Nie znaleziono tej przeglądarki na tym komputerze.",
 "Other browsers found on this computer are listed here. From Firefox and browsers built like it come cookies, history and bookmarks. From Chrome and browsers built like it come history and bookmarks, as they keep their cookies locked. For passwords, save them to a file in that browser and import it on the Passwords page.": "Tu widać inne przeglądarki znalezione na tym komputerze. Z Firefoksa i podobnych przychodzą ciasteczka, historia i zakładki. Z Chrome i podobnych przychodzą historia i zakładki, bo trzymają ciasteczka pod kluczem. Hasła zapisz w tamtej przeglądarce do pliku i zaimportuj go na stronie haseł."
 }
