@@ -16,11 +16,8 @@ pub fn page() -> String {
         )
 }
 
-/// The sky beside a web page: its edges line up with the bar above it.
-pub const EDGE: f64 = 24.0;
-/// Under a page, and between two pages side by side.
-const FOOT: f64 = 16.0;
-const BETWEEN: f64 = 10.0;
+/// Between two pages side by side.
+const BETWEEN: f64 = 2.0;
 const NIGHT: [u8; 3] = [0x0d, 0x11, 0x30];
 
 /// The sky behind the browser: the theme's, a private tab's, or the person's own, which is
@@ -145,18 +142,19 @@ pub fn room(layout: &str, vertical: bool) -> Room {
     // The tabs' row, the toolbar, the side bars left and right, the sky left round a page.
     let [strip, bar, left, right, gap] = match layout {
         "chrome" => [42.0, 46.0, 0.0, 0.0, 0.0],
-        "edge" => [40.0, 44.0, 0.0, 46.0, 6.0],
+        "edge" => [40.0, 44.0, 0.0, 46.0, 0.0],
         "firefox" => [48.0, 46.0, 0.0, 0.0, 0.0],
         "brave" => [44.0, 46.0, 0.0, 0.0, 0.0],
         "opera" => [44.0, 44.0, 48.0, 0.0, 0.0],
-        "operagx" => [42.0, 46.0, 56.0, 0.0, 4.0],
-        // Featherfall's own.
+        "operagx" => [42.0, 46.0, 56.0, 0.0, 0.0],
+        // Featherfall's own: a page starts where the bar ends and fills the rest, with no
+        // sky between or around.
         _ => {
             return Room {
-                left: if vertical { COLUMN } else { EDGE },
-                top: if vertical { 78.0 } else { 138.0 },
-                right: EDGE,
-                bottom: FOOT,
+                left: if vertical { COLUMN } else { 0.0 },
+                top: if vertical { 70.0 } else { 130.0 },
+                right: 0.0,
+                bottom: 0.0,
                 bars: (0.0, 0.0),
                 menu_left: false,
                 vertical,
@@ -265,21 +263,20 @@ mod tests {
     }
 
     #[test]
-    fn a_page_floats_with_sky_around_it() {
+    fn a_page_fills_the_room_under_its_own_bars() {
         let window = (1280.0, 800.0);
         let own = room("featherfall", false);
         assert_eq!(
             page_box(window, &own, false, None),
-            (24.0, 138.0, 1232.0, 646.0)
+            (0.0, 130.0, 1280.0, 670.0)
         );
-        // Tabs down the side leave their own sky on the left.
+        // Tabs down the side leave their own room on the left, not a themed one.
         assert_eq!(
             page_box(window, &room("featherfall", true), false, None),
-            (220.0, 78.0, 1036.0, 706.0)
+            (220.0, 70.0, 1060.0, 730.0)
         );
         // The open menu takes its width from the page.
-        // Its own margin is the gap to it.
-        assert_eq!(page_box(window, &own, true, None).2, 912.0);
+        assert_eq!(page_box(window, &own, true, None).2, 936.0);
     }
 
     #[test]
@@ -287,19 +284,19 @@ mod tests {
         let window = (1280.0, 800.0);
         let place = |layout, vertical, menu| page_box(window, &room(layout, vertical), menu, None);
         assert_eq!(place("chrome", false, false), (0.0, 88.0, 1280.0, 712.0));
-        assert_eq!(place("edge", false, false), (6.0, 84.0, 1222.0, 710.0));
+        assert_eq!(place("edge", false, false), (0.0, 84.0, 1234.0, 716.0));
         assert_eq!(place("firefox", false, false), (0.0, 94.0, 1280.0, 706.0));
         assert_eq!(place("brave", false, false), (0.0, 90.0, 1280.0, 710.0));
         assert_eq!(place("opera", false, false), (48.0, 88.0, 1232.0, 712.0));
-        assert_eq!(place("operagx", false, false), (60.0, 88.0, 1216.0, 708.0));
+        assert_eq!(place("operagx", false, false), (56.0, 88.0, 1224.0, 712.0));
         // Down the side there is no tab row, and the column takes its width.
         assert_eq!(place("chrome", true, false), (220.0, 46.0, 1060.0, 754.0));
         assert_eq!(place("opera", true, false), (268.0, 44.0, 1012.0, 756.0));
         // The menu opens beside the side bar it belongs to.
         assert_eq!(place("chrome", false, true), (0.0, 88.0, 936.0, 712.0));
-        assert_eq!(place("edge", false, true), (6.0, 84.0, 884.0, 710.0));
+        assert_eq!(place("edge", false, true), (0.0, 84.0, 890.0, 716.0));
         assert_eq!(place("opera", false, true), (392.0, 88.0, 888.0, 712.0));
-        assert_eq!(place("operagx", true, true), (400.0, 46.0, 876.0, 750.0));
+        assert_eq!(place("operagx", true, true), (400.0, 46.0, 880.0, 754.0));
     }
 
     #[test]
@@ -349,15 +346,15 @@ mod tests {
     fn pages_move_with_the_sizes_of_the_bar_and_the_tabs() {
         for (bar, tab) in [(80, 100), (100, 80), (150, 100), (100, 150), (115, 135)] {
             let (dh, dt) = (grown(bar), grown(tab));
-            // Featherfall's own: the bar ends 8 above the page.
+            // Featherfall's own: the page starts where the bar ends.
             let own = room("featherfall", false).sized(bar, tab);
             let top = length("\n#top{", ";top:", dh, dt) + length("\n#top{", "height:", dh, dt);
-            assert_eq!(own.top, top + 8.0);
+            assert_eq!(own.top, top);
             assert_eq!(
                 own.top,
                 length("#settings{position:fixed;", ";top:", dh, dt)
             );
-            assert_eq!(own.left, EDGE);
+            assert_eq!(own.left, 0.0);
             let side = room("featherfall", true).sized(bar, tab);
             let rule = "body.vertical #settings{";
             assert_eq!(side.top, length(rule, "top:", dh, dt));
@@ -435,7 +432,7 @@ mod tests {
         let own = room("featherfall", false);
         let left = page_box(window, &own, false, Some(false));
         let right = page_box(window, &own, false, Some(true));
-        assert_eq!(left, (24.0, 138.0, 611.0, 646.0));
-        assert_eq!(right, (645.0, 138.0, 611.0, 646.0));
+        assert_eq!(left, (0.0, 130.0, 639.0, 670.0));
+        assert_eq!(right, (641.0, 130.0, 639.0, 670.0));
     }
 }

@@ -84,7 +84,7 @@ If yours does not,
 - A downloads list with progress, pause, cancel and "show in folder". It is never written to disk,
   nothing opens by itself, and Edge's own warnings about dangerous files stay.
 - A night that reaches the whole window: no Windows title bar (the tabs' row moves the window),
-  a moon that opens a private tab when clicked, and web pages floating in the sky. Websites that have a dark look are asked for it.
+  a moon that opens a private tab when clicked, and web pages that fill the window under the bar. Websites that have a dark look are asked for it.
 - Six themes, your own colours, or your own picture as the background.
 - Customise: highlight colour, corner roundness, planet size, stars, shooting star, a clock.
 - Bookmarks and history, searchable and kept only on your PC, offered as you type an address.

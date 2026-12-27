@@ -293,9 +293,9 @@ body.settings :is(.panel,#suggest){box-shadow:0 0 0 1px var(--line),0 12px 32px 
 [role=switch][aria-checked=true] :is(b,.sw){background:var(--sel);border-color:var(--sel)}
 [role=switch][aria-checked=true] :is(b,.sw)::after{left:22px;background:var(--on-sel)}
 /* ---- The settings page: where a web page would be, and square like one ---- */
-#settings{position:fixed;z-index:2;left:24px;right:24px;top:calc(138px + var(--dt) + var(--dh));bottom:16px;overflow:auto;box-sizing:border-box;container-type:inline-size;background:var(--paper);color:var(--ink);scrollbar-width:thin;scrollbar-color:var(--edge) transparent;animation:settle .3s cubic-bezier(.2,.8,.2,1)}
+#settings{position:fixed;z-index:2;left:0;right:0;top:calc(130px + var(--dt) + var(--dh));bottom:0;overflow:auto;box-sizing:border-box;container-type:inline-size;background:var(--paper);color:var(--ink);scrollbar-width:thin;scrollbar-color:var(--edge) transparent;animation:settle .3s cubic-bezier(.2,.8,.2,1)}
 @keyframes settle{from{opacity:0;transform:translateY(14px)}}
-body.vertical #settings{left:calc(220px + var(--dt)*2);top:calc(78px + var(--dh))}
+body.vertical #settings{left:calc(220px + var(--dt)*2);top:calc(70px + var(--dh))}
 body.dark #settings{color-scheme:dark}
 body.settings #star{display:none}
 #addr::placeholder{color:#c3c9ff;opacity:.7}
@@ -631,11 +631,11 @@ html:has(body.cb){filter:url(#cbf)}
    strip: the tabs' row. bh: the toolbar. sl, sr: side bars. gap: sky left round a page. ---- */
 #side,#corner,#stats,#room{display:none}
 body.browser[data-layout=chrome]{--strip:42px;--bh:46px;--sl:0px;--sr:0px;--gap:0px}
-body.browser[data-layout=edge]{--strip:40px;--bh:44px;--sl:0px;--sr:46px;--gap:6px}
+body.browser[data-layout=edge]{--strip:40px;--bh:44px;--sl:0px;--sr:46px;--gap:0px}
 body.browser[data-layout=firefox]{--strip:48px;--bh:46px;--sl:0px;--sr:0px;--gap:0px}
 body.browser[data-layout=brave]{--strip:44px;--bh:46px;--sl:0px;--sr:0px;--gap:0px}
 body.browser[data-layout=opera]{--strip:44px;--bh:44px;--sl:48px;--sr:0px;--gap:0px}
-body.browser[data-layout=operagx]{--strip:42px;--bh:46px;--sl:56px;--sr:0px;--gap:4px}
+body.browser[data-layout=operagx]{--strip:42px;--bh:46px;--sl:56px;--sr:0px;--gap:0px}
 body.browser{--col:0px;--corner:0px;--L:calc(var(--sl) + var(--gap) + var(--col));--sh:calc(var(--strip) + var(--dt));--th:calc(var(--bh) + var(--dh));--T:calc(var(--sh) + var(--th));--R:calc(var(--sr) + var(--gap));--B:var(--gap)}
 body.browser.vertical{--strip:0px;--sh:0px;--col:calc(220px + var(--dt)*2)}
 body.browser:is([data-layout=edge],[data-layout=firefox]){--corner:40px}
